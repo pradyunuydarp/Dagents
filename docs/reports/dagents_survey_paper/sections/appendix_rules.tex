@@ -11,14 +11,14 @@ Dagents. Strategy names in Dagents: \emph{allow} returns the field unchanged;
 minimum cohort; \emph{clip} bounds an update's norm to 1.0; \emph{noise} adds
 Gaussian noise of scale 0.5 to an update; \emph{refuse} withholds it.
 
-\begin{table*}[t]
+\begin{table}[h]
 \centering
 \caption{GRAILS and Dagents strategies by granularity, sensitivity and trust.
 Each cell gives GRAILS / Dagents.}
 \label{tab:rules}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}l l p{0.27\textwidth} p{0.27\textwidth} p{0.27\textwidth}@{}}
+\begin{tabular}{@{}l l >{\raggedright\arraybackslash}p{0.25\textwidth} >{\raggedright\arraybackslash}p{0.25\textwidth} >{\raggedright\arraybackslash}p{0.25\textwidth}@{}}
 \toprule
 Grain & Sens. & Low trust & Moderate trust & High trust \\
 \midrule
@@ -43,7 +43,7 @@ update & Mod. & -- / refuse & -- / clip & -- / clip \\
  & Low & -- / noise & -- / clip & -- / clip \\
 \bottomrule
 \end{tabular}
-\end{table*}
+\end{table}
 
 Three differences stand out. First, for high-sensitivity data and a low-trust
 requester, GRAILS returns a masked or suppressed result, while Dagents refuses

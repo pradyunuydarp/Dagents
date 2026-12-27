@@ -65,6 +65,10 @@ built from `bindings/ocaml`:
 
 This is a draft. It uses the authors' two-column template: the `article` class
 at 10 pt in two columns, with IEEE-style author macros defined in the preamble.
-Wide tables, both figures and the code listing span both columns. The venue is
+The margins are set with `geometry` close to an IEEE conference page (0.65 in
+at the sides, 0.75 in at the top, 1 in at the bottom), because the article
+class leaves about 1.4 in at each side in two-column mode. Wide tables, both
+figures and the code listing span both columns, and the one-table appendix is
+set in one column. The venue is
 still to be decided; a venue's own class file would replace the template's
 first lines.

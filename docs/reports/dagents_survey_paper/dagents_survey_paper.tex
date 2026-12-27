@@ -19,6 +19,9 @@
 \usepackage{xcolor}
 \usepackage[hyphens]{url}
 % --- added for this paper ---
+% Margins close to an IEEE conference page: the article class's defaults
+% leave about 1.4 inches each side in two-column mode.
+\usepackage[letterpaper,top=0.75in,bottom=1in,left=0.65in,right=0.65in,columnsep=0.25in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{microtype}
@@ -103,8 +106,13 @@ enforcement, typed planning
 \input{sections/conclusion}
 
 \bibliographystyle{plainnat}
+% Loose spacing in the narrow columns keeps long names and URLs inside them.
+\begingroup\sloppy
 \bibliography{dagents_survey_paper}
+\endgroup
 
+% The appendix is one wide table; in one column it shares a page with its text.
+\onecolumn
 \appendix
 \input{sections/appendix_rules}
 
