@@ -83,10 +83,10 @@
           "note": "A draft. The author list and the venue are still to be decided.",
           "source": "docs/reports/dagents_survey_paper.pdf",
           "facts": {
-            "updated": "2026-11-16",
-            "bytes": 663621,
-            "sha256": "40509cb0a80de8ddc92f8723fe0d92cf8c39ac8de1230e3299dbf3373e990121",
-            "pages": 51
+            "updated": "2026-12-27",
+            "bytes": 795829,
+            "sha256": "c6c29f7e0f5877f322646402485b525b38a6c94779090dd0723e7856e8cddf1c",
+            "pages": 45
           }
         }
       ]

@@ -54,9 +54,9 @@ GRAILS has two parts (\cref{fig:grails}):
 Formally, GRAILS writes the filtered output as
 \begin{equation}
   D_{\text{out}} = \bigcup_{g \in G} T_g(D_g, \lambda, \nu),
-  \qquad G = \{\text{cell}, \text{row}, \text{column}, \text{table}\},
 \end{equation}
-where \(D_g\) is the projection of the dataset at granularity \(g\),
+where \(G = \{\text{cell}, \text{row}, \text{column}, \text{table}\}\),
+\(D_g\) is the projection of the dataset at granularity \(g\),
 \(\lambda \in \{\text{low}, \text{moderate}, \text{high}\}\) is the privacy level
 and \(\nu \in \{\text{low}, \text{moderate}, \text{high}\}\) is the user's trust
 level. Its Table~1 gives the strategies for each of the 36 combinations of
@@ -73,8 +73,9 @@ sensitivity is high and trust is low, and lowest where sensitivity is low and
 trust is high. The proof of concept is written in Java and uses the Facade,
 Decorator and Strategy design patterns over tabular data in an SQL database.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
+\begin{adjustbox}{max width=\textwidth}
 \begin{tikzpicture}[
   node distance=4mm and 6mm,
   box/.style={draw=dgInk, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4pt},
@@ -99,11 +100,12 @@ Decorator and Strategy design patterns over tabular data in an SQL database.
 \draw[arr] (rp.west) -- node[lbl, below] {restriction plan} (strat.east);
 \draw[arr] (strat) -- node[lbl, left] {execution plan} (exec);
 \end{tikzpicture}
+\end{adjustbox}
 \caption{The two parts of GRAILS, simplified from Figure~1 of
 \citet{kulkarni2025grails}. The Rails decide; the Guard enforces, on data held
 in one Privacy Vault.}
 \label{fig:grails}
-\end{figure}
+\end{figure*}
 
 \subsection{What GRAILS leaves open}
 \label{sec:grails-open}

@@ -63,5 +63,8 @@ built from `bindings/ocaml`:
 
 ## Status
 
-This is a draft. The author list, the venue and its template are still to be
-decided; the paper uses a plain `article` class until then.
+This is a draft. It uses the authors' two-column template: the `article` class
+at 10 pt in two columns, with IEEE-style author macros defined in the preamble.
+Wide tables, both figures and the code listing span both columns. The venue is
+still to be decided; a venue's own class file would replace the template's
+first lines.

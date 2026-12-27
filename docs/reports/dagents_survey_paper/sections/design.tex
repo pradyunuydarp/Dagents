@@ -15,7 +15,7 @@ reader can check the claim.
 decisions go in the OCaml planners, and anything with side effects goes in
 Python or Java.
 
-\begin{table}[h]
+\begin{table*}[t]
 \centering
 \small
 \begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
@@ -34,7 +34,7 @@ Orchestration & Java & Control and core APIs for JVM consumers & Machine
 \end{tabularx}
 \caption{The three layers of Dagents and what each one owns.}
 \label{tab:layers}
-\end{table}
+\end{table*}
 
 A \textbf{local monitoring agent} (LMA) runs at each data source, such as a
 hospital, a database or a tenant. It profiles the local data, runs local jobs,
@@ -45,8 +45,9 @@ whether a candidate model may be released. The two agents call each other only
 through their HTTP APIs, with bearer tokens of fixed scopes.
 \Cref{fig:dagents} shows where each decision is made and enforced.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
+\begin{adjustbox}{max width=\textwidth}
 \begin{tikzpicture}[
   node distance=3mm and 4mm,
   box/.style={draw=dgInk, rounded corners=2pt, align=center, font=\footnotesize, inner sep=3pt, minimum height=7mm},
@@ -83,12 +84,13 @@ through their HTTP APIs, with bearer tokens of fixed scopes.
 \draw[ask] (rel.west) -| ($(plan.north east)+(-3mm,0)$);
 \node[lbl, below=1mm of plan] {dashed: the Guard asks for a plan (JSON on standard input); no plan means deny};
 \end{tikzpicture}
+\end{adjustbox}
 \caption{Where Dagents decides and where it enforces. The LMA at each site
 enforces three boundaries, the GMA enforces the fourth, and every Guard asks the
 same planner. The clipped model update goes from \code{before\_send} to a
 write-only update store in the GMA, which is not drawn.}
 \label{fig:dagents}
-\end{figure}
+\end{figure*}
 
 \subsection{Where computation runs}
 
@@ -136,7 +138,7 @@ high-sensitivity data is refused to a low-trust requester at every granularity.
 The table is also monotone in sensitivity; we checked this with a copy of the
 table, and the repository has no test for it yet.
 
-\begin{lstlisting}[language=OCaml, float=t, caption={Part of the strategy table in the governance planner. The full match has 27 arms and no wildcard.}, label={lst:select}]
+\begin{lstlisting}[language=OCaml, float=*t, caption={Part of the strategy table in the governance planner. The full match has 27 arms and no wildcard.}, label={lst:select}]
 let select_strategy sensitivity trust granularity minimum_cohort =
   match (sensitivity, trust, granularity) with
   | HighSensitivity, LowTrust, (CellGrain | RowGrain | ColumnGrain
