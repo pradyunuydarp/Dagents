@@ -1,15 +1,372 @@
-\section{Survey}
+\section{How much of this already exists}
 \label{sec:survey}
 
-This section describes each family by the four questions of
-\cref{sec:introduction}. Each subsection ends with the family's relation to
-Dagents: what Dagents takes from it, how it differs, and where the family is
-stronger.
+Before arguing for a new framework we wanted to know what the existing ones do. We
+read \SurveyWorks{} papers, product manuals, standards and laws, and asked four
+things of each. Who or what makes the decision? What can it decide beyond yes and
+no? Where does the decision take effect? What is left afterwards for an auditor?
+\Cref{app:method} describes how we searched and what the review can and cannot
+claim. \Cref{tab:matrix} gives the outcome in one page; the text below follows its
+rows.
 
-\input{sections/survey_f1_rai}
-\input{sections/survey_f2_policy}
-\input{sections/survey_f3_pets}
-\input{sections/survey_f4_fl}
-\input{sections/survey_f5_fa}
-\input{sections/survey_f6_arch}
-\input{sections/survey_f7_reg}
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth} Y Y Y Y Y >{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\toprule
+Family & Decision made by & Read & Train or compute & Send a result & Release a model & Planner fails \\
+\midrule
+Responsible-AI practice & people; classifiers for LLM text & LLM input and output only & design time, by people & -- & audit and documentation, by people & often open (Guardrails AI: \code{noop}) \\
+Policy engines & policy language or engine; some analysable & permit or deny; transformations inside one warehouse & IFC in a runtime & egress checks in IFC systems & -- & varies by product \\
+Privacy techniques & a person sets \(\varepsilon\); software derives the mechanism & mechanism at output, central & DP training & local DP on devices & budget management & budget spent: refuse \\
+Federated learning & code, site files, people, ledgers, XACML & site filters (FLARE) & mechanisms in the protocol & site filters; secure aggregation & organisational, by people & rarely stated (FLA3: closed) \\
+Code to data & function libraries, checkers, vendor engines, compilers & function library at each site & site review of code & thresholds; output checkers & separate, later (GRAIMatter) & some closed (DataSHIELD) \\
+Architecture & planners and declarative specifications & mediators; sidecars & -- & -- & deployment, not models & varies (Envoy closed, Gatekeeper open) \\
+Release and regulation & pipeline steps, people, law & law states principles & -- & -- & gates in pipelines; people approve & not stated \\
+\midrule
+GRAILS & a planner over three inputs & per item, one vault & -- & -- & -- & not stated \\
+Dagents & a total, typed planner & per field, at each site & \code{before\_train}; guarded payload & \code{before\_send}: clip or noise & gates; release Guard; a person & closed, recorded \\
+\bottomrule
+\end{tabularx}
+\caption{Where each family decides and enforces across the stages of a
+multi-source study. ``--'' means the family does not usually address the stage.}
+\label{tab:matrix}
+\end{table*}
+
+\subsection{Responsible-AI practice}
+\label{sec:survey-rai}
+
+There is no shortage of principles. Jobin et al.\ counted 84 sets of guidelines
+that broadly share five values and disagree on how to apply
+them~\citep{jobin2019global}, and several authors have pointed out that nothing
+enforces them~\citep{mittelstadt2019principles,hagendorff2020ethics,morley2020what,morley2023operationalising}.
+Interviews inside companies describe what fills the gap: launch deadlines, and
+personal risk for whoever raises a
+concern~\citep{rakova2021where,ali2023walking,ximenes2026bridging}. The methods
+that do exist work at fixed moments and through people. Some shape the design, as
+Value Sensitive Design, Privacy by Design and Hoepman's privacy strategies
+do~\citep{friedman1996value,friedman2008value,cavoukian2010privacy,dignum2018ethics,spiekermann2009engineering,hoepman2014privacy,bygrave2017data}.
+Model cards, datasheets and FactSheets record what was
+decided~\citep{mitchell2019model,gebru2021datasheets,arnold2019factsheets,bender2018data}.
+Audits and impact assessments come before launch or after the
+fact~\citep{raji2020closing,raji2019actionable,birhane2024ai,metcalf2021algorithmic,wright2012state},
+fairness toolkits help during
+development~\citep{bellamy2019ai,weerts2023fairlearn,wexler2019what,holstein2019improving,deng2022exploring},
+and governance platforms keep the inventory of all
+this~\citep{microsoft2022responsible,ibm2026watsonxgov,credoai2026platform,holisticai2026enforce,tabassi2023nist}.
+
+Only the tools called guardrails act on each request. Nearly all of them watch the
+text going into and out of a language
+model~\citep{rebedea2023nemo,inan2023llama,zeng2024shieldgemma,padhi2024granite,guardrailsai2026onfail,dong2024building},
+and one proposal adjusts to how far the user is trusted~\citep{hu2024trust}.
+CaMeL and AgentSpec check the tool calls an agent wants to make against fixed
+rules, which is close in spirit to our
+guard~\citep{debenedetti2026defeating,wang2026agentspec}. For structured data we
+found GRAILS and nothing else. What happens when a check cannot run is seldom
+written down. In Guardrails AI the default response to a failed check is
+\code{noop}: the output goes through and the failure is logged. Dagents does none
+of the human work in this group, and it has nothing to say about free text.
+
+\subsection{Policy engines}
+\label{sec:survey-policy}
+
+The split between a planner and a guard is much older than GRAILS. An IETF
+document from 2000 already separates a policy decision point from a policy
+enforcement point~\citep{yavatkar2000framework}, and XACML, the NIST guide to
+attribute-based access control and the recent AuthZEN interface all keep the
+distinction~\citep{samarati2001access,oasis2013xacml,hu2014guide,openid2026authzen}.
+Their decision points answer yes or
+no~\citep{sandhu1996role,ferraiolo2001proposed,park2004ucon,pang2019zanzibar}. Anything subtler, such
+as ``yes, but masked'', has to travel alongside the answer as an obligation or a
+hint~\citep{ranger2026integrating,opa2026filtering}. Tying access to a stated purpose
+is not new either; Hippocratic databases did it in
+2002~\citep{agrawal2002hippocratic,lefevre2004limiting,byun2008purpose,powers2003epal,w3c2002p3p}.
+
+Data warehouses do decide how much to show. Snowflake, Databricks, BigQuery and Lake
+Formation mask columns, filter rows and in some cases enforce a minimum group size,
+all inside the engine that already holds everybody's
+data~\citep{snowflake2026masking,snowflake2026rowaccess,snowflake2026aggregation,snowflake2026dp,databricks2026filters,google2026bqmasking,aws2026lakeformation,privacera2026ranger,immuta2026purposes}.
+Research systems have enforced policy in the language runtime, the kernel, a database
+proxy and the storage
+layer~\citep{yip2009improving,yang2012language,giffin2012hails,elnikety2016thoth,mehta2017qapla,wang2019riverbed,albab2023k9db,ferreira2023rulekeeper,albab2024sesame},
+and Microsoft and Meta have run purpose checks over whole
+companies~\citep{sen2014bootstrapping,meta2024purpose,meta2025policyzones}. Not
+everyone thinks narrowing is wise. The authors of Blockaid warn that rewriting a
+query can ``return misleading results'' and choose to block
+instead~\citep[\S2]{zhang2022blockaid}.
+
+This is the group we have most to learn from. Cedar's designers proved properties of
+their language in Lean, and they can work out who gains or loses access when a policy
+changes~\citep{cutler2024cedar,disselkoen2024how}; AWS and others analyse
+policies automatically~\citep{backes2018semantic,fisler2005verification,margheri2019rigorous}.
+Our exhaustive match shows only that every case has an answer. Meta can run a rule in
+logging mode to see what it would block before switching it on, and we have no
+equivalent. Defaults on failure go both ways: Envoy refuses when its authoriser is
+unreachable, OPA Gatekeeper lets the request in, and Ranger carries on with the last
+policy it
+saw~\citep{boyle2000cops,envoy2026extauthz,gatekeeper2026failing,cloudera2026rangerha}.
+As for the trail, hash-chained logs date from 1999, and later designs can prove that
+an entry is present without replaying the whole log, which ours
+cannot~\citep{schneier1999secure,crosby2009efficient,laurie2013certificate,laurie2021certificate,opa2026decisionlogs}.
+
+\subsection{Privacy techniques}
+\label{sec:survey-pets}
+
+GRAILS's strategies, and most of ours, come from statistical disclosure control, in
+which a statistician recodes, suppresses or blurs a table until it is judged safe to
+publish~\citep{hundepool2012statistical,sweeney2002kanonymity,machanavajjhala2007ldiversity,li2007tcloseness,domingoferrer2002practical,prasser2020flexible,templ2015statistical}.
+The approach has known holes. Outside knowledge, several releases taken together, or
+enough accurate statistics can undo
+it~\citep{narayanan2008robust,ganta2008composition,cohen2020towards,cohen2022attacks,dinur2003revealing,garfinkel2019understanding}.
+Differential privacy closes them by bounding what any one person's data can change,
+whatever an attacker already knows~\citep{dwork2006calibrating,dwork2014algorithmic},
+and the US Census Bureau adopted it for 2020~\citep{abowd2022topdown}.
+
+Who sets the bound? In every such system we read about, a person does: the owner of
+the data, the analyst, or a
+committee~\citep{mcsherry2009privacy,roy2010airavat,berghel2022tumult,pipelinedp2026,lecuyer2019privacy,rogers2021linkedin}.
+The software then works out the noise and keeps the
+account~\citep{zhang2018ektelo,opendp2026library,johnson2018towards,johnson2020chorus,wilson2020differentially,luo2021privacy,tholoniat2025dpack},
+or adds the noise on the user's own
+device~\citep{erlingsson2014rappor,apple2017learning,ding2017collecting}. Cohere comes
+nearest to our planner. It never touches the data, and it shares out a privacy budget
+among competing requests~\citep{kuchler2024cohere}. None of these systems looks at who
+is asking or why when it sets the bound.
+
+The comparison is not kind to Dagents. Rounding a value and refusing small groups give
+no guarantee against someone with outside knowledge. Clipping is a step that
+differential privacy needs, but without an accountant and a declared unit of
+protection it proves nothing~\citep{near2025guidelines}. Fuzz shows what a type system
+can do here, since a program that passes its checker is differentially
+private~\citep{reed2010distance}. Our types guarantee that there is a rule. They do not
+guarantee that the rule protects anyone.
+
+\subsection{Federated learning}
+\label{sec:survey-fl}
+
+That records stay put is less reassuring than it sounds. Gradients can be turned back
+into training images, membership in the training set can be inferred, and a single
+participant can plant a
+backdoor~\citep{li2020federated,huang2022crosssilo,zhu2019deep,geiping2020inverting,shokri2017membership,nasr2019comprehensive,bagdasaryan2020backdoor,fang2020local}.
+The defences are secure aggregation, differential privacy, clipping and robust
+averaging~\citep{bonawitz2017practical,bell2020secure,mcmahan2018learning,kairouz2021distributed,sun2019really,blanchard2017machine,yin2018byzantine}.
+An engineer turns them on in
+code~\citep{beutel2020flower,google2026tff,roth2023nvidia}.
+
+Questions of who may join and what may leave are settled elsewhere, and differently in
+each framework. NVIDIA FLARE reads them from files that each site
+controls~\citep{nvidia2023flareauthz,nvidia2026flaresitepolicy,nvidia2026flareprivacy}.
+OpenFL and Flower rely on certificates and registered
+keys~\citep{foley2022openfl,flower2026supernodeauth}, Apheris on a policy the data
+owner signs~\citep{apheris2026assetpolicies}, and PySyft, Fed-BioMed and MedPerf on
+somebody clicking
+approve~\citep{ziller2021pysyft,cremonesi2025fedbiomed,karargyris2023federated}.
+Substra and Swarm Learning keep permissions on a
+ledger~\citep{galtier2019substra,warnatherresthal2021swarm}. The work closest to ours
+is FLA3, built on Flower and published in 2026. It checks a written policy when a node
+joins and again in every round, fails closed and signs its
+log~\citep{zhang2026building}. Anyone interested only in controlling participation
+should look there first.
+
+Release is where the trail goes cold. Large medical studies have relied on
+agreements among the
+partners~\citep{sheller2020federated,rieke2020future,dayan2021federated,pati2022federated,heyndrickx2024melloddy},
+and Google has said that new Gboard language models ``will require DP
+guarantees''~\citep{xu2023federated}. Substra is the one framework we found in which
+code settles the matter, by letting a model inherit the permissions of its
+data. IBM researchers have proposed documenting such studies with
+FactSheets~\citep{baracaldo2022towards}. What this field has and we lack is cryptography,
+proper privacy accounting and studies with dozens of sites. That is why P2 leaves the
+protocol to it.
+
+\subsection{Bringing the code to the data}
+\label{sec:survey-fa}
+
+Medical statisticians were sending analyses to data long before federated learning had
+a name, and they have given careful thought to what may come back
+(\cref{tab:fa-styles}). DataSHIELD offers analysts a fixed set of functions, each of
+which stops if its result would describe too few
+people~\citep{gaye2014datashield,marcon2021orchestrating,datashield2026disclosure}.
+Other networks return blurred
+counts~\citep{weber2009shared,murphy2010serving,palchuk2023global}, or have staff at
+each site look over the query and the
+answer~\citep{hripcsak2015observational,ohdsi2026network,curtis2012design,platt2018fda,fleurence2014launching,beyan2020distributed,moncadatorres2021vantage6,smits2022improved}.
+In OpenSAFELY two trained people check every table before it leaves, and counts of
+seven or fewer are
+blanked~\citep{desai2016five,green2023present,williamson2020factors,opensafely2026release,opensafely2023disclosure,satre2023standard,preen2025multi}.
+Commercial clean rooms encode similar thresholds as rules on a
+table~\citep{aws2026analysisrules,aws2026minagg,aws2026dp,snowflake2026policies,google2026adh}.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth} Y Y Y@{}}
+\toprule
+Style & Examples & Who decides, in what form & Where enforced \\
+\midrule
+Function library with custodian thresholds & DataSHIELD, i2b2/SHRINE, TriNetX &
+  Library authors write non-disclosive functions; the custodian sets thresholds
+  such as \code{nfilter.subset} & Inside each function, at each site \\
+Distributed program with site review & FDA Sentinel, PCORnet, OHDSI, Personal
+  Health Train, vantage6 & Site staff approve code and sometimes results;
+  study packages set parameters such as \code{minCellCount} & At each site \\
+Trusted research environment with output checking & Five Safes, OpenSAFELY,
+  ACRO/SACRO, GRAIMatter, EHDS & Trained output checkers, written SDC rules,
+  permits & At egress from the environment \\
+Platform analysis rules & AWS Clean Rooms, Snowflake clean rooms, Ads Data Hub
+  & The data owner configures per-table rules; the vendor's engine applies them
+  & In the vendor's engine \\
+Compiler or cryptography & SMCQL, Shrinkwrap, Conclave, Senate, Confidential
+  Federated Computations & Schema annotations or a data access policy; a
+  compiler derives the plan & In MPC protocols or trusted hardware \\
+\bottomrule
+\end{tabularx}
+\caption{Five ways that code-to-data systems decide what may leave a site.}
+\label{tab:fa-styles}
+\end{table*}
+
+Two compilers deserve a mention because they plan, as we do. SMCQL lets the owner
+label each column public, protected or private and derives from the labels which steps
+of a query must run under secure computation~\citep{bater2017smcql,bater2018shrinkwrap}.
+Conclave has every party run the same deterministic planner and falls back to a slower
+plan if someone withholds
+consent~\citep{volgushev2019conclave,poddar2021senate}. Both plan queries. Neither
+deals with training or release. Google's confidential federated computations do cover
+both learning and analytics under one policy, which special hardware enforces by
+withholding the decryption
+keys~\citep{ramage2020federated,elkordy2023federated,wang2022federated,eichner2024confidential}.
+Data spaces and compute-to-data markets attach terms of use to a dataset instead, and
+in the first case mostly have to trust the
+recipient~\citep{ids2026ram,dam2023policy,edc2026policy,ocean2026c2d}.
+
+Models were an afterthought here as well. A 2022 report found that trusted research
+environments ``do not have mature processes and controls'' for letting a trained model
+out, and proposed attacking it first to see what it
+gives away~\citep{jefferson2022graimatter,mansouribenssassi2021machine,smith2022safe,aws2026mlexport}.
+We would like to have that test. The group also offers a warning. Huth et al.\ took
+means and covariances that federated tools are happy to release and rebuilt the records
+behind them~\citep{huth2023accessibility}, and averaging repeated noisy counts removes
+the noise~\citep{vinterbo2012protecting}. A guard that judges one request at a time, as
+ours does, cannot see that coming.
+
+\subsection{Architecture}
+\label{sec:survey-arch}
+
+We owe most of the engineering to others. Mobile agents, MapReduce and edge computing
+moved work to the
+data~\citep{chess1997mobile,lange1999seven,dean2008mapreduce,shi2016edge}, and federated
+databases let each source decide what to
+export~\citep{sheth1990federated,wiederhold1992mediators,sethi2019presto,duggan2015bigdawg}.
+Planning first and acting later is how databases have run queries since System
+R~\citep{selinger1979access}, how Terraform and Kubernetes manage
+servers~\citep{hashicorp_terraform_plan,burns2016borg,kubernetes_controllers,opengitops_principles},
+and how Nix builds software~\citep{dolstra2004nix,dolstra2006purely}. The comparison
+that GRAILS draws with query planners only goes so far, though. Every plan a database
+considers gives the same answer, and the point of ours is to give a different one.
+Keeping decisions pure and letting types rule out bad states are habits of functional
+programmers~\citep{bernhardt2012boundaries,cockburn2005hexagonal,maranget2007warnings,minsky2008caml,minsky2011ocaml}.
+Running the policy engine out of process is common
+practice~\citep{opa_deploy,envoy_extauthz,reis2009isolating}, and NetKAT compiles
+network-wide policy with a formal
+semantics~\citep{foster2011frenetic,anderson2014netkat}.
+
+In industry the nearest idea is the ``federated computational governance'' of data
+mesh: owners agree on global rules and the platform applies them beside every
+dataset~\citep{dehghani2019monolithic,dehghani2020principles,dehghani2022datamesh,machado2022datamesh}.
+Wider et al.\ built a version with a policy engine next to each data product and
+everything denied by default~\citep{wider2023decentralized}. A 2024 review still calls
+end-to-end automation of such rules ``largely
+unexplored''~\citep{goedegebuure2024datamesh}.
+
+A word on names. ``Agent'' now suggests a language model that calls
+tools~\citep{wu2023autogen,langgraph_docs,anthropic2024building,mcp2025specification,a2a_protocol}.
+Ours are agents in the older sense, services that act for a
+site~\citep{wooldridge1995intelligent}. The two worlds do share a precaution. Recent
+defences against prompt injection keep a trusted planner away from untrusted
+content~\citep{willison2023dual,beurerkellner2025design,shi2025progent,costa2025fides},
+and our planner never sees a record.
+
+\subsection{Release and regulation}
+\label{sec:survey-reg}
+
+Machine-learning teams test a model before shipping it, often against the one it would
+replace~\citep{sculley2015hidden,breck2017ml,baylor2017tfx,amershi2019software,paleyes2022challenges,kreuzberger2023machine,shankar2024we}.
+Registries record that it was approved. Whether it should have been is left to a script
+or a
+person~\citep{zaharia2018accelerating,mlflow2026registry,aws2026sagemakerapproval,google2026vertexalias}.
+Banks bring in a second, independent team~\citep{fed2011sr117,pra2023ss123}. Regulators
+of medical devices have gone furthest: a maker can have a range of future changes
+approved in advance, along with the tests each must
+pass~\citep{fda2021gmlp,fda2023pccpprinciples,fda2024pccp,usc2022pccp,eu2024aiact}, and
+one recent system turns such plans into four fixed
+outcomes~\citep{afdideh2026aegis}. Even good gates can be worn down. If each small change
+is allowed a small loss, the losses add up~\citep{feng2021approval}.
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth} >{\raggedright\arraybackslash}p{0.24\linewidth} >{\raggedright\arraybackslash}p{0.12\linewidth} Y@{}}
+\toprule
+Obligation & Provisions & Automatic? & What a program can check \\
+\midrule
+Purpose limitation & GDPR 5(1)(b); EHDS permits; DPDP s.5 & Partly & The
+  request names an approved purpose; the data asked for is in the permit \\
+Minimum necessary & GDPR 5(1)(c), 25(2); HIPAA 164.502(b), 164.514(d) & Partly &
+  Only the fields of the approved protocol leave; unrequested fields are dropped \\
+De-identified output & HIPAA 164.514(b); EHDS & Partly & Small-cell suppression,
+  minimum cohort, noise or clipping with stated parameters \\
+Automatic logs & AI Act 12; HIPAA 164.312(b) & Yes & A record for every decision,
+  with its inputs, plan and outcome, and tamper evidence \\
+Version of the deciding logic & AI Act 12(2)(a) and Annex IV (supports) & Yes &
+  The hash or version of the code that decided, in each record \\
+Testing against fixed thresholds & AI Act 9(8); FDA PCCP & Yes, once set & Each
+  metric is present and meets its threshold; a missing metric blocks \\
+Controlled model change & AI Act 43(4); FD\&C Act 515C; FDA PCCP & Partly & The
+  candidate stays inside the authorised envelope; every status change is recorded \\
+Human oversight & AI Act 14; GDPR 22(3) & Partly & An approval exists; the approver
+  is named and is not the requester \\
+Fail-safe behaviour & AI Act 15(4) & Partly & Deny when a dependency fails \\
+Impact assessment & GDPR 35; AI Act 27 & No & Only that one is on file \\
+\bottomrule
+\end{tabularx}
+\caption{Obligations, where they are written, and what a program can check per
+request or per release. ``Partly'' means a program can enforce a decision a
+person made in advance.}
+\label{tab:obligations}
+\end{table*}
+
+\Cref{tab:obligations} goes through what the law asks for and how much of it a program
+can check~\citep{eu2016gdpr,ecfr2026part164,hhs2026minimum,eu2025ehds,eu2026omnibus,india2023dpdp,india2025dpdprules,iso2023iec42001}.
+The answer is often ``part of it''. HIPAA is explicit about this. A routine disclosure
+can follow a protocol fixed beforehand, which a program can apply, and anything unusual
+needs a person to look at it. Work on formalising privacy law reaches the same
+conclusion~\citep{deyoung2010experiences,garg2011policy,basin2018purpose}. Software can
+see that a purpose was stated and approved, not that it was sincere. It can demand an
+approval without knowing whether the approver was paying attention, and studies of human
+oversight suggest that this is a real
+worry~\citep{green2022flaws,laux2024institutionalised,sterz2024quest}. One recent test
+of AI Act compliance tools found that they ``may foster a false sense of
+compliance''~\citep{tao2026empirical}, and we would not want Dagents to be read as one.
+
+\subsection{What is missing}
+\label{sec:synthesis}
+
+Taken one at a time, most of the pieces exist. What we did not find is a system that
+puts them together for a study across organisations.
+
+Systems that can say ``yes, but only this much'' tend to say it from inside the
+database that has collected everyone's data. Systems that leave the data where it is
+control what comes out with a library of safe functions, a reviewer or a vendor's
+engine, and rarely with one set of rules that every site runs. Reading, training,
+sending and releasing usually fall under different mechanisms and different people, and
+releasing is the one most often left to a meeting. DataSHIELD and the confidential
+computing work are the exceptions, each for part of the way.
+
+It is also hard to find a rule that can be read from start to finish. It is split
+between server options, function bodies, guidance for reviewers and vendor defaults. Few systems say what they do when the part that decides is down, and
+those that do disagree. Logs say what was decided and seldom which version of the
+logic decided it. No law we read asks for that, although it is the first thing one
+would want to know when a decision is questioned.
+
+Dagents is our attempt at the combination. We claim nothing for the parts.

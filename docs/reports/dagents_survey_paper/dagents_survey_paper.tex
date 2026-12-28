@@ -1,4 +1,4 @@
-% Where governance decisions live: a survey, and the Dagents design.
+% Dagents: a proposal, with a survey of related work.
 % Build from this folder: latexmk -pdf -outdir=build dagents_survey_paper.tex
 % The header follows the authors' two-column template (article class with
 % IEEE-style author macros). Packages after the marked line are added for
@@ -36,7 +36,7 @@
 % --- end of additions ---
 \usepackage{hyperref}
 \usepackage[capitalise,noabbrev]{cleveref}
-\hypersetup{hidelinks,pdftitle={Where Governance Decisions Live: A Survey of Governed Analytics and Learning across Data Sources, and the Design of Dagents},pdfauthor={Pradyun Devarakonda and Rajanala Dheeraj}}
+\hypersetup{hidelinks,pdftitle={Dagents: Governing Analytics and Learning across Data Sources That Cannot Be Pooled},pdfauthor={Pradyun Devarakonda and Rajanala Dheeraj}}
 
 \definecolor{dgInk}{HTML}{1F2933}
 \definecolor{dgRule}{HTML}{9AA5B1}
@@ -68,12 +68,13 @@
 \newcommand{\code}[1]{{\ttfamily\let\_\codeunderscore#1}}
 \setlist{itemsep=1pt,topsep=3pt,leftmargin=*}
 \setlength{\emergencystretch}{3em}
+\raggedbottom
 \renewcommand{\bibfont}{\small}
-\newcommand{\SurveyWorks}{293}
+\newcommand{\SurveyWorks}{290}
 
 \begin{document}
 
-\title{Where Governance Decisions Live: A Survey of Governed Analytics and Learning across Data Sources, and the Design of Dagents}
+\title{Dagents: Governing Analytics and Learning across Data Sources That Cannot Be Pooled}
 
 \author{
 \IEEEauthorblockN{Pradyun Devarakonda}\\
@@ -96,12 +97,10 @@ enforcement, typed planning
 
 \input{sections/introduction}
 \input{sections/grails}
-\input{sections/method}
-\input{sections/survey}
-\input{sections/synthesis}
 \input{sections/design}
-\input{sections/comparison}
 \input{sections/case_study}
+\input{sections/survey}
+\input{sections/comparison}
 \input{sections/limitations}
 \input{sections/conclusion}
 
@@ -115,5 +114,6 @@ enforcement, typed planning
 \onecolumn
 \appendix
 \input{sections/appendix_rules}
+\input{sections/appendix_method}
 
 \end{document}

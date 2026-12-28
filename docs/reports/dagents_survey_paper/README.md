@@ -1,27 +1,26 @@
-# Where governance decisions live: the survey paper
+# Dagents: the proposal paper
 
-This folder holds the LaTeX source of the paper *Where Governance Decisions Live:
-A Survey of Governed Analytics and Learning across Data Sources, and the Design
-of Dagents*. The built paper is [`../dagents_survey_paper.pdf`](../dagents_survey_paper.pdf),
-and the slide deck that presents it is
-[`docs/presentation/survey/dagents-survey-and-design.pptx`](../../presentation/survey/dagents-survey-and-design.pptx).
+This folder holds the LaTeX source of *Dagents: Governing Analytics and Learning
+across Data Sources That Cannot Be Pooled*. The built paper is
+[`../dagents_survey_paper.pdf`](../dagents_survey_paper.pdf). The slide deck in
+[`docs/presentation/survey/`](../../presentation/survey/) was made from an earlier
+version, which put the survey first.
 
-The paper starts from GRAILS (Kulkarni and Ramanathan, AIES 2025). It surveys 293
-research works, products and regulations in seven families, asks of each where
-the governance decision is made, what it decides, where it is enforced and what
-evidence it leaves, and then states the Dagents design as ten principles tied to
-code. It ends with a case study on the stroke demo and the limits of the work.
+The paper proposes the Dagents design as ten principles tied to code, starting
+from GRAILS (Kulkarni and Ramanathan, AIES 2025). It tests the design on the
+stroke demo, then compares it with 290 papers, products and regulations and
+states its limits.
 
 ## Files
 
 | File | Contents |
 |---|---|
 | `dagents_survey_paper.tex` | The main file: preamble, title and the order of the sections |
-| `sections/` | One file per section; the survey has one file per family (`survey_f1_rai.tex` to `survey_f7_reg.tex`) |
-| `dagents_survey_paper.bib` | 379 references; the paper cites 297 of them |
+| `sections/` | One file per section; `survey.tex` is the related work, and `appendix_method.tex` says how the survey was done |
+| `dagents_survey_paper.bib` | 379 references; the paper cites 294 of them |
 | `core.bib` | The references only the case study and the design section need |
 | `merge_bib.py` | Merges bibliographies, keeping one entry per key and per DOI |
-| `survey-notes/` | The research notes behind each family: a synthesis, one entry per work with the seven dimensions, quotes with page or section numbers, and an "Unverified" list. `BRIEF.md` is the brief every family followed |
+| `survey-notes/` | The research notes behind each group of related work, longer than the paper's survey section: a synthesis, one entry per work with the seven dimensions, quotes with page or section numbers, and an "Unverified" list. `BRIEF.md` is the brief every family followed |
 
 ## Build
 

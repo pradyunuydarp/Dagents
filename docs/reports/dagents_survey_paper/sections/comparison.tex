@@ -1,12 +1,17 @@
-\section{How the design compares}
+\section{Discussion}
 \label{sec:comparison}
 
-\subsection{Dagents and GRAILS}
+\subsection{What we changed in GRAILS}
 
-\Cref{tab:grails-dagents} compares the two designs point by point. Dagents keeps
-the GRAILS split and its three inputs. It replaces the learned components with
-declared data and a fixed formula, so that a plan can be computed again from its
-request, and it moves the Guard to each source and to every boundary.
+\Cref{tab:grails-dagents} puts the two side by side, and \cref{app:rules} compares
+their rule tables case by case. We kept the split and the three inputs. The largest
+change is the removal of learned components. Trust is a fixed formula, 0.7 times the
+weighted share of verified attributes plus 0.3 times the compliance record, and
+sensitivity is whatever the application declares. Something is lost by this. A fuzzy
+or learned model can weigh evidence that our formula ignores, and a language model can
+read a new regulation while we wait for a person to update a file. We gave that up
+because we wanted an auditor to be able to feed in an old request and get the old plan
+back.
 
 \begin{table*}[t]
 \centering
@@ -40,16 +45,7 @@ Evaluation & open government data; Filtering Score & 1,014 trial records; AUC
 \label{tab:grails-dagents}
 \end{table*}
 
-GRAILS keeps two things that Dagents gives up. A learned or fuzzy trust model can
-weigh attributes that a fixed formula cannot, and a language model can read new
-regulations without a person writing a classification. Dagents trades these for
-plans that are reproducible and reviewable, on the view that an audit needs to
-compute the same plan again from the same request.
-
-\subsection{Dagents and the surveyed families}
-
-\Cref{tab:families} condenses the ``relation to Dagents'' paragraphs of
-\cref{sec:survey}.
+\subsection{What we borrowed, and from whom}
 
 \begin{table*}[t]
 \centering
@@ -58,29 +54,29 @@ compute the same plan again from the same request.
 \toprule
 Family & Dagents takes & Dagents differs & The family is stronger at \\
 \midrule
-F1 Responsible AI & GRAILS's table; deterministic allow or deny with a reason
+Responsible AI & GRAILS's table; deterministic allow or deny with a reason
   (CaMeL, AgentSpec); append-only evidence & enforces per request on typed data
   at each source & fairness measurement, documentation, external review, free
   text \\
-F2 Policy engines & the PDP/PEP split; a deny-biased enforcement point; purpose
+Policy engines & the PDP/PEP split; a deny-biased enforcement point; purpose
   binding & decides a per-field transformation outside the store; enforces at
   independent sources & formal analysis (Cedar), staged roll-out of rules,
   tamper-proof logs \\
-F3 Privacy techniques & generalisation, suppression, minimum-frequency rules,
+Privacy techniques & generalisation, suppression, minimum-frequency rules,
   clipping, noise & chooses the strategy from trust, purpose and granularity &
   provable bounds, privacy accounting, unpredictable noise \\
-F4 Federated learning & rounds, quorum, clipping; delegates the protocol &
+Federated learning & rounds, quorum, clipping; delegates the protocol &
   one typed planner for fields, participation and release & secure aggregation,
   robust aggregation, attestation, scale \\
-F5 Code to data & site enforcement (DataSHIELD); typed planning (SMCQL,
+Code to data & site enforcement (DataSHIELD); typed planning (SMCQL,
   Conclave); minimum counts & one rule set for reads, updates and release &
   output checking by people, model attack tests, cross-query budgets, MPC and
   trusted hardware, permits \\
-F6 Architecture & code to data; plan before acting; functional core;
+Architecture & code to data; plan before acting; functional core;
   out-of-process engines & applies them to disclosure and release across
   organisations & formal semantics (NetKAT), reproducible builds (Nix),
   reconciliation (Kubernetes) \\
-F7 Release and regulation & gates against fixed thresholds; a missing metric
+Release and regulation & gates against fixed thresholds; a missing metric
   blocks; logs & the planner decides every status change and names itself in
   each record & monitoring after release, staged deployment, drift control,
   named approvers \\
@@ -91,47 +87,39 @@ family is stronger.}
 \label{tab:families}
 \end{table*}
 
-\subsection{Who needs this design}
+\Cref{tab:families} lists the debts. Its last column matters more than the others to
+anyone choosing a tool, because in almost every row the older field does its own job
+better than we do.
 
-The design fits a setting with four properties: several organisations hold data
-they may not pool; a study needs both statistics and trained models from that
-data; the rules about what may leave differ by field, requester and purpose; and
-an auditor must be able to see, later, why each thing that left was allowed to
-leave. Hospital consortia and research networks have all four. So does a
-software service whose tenants agree to a shared model but not to shared rows,
-and a public data portal whose custodians keep their own stores, which is
-GRAILS's setting extended to several custodians.
+\subsection{When to use something else}
 
-Other settings need less. Data that already sits in one warehouse can use the
-warehouse's masking and aggregation policies (F2). A release that must carry a
-differential privacy guarantee needs a DP library and an accountant (F3),
-which Dagents does not provide. A consortium that governs participation and
-release through agreements and committees, and needs only a learning runtime,
-can use FLARE or Flower directly (F4).
+Dagents makes sense when several organisations hold data they cannot pool, want
+statistics and models from it, have rules that depend on the field and on who is
+asking, and expect to be asked later why something was allowed out. A hospital
+consortium fits. So does a software company whose customers will share a model but not
+their rows, or a public data portal with several custodians.
 
-\subsection{Why not assemble existing parts}
+If the data is already in one warehouse, use the warehouse's own masking. If a release
+needs a differential privacy guarantee, use a library that gives one; we do not. If the
+partners are content to settle participation and release in a committee and need only
+somewhere to train, FLARE or Flower will do that with less machinery.
 
-A team could assemble most of this from mature parts: Cedar or OPA for
-participation, FLARE's site filters for what leaves, a DP library for noise, and
-a model registry with a reviewer for release. Each part is stronger than its
-counterpart in Dagents. What the team would still write is the glue that the
-gaps in \cref{sec:synthesis} describe: a per-field transformation chosen from
-trust, purpose and granularity; the same rule applied at four boundaries; the
-rules that turn a candidate into a release; a deny default at every boundary;
-and records that name the logic that decided. Dagents packages that glue, and
-its interfaces let the mature parts sit behind it: a learning runtime behind
-\code{FederationEngine}, and a DP mechanism as a strategy the Guard applies.
-Against this, Dagents is an alpha release with one worked study. Where a team
-has the mature parts and the staff to integrate them, assembling them may be the
-better choice.
+One could also build most of this from existing parts, with Cedar or OPA deciding who
+takes part, FLARE's filters at the sites, a privacy library for the noise and a model
+registry with a reviewer. Each of those is more mature than what we have. The work would
+be in between: choosing how much of each field to return, applying that choice at four
+places, saying what turns a candidate into a release, refusing by default everywhere,
+and recording which logic decided. That in-between part is what we are proposing.
+Dagents leaves room for the others behind its interfaces. A team that already runs them,
+and has people to join them up, may be better off doing so than adopting an alpha.
 
-\subsection{Why a typed planner instead of a policy language}
+\subsection{Why OCaml and not a policy language}
 
-Policy languages such as Rego and Cedar decide authorisation, and Cedar's
-analysis is stronger than anything Dagents offers. Dagents's planners return
-structured results: a strategy and a reason for each field, obligations, round
-plans with exclusion reasons, lifecycle status changes, and deployment
-manifests. One typed language for all of these gives one exhaustiveness check
-and one test loop. The cost is that a reviewer must read OCaml, and that the
-planner has no formal semantics. Compiling the strategy table to an analysable
-form, or checking its properties with an SMT solver, is future work.
+A policy language such as Cedar or Rego would have been the obvious choice for yes-or-no
+questions, and Cedar comes with proofs. Our planner has to return more than that. A plan
+gives a strategy and a reason for each field and the duties that go with them, and the
+same program also plans rounds, explains why a site was left out, moves models between
+states and writes deployment files. One typed language let us check all of it in the
+same way. The drawback is that a compliance officer who wants to read the rules has to
+read OCaml. Checking the strategy table with a solver, or generating it from a form that
+others can edit, would help, and we have done neither.

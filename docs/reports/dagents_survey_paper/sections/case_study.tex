@@ -1,39 +1,33 @@
-\section{Case study: stroke triage across three hospitals}
+\section{Case study: stroke triage in three hospitals}
 \label{sec:case-study}
-
-The healthcare demo in the Dagents repository runs a federated study on real,
-de-identified patient records. It shows the principles of \cref{sec:design} at
-work and measures what the Guard costs in accuracy. The demo's models are not
-clinically validated, and the demo is not a medical device.
 
 \subsection{Data and setting}
 
-The records come from the International Stroke Trial (IST-1), which enrolled
-19,435 patients with acute ischaemic stroke between 1991 and
-1996~\citep{ist1997lancet,sandercock2011ist}. The trial's database is published
-under the Open Data Commons Attribution License~\citep{sandercock2011istdata}.
-The demo uses 1,014 patients from three hospitals: one in the United Kingdom
-(524 patients), one in Italy (292) and one in Switzerland (198). The task is to
-flag, at arrival, patients at high risk of death or dependency six months
-later. The hospitals agree on a feature contract of 13 fields, such as age band,
-level of consciousness, limb weakness, hours since onset and systolic blood
-pressure, and the six-month outcome is the label.
+The International Stroke Trial enrolled 19,435 patients with acute ischaemic
+stroke between 1991 and 1996~\citep{ist1997lancet,sandercock2011ist}, and its
+database is openly licensed~\citep{sandercock2011istdata}. We took three of its
+hospitals: one in the United Kingdom with 524 patients, one in Italy with 292 and
+one in Switzerland with 198, or 1,014 in all. The task is to flag on arrival the
+patients at high risk of being dead or dependent six months later. The hospitals
+agree on 13 input fields, among them age band, level of consciousness, limb
+weakness, hours since onset and systolic blood pressure.
 
-Each hospital has its own store and its own LMA, and the study has one GMA. The
-application contributes one extension: the feature contract, the data
-classification, the condition pack with its approved purposes and release
-gates, and two model kinds (the current points rule and a logistic regression).
-The classification marks four fields as high sensitivity (hours since onset,
-systolic blood pressure, atrial fibrillation and the outcome), nine as medium
-(such as age band and sex) and one as low (whether symptoms were noticed on
-waking). It also marks the model update as high sensitivity and sets the
-minimum cohort to 20.
+Each hospital has its own store and its own LMA, and one GMA runs the study. The
+classification rates hours since onset, blood pressure, atrial fibrillation and
+the outcome as highly sensitive. Nine fields, such as age band and sex, are
+medium. One is low: whether the symptoms were noticed on waking. Model updates
+count as highly sensitive, and no group smaller than 20 may be reported. This is a
+demonstration on thirty-year-old records. None of its models has been clinically
+validated.
 
-\subsection{Governance decisions}
+\subsection{What the guard decides}
 
-\Cref{tab:probe} shows five decisions of one hospital's Guard on the same three
-fields. The verified requester scores 0.97 on the KYU scale (high trust); the
-unverified one scores 0.445 (moderate trust).
+\Cref{tab:probe} shows one hospital's guard answering five requests for the same
+three fields. A requester with verified credentials scores 0.97 and counts as
+highly trusted; without them the score is 0.445, which is moderate. The fourth row
+is the one to look at. The requester is trusted and the purpose is approved, but
+the table would describe five patients, so nothing is returned, not even the
+low-sensitivity field.
 
 \begin{table*}[t]
 \centering
@@ -57,28 +51,28 @@ minimum cohort of 20.}
 
 \subsection{The study}
 
-The demo's study runs eight rounds in order, each sent by the GMA to every
-hospital's LMA: one analytics round, one round that evaluates the model in use,
-five training rounds, and one round in which each site validates the candidate
-on its own records. The five training rounds lower the candidate's loss from
-0.693 to 0.496. The GMA then evaluates five release gates:
-\begin{itemize}
-  \item discrimination: AUC 0.786, required at least 0.7 (pass);
-  \item improvement on the model in use: AUC 0.786, required at least the
-        current 0.777 plus a margin of 0.02 (fail, blocking);
-  \item subgroup fairness: AUC gap 0.022, required at most 0.1 (pass);
-  \item sensitivity at the alert threshold: 0.922, required at least 0.8
-        (pass);
-  \item alert burden: 853 alerts per 1,000 patients, required at most 750
-        (fail).
-\end{itemize}
-The decision is to reject the candidate, and the hospitals keep the model in
-use. The candidate is better than the model in use, but not by the margin the
-consortium set. The run has no randomness, so it repeats exactly on the
-committed data. The candidate is trained and measured on the same three
-hospitals, which raises its AUC by about 0.02 compared with unseen data.
+The study takes eight rounds. The first gathers counts, the second measures the
+rule the hospitals use today, five more train a logistic regression, and in the
+last each hospital tests the result on its own patients. Training brings the loss
+down from 0.693 to 0.496. The coordinator then puts the candidate through five
+gates.
 
-\subsection{What crosses, and what stays}
+It passes three. Its AUC is 0.786 against a floor of 0.7, the gap between
+patient subgroups is 0.022 where 0.1 is allowed, and it catches 92\% of the
+patients it should, with 80\% required. It fails on workload, raising 853 alerts
+per 1,000 patients when the limit is 750. It also fails to improve enough on the
+current rule. That rule has an AUC of 0.777, the hospitals had asked for a gain of
+at least 0.02, and the candidate manages 0.009. The candidate is rejected and the
+hospitals carry on with the rule they have.
+
+We think a rejection is the more useful outcome to show. On paper the candidate
+is ahead, and a team in a hurry might well have shipped it. But it was tested on
+the same hospitals that trained it, which by our estimate flatters its AUC by about
+0.02, so a gain of 0.009 may be no gain at all. The margin was set with that in
+mind. Nothing in the run is random, and it can be repeated exactly from the
+published data.
+
+\subsection{What leaves a hospital}
 
 \begin{table}[t]
 \centering
@@ -102,34 +96,33 @@ decisions in that chain \\
 \label{tab:crosses}
 \end{table}
 
-\subsection{The cost of the Guard}
+\Cref{tab:crosses} separates what reaches the coordinator from what does not.
+Outcome labels never leave. In the full run each hospital's guard made 24
+decisions and the coordinator's made one, and all four log chains verified
+afterwards.
+
+\subsection{What the guard costs}
 \label{sec:cost}
 
-Two high-sensitivity fields, hours since onset and systolic blood pressure, are
-generalised to the nearest 10 when a site reads its records for a round, so the
-round's code never sees the exact values (P8). We measured the cost in two ways
-on the committed data, with the planner built from the repository:
-\begin{itemize}
-  \item \textbf{Training.} We ran the pilot twice: once with the committed
-        classification, and once with the two fields lowered to medium
-        sensitivity, so that the Guard returns them unchanged to the trusted
-        runner. The candidate trained on exact values reaches a size-weighted
-        AUC of 0.7864; the candidate trained on guarded values reaches 0.7859.
-        The cost is 0.0005 AUC.
-  \item \textbf{Scoring.} The candidate trained on guarded values scores 0.7594,
-        0.8117 and 0.8185 at the three hospitals on their exact records, and
-        0.7593, 0.8115 and 0.8184 on the guarded records it was validated on.
-\end{itemize}
-To change this cost, a consortium changes the classification, as in the first
-run above; no code path changes (P7). These numbers measure one model on one
-dataset and do not show that the cost is small in general.
+Before a job reads anything, the guard rounds hours since onset and blood pressure
+to the nearest 10. To see what that does to the model we ran the study twice, once
+as configured and once with those two fields downgraded to medium sensitivity, in
+which case the guard passes them through unchanged. Trained on exact values, the
+candidate reaches an AUC of 0.7864, weighted by hospital size. Trained on rounded
+values it reaches 0.7859.
 
-\subsection{Other consumers}
+The difference is 0.0005. Scoring tells the same story: the candidate trained on
+rounded values gets 0.7594, 0.8117 and 0.8185 on the three hospitals' exact
+records and 0.7593, 0.8115 and 0.8184 on the rounded ones. If a consortium found
+the price too high it would edit the classification, as we did for the second run,
+and leave the code alone. We would not read much more into the number. It comes
+from one simple model on one dataset, and a model that leans harder on blood
+pressure could lose more.
 
-A second demo, which turns questions in plain English into SQL, uses the same
-planners for source validation, pipeline planning and workload compilation, but
-no federation. A fourth hospital, which is not in the study at the start, can
-join a running study on one machine: the core service renders a Compose file
-for its LMA and the API starts it. These show that the planner and Guard are
-not specific to one application, but they are demos run by the authors, not
-deployments by independent users.
+\subsection{Other uses}
+
+The planners also serve a second demonstration, which turns questions in English
+into SQL and involves no federation. In the stroke study, a fourth hospital can
+join while the system is running. We built both of these ourselves, so they show
+that the framework is not tied to one application. They say nothing about how it
+fares in other hands.
