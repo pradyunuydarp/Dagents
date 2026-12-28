@@ -48,14 +48,14 @@ const HEX = {
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
-pres.title = "Where governance decisions live";
-pres.subject = "A survey of governed analytics and learning across data sources, and the design of Dagents";
-pres.author = "Pradyun Devarakonda";
+pres.title = "Dagents: governing analytics and learning across data sources that cannot be pooled";
+pres.subject = "A proposal, with a survey of related work";
+pres.author = "Pradyun Devarakonda, Rajanala Dheeraj";
 const C = pres.SchemeColor;
 
 const W = 13.333;
 const M = 0.6; // side margin
-const FOOT = "Where governance decisions live · Dagents";
+const FOOT = "Dagents: governing data that cannot be pooled";
 
 // ---------------------------------------------------------------- layouts
 pres.defineSlideMaster({

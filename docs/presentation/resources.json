@@ -41,39 +41,38 @@
     },
     {
       "id": "survey-and-design",
-      "title": "Survey and design",
-      "intro": "A survey of research and industry work on governing analytics and learning across data sources, and the design idea behind Dagents. It starts from GRAILS, the framework the governance planner implements.",
+      "title": "The Dagents proposal",
+      "intro": "What Dagents proposes, how it did on a stroke study, and how it compares with related work. It starts from GRAILS, the framework the governance planner implements.",
       "items": [
         {
           "id": "survey-deck",
           "kind": "deck",
-          "title": "Where governance decisions live",
-          "description": "The survey and the design as a talk: the questions every multi-source system answers, GRAILS, seven families of related work and the gaps between them, the Dagents design as ten principles, the stroke demo with what to show in a live demo, and the limits.",
+          "title": "Dagents: the proposal as a talk",
+          "description": "The problem, GRAILS, the Dagents design as ten principles, the stroke study with steps for a live demo, the closest existing systems, and the limits. A backup section covers each field of related work for questions.",
           "audience": "Researchers, reviewers and engineers who know the basics of machine learning",
           "source": "docs/presentation/survey/dagents-survey-and-design.pptx",
-          "previewSlide": 24,
+          "previewSlide": 12,
           "facts": {
-            "updated": "2026-11-16",
-            "bytes": 186624,
-            "sha256": "6f30823787668bc2e8c175af96205f39f2fd56a8ab4932debecea825109dd315",
-            "slides": 36,
+            "updated": "2026-12-28",
+            "bytes": 193758,
+            "sha256": "9d32e819f8d729362447f5009d3303803d59fcd876c09294daa558a8f585ba7a",
+            "slides": 38,
             "pdf": {
               "path": "docs/presentation/exports/survey-deck.pdf",
-              "bytes": 407670,
-              "sha256": "89a40042443a5484e1c63e8c5574e02fe286f6f2d27305a80b501afe901102cf",
-              "pages": 36,
+              "bytes": 419248,
+              "sha256": "ad7182eb6eda5fa0cd62318f20f2a1c71802be3c4a733882e8aa09311ed2039b",
+              "pages": 38,
               "settings": "319627d34f00b00b"
             },
             "preview": {
               "path": "docs/presentation/exports/survey-deck.webp",
-              "bytes": 11912,
-              "sha256": "72ec40a2faa8f5d73bba5ea5984b7d9b58fc39e3c2cd2c7ba10ee32b6b0d4ffb",
-              "slide": 24,
+              "bytes": 11994,
+              "sha256": "6ea16bfb30cee05f618c4379ea1079e887836f5d1040f5782fcf173b3db6a080",
+              "slide": 12,
               "width": 480,
               "height": 270
             }
-          },
-          "note": "Made from an earlier version of the paper, which put the survey before the proposal."
+          }
         },
         {
           "id": "survey-paper",

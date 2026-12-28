@@ -3,8 +3,8 @@
 This folder holds the LaTeX source of *Dagents: Governing Analytics and Learning
 across Data Sources That Cannot Be Pooled*. The built paper is
 [`../dagents_survey_paper.pdf`](../dagents_survey_paper.pdf). The slide deck in
-[`docs/presentation/survey/`](../../presentation/survey/) was made from an earlier
-version, which put the survey first.
+[`docs/presentation/survey/`](../../presentation/survey/) follows the same order,
+with the survey's detail in a backup section.
 
 The paper proposes the Dagents design as ten principles tied to code, starting
 from GRAILS (Kulkarni and Ramanathan, AIES 2025). It tests the design on the

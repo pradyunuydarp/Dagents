@@ -1,6 +1,6 @@
 // The slides of the survey deck. build_deck.js holds the theme, layouts and helpers.
-// Sections follow the paper: the question, GRAILS, the survey, the Dagents design,
-// the case study and demo, the comparison, the limits.
+// Sections follow the paper: the question, GRAILS, the proposal, the case study and
+// demo, related work, discussion and limits. The survey detail is in a backup section.
 
 const survey = require("./survey_slides.js");
 
@@ -11,18 +11,18 @@ async function build(k) {
   pres.addSection({ title: "The question" });
   {
     const s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "The question" });
-    chip(s, "Survey and design", { dark: true, y: 1.4, w: 2.0 });
-    s.addText("Where governance decisions live", { placeholder: "title" });
-    s.addText("A survey of governed analytics and learning across data sources, and the design of Dagents", { placeholder: "body" });
-    s.addText("Pradyun Devarakonda · International Institute of Information Technology Bangalore · November 2026", { placeholder: "byline" });
-    notes(s, `This talk has two parts. First, a survey: how existing research and industry systems decide what a
-      request may see, what may leave a site, who may take part in a study, and whether a model may be released.
-      Second, the design idea behind Dagents, which extends the GRAILS framework from one application to studies
-      that run across several organisations. The full argument and every reference are in the paper,
+    chip(s, "Proposal", { dark: true, y: 1.4, w: 1.3 });
+    s.addText("Dagents", { placeholder: "title" });
+    s.addText("Governing analytics and learning across data sources that cannot be pooled", { placeholder: "body" });
+    s.addText("Pradyun Devarakonda · Rajanala Dheeraj · IIIT Bangalore · December 2026", { placeholder: "byline" });
+    notes(s, `We are proposing Dagents, an open-source framework for studies that run across several organisations. One
+      planner makes the governance decisions, guards at each site carry them out, and every decision is logged. It builds
+      on GRAILS. After the proposal comes a stroke study on real trial records, then how the design compares with
+      existing work and where it falls short. The survey detail is in the backup slides. The paper is
       docs/reports/dagents_survey_paper.pdf.`);
   }
   {
-    const s = content("The question", "The problem", "Four questions every multi-source system answers");
+    const s = content("The question", "The problem", "Three hospitals want one model and cannot share records");
     const qs = [
       ["LuEye", "What may this requester see, and in what form?", "A count, a generalised value, a row, or nothing."],
       ["LuLogOut", "May this result or model update leave the site?", "Metrics and updates are derived from records."],
@@ -32,11 +32,11 @@ async function build(k) {
     let y = 2.0;
     for (const [ic, h, b] of qs) { await iconRow(s, ic, h, b, M, y, 7.4); y += 1.15; }
     card(s, 8.6, 2.0, 4.1, 3.0);
-    text(s, "Who asks them", 8.85, 2.2, 3.6, 0.4, { fontSize: 16, bold: true });
-    bullets(s, ["Hospitals that may not pool patient records", "Banks that keep transactions apart", "Public agencies with census and survey data", "A service that keeps each tenant's data separate"], 8.85, 2.7, 3.6, 3.4, { fontSize: 14 });
-    notes(s, `These four questions come up many times a day in any system that computes across data it may not pool.
-      The rest of the talk asks, for each approach we surveyed, where the answer to each question is decided and
-      where it is enforced.`);
+    text(s, "Who else has this problem", 8.85, 2.2, 3.6, 0.4, { fontSize: 16, bold: true });
+    bullets(s, ["Banks that keep transactions apart", "Public agencies with census and survey data", "A service that keeps each tenant's data separate"], 8.85, 2.7, 3.6, 3.4, { fontSize: 14 });
+    notes(s, `Federated learning lets the hospitals train together without moving records. It does not answer these four
+      questions, and they come back with every request and every new model. Today the answers tend to be spread over
+      code, configuration files and committees.`);
   }
   await survey.rules(k);
 
@@ -93,13 +93,13 @@ async function build(k) {
       disclosure control.`);
   }
   {
-    const s = content("GRAILS", "Starting point", "What GRAILS leaves open for multi-source studies");
+    const s = content("GRAILS", "Starting point", "What changes when there are several sites");
     const open = [
-      ["O1", "One boundary", "The Guard filters a response. A study also sends metrics, counts and model updates, and releases models."],
-      ["O2", "One store", "The Guard reads one Privacy Vault. When each source keeps its records, the Guard must run at each source."],
-      ["O3", "Replay", "A profile from a language model can differ between runs or model versions, which is harder to audit."],
-      ["O4", "Failure", "The paper does not say what the Guard does when the Rails cannot answer."],
-      ["O5", "Utility", "The Filtering Score measures change, not what an analysis or model loses."],
+      ["1", "One boundary", "The Guard filters a response. A study also sends metrics, counts and model updates, and releases models."],
+      ["2", "One store", "The Guard reads one Privacy Vault. When each source keeps its records, the Guard must run at each source."],
+      ["3", "Replay", "A profile from a language model can differ between runs or model versions, which is harder to audit."],
+      ["4", "Failure", "The paper does not say what the Guard does when the Rails cannot answer."],
+      ["5", "Utility", "The Filtering Score measures change, not what an analysis or model loses."],
     ];
     let y = 1.95;
     for (const [id, h, b] of open) {
@@ -109,28 +109,24 @@ async function build(k) {
       text(s, b, M + 3.6, y + 0.12, W - 2 * M - 3.8, 0.6, { fontSize: 14, valign: "middle" });
       y += 0.97;
     }
-    notes(s, `These are not defects of GRAILS, which addresses one application and one store. GRAILS lists its own
-      next steps: other ethical dimensions, learned models for trust and protection levels, and retrieval over
-      regulations. These five points are what changes when data sits at several sources and models are trained
-      across them. Dagents addresses O1 to O4; the case study measures O5 for one study.`);
+    notes(s, `GRAILS was built for one application in front of one store, so this is not a criticism of it. These five points
+      are what a study across organisations adds. Our design addresses the first four. The case study measures the fifth,
+      for one study.`);
   }
-
-  // ------------------------------------------------------------ survey
-  await survey.slides(k);
 
   // ------------------------------------------------------------ design
   pres.addSection({ title: "The Dagents design" });
   {
     const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "The Dagents design" });
-    s.addText("Part 2", { placeholder: "kicker" });
-    s.addText("The design idea behind Dagents", { placeholder: "title" });
-    s.addText("Decide with pure, typed planners. Enforce at every boundary, at each source. Deny when there is no decision. Leave a record of every decision.", { placeholder: "body" });
+    s.addText("Part 1", { placeholder: "kicker" });
+    s.addText("The Dagents proposal", { placeholder: "title" });
+    s.addText("One planner makes every decision. A guard at each site carries it out. If the planner is silent, the answer is no, and every answer is logged.", { placeholder: "body" });
     notes(s, `Dagents is an open-source framework; the Python package dagents is on PyPI as an alpha, 0.1.0a1. This part
       states its design as ten principles, each tied to code in the repository.`);
   }
   {
     const s = content("The Dagents design", "Architecture", "A local agent at each source, one coordinator, one planner");
-    const sites = [["Hospital A", "524 records"], ["Hospital B", "292 records"], ["Hospital C", "198 records"]];
+    const sites = [["United Kingdom", "524 records"], ["Italy", "292 records"], ["Switzerland", "198 records"]];
     let y = 1.95;
     for (const [n, c] of sites) {
       card(s, M, y, 5.4, 1.35);
@@ -156,9 +152,9 @@ async function build(k) {
   {
     const s = content("The Dagents design", "Principles", "Ten principles in three groups");
     const groups = [
-      ["Where computation runs", [["P1", "Compute at the source"], ["P2", "Delegate the learning protocol"]]],
-      ["How decisions are made", [["P3", "Separate deciding from doing"], ["P4", "Make every decision a total, typed function"], ["P5", "Put the planner behind a process boundary"], ["P6", "Deny when there is no decision"], ["P7", "Keep policy as declared data"]]],
-      ["What decisions cover and leave behind", [["P8", "Govern every boundary, with one decision model"], ["P9", "Separate a candidate from a release"], ["P10", "Leave evidence with every decision"]]],
+      ["Where computation runs", [["P1", "Compute at the source"], ["P2", "Leave the learning protocol to others"]]],
+      ["How decisions are made", [["P3", "Separate deciding from doing"], ["P4", "Make the decision a total function"], ["P5", "Run the planner as its own process"], ["P6", "No plan, no data"], ["P7", "Policy is data the application declares"]]],
+      ["What decisions cover and leave behind", [["P8", "Guard every place where data crosses"], ["P9", "A candidate is not a release"], ["P10", "Leave a trail"]]],
     ];
     let x = M;
     const cw = (W - 2 * M - 0.6) / 3;
@@ -218,7 +214,7 @@ async function build(k) {
       "      ClipContribution clip_bound",
     ].join("\n");
     s.addText(code, { x: M, y: 2.0, w: 7.4, h: 3.4, fontFace: "Courier New", fontSize: 11, color: HEX.ink, fill: { color: HEX.white }, line: { color: HEX.hair, width: 0.75 }, valign: "top", margin: 10, isTextBox: true });
-    const stats = [["45", "combinations of sensitivity, trust and granularity"], ["27", "match arms"], ["0", "wildcards: a new level fails to compile until handled"]];
+    const stats = [["45", "combinations of sensitivity, trust and granularity"], ["27", "match arms"], ["0", "wildcards: a new level fails CI until every case is handled"]];
     let y = 2.0;
     for (const [n, l] of stats) {
       text(s, n, 8.4, y, 1.4, 0.9, { fontSize: 44, fontFace: "Cambria", bold: true, valign: "middle" });
@@ -313,7 +309,7 @@ async function build(k) {
   pres.addSection({ title: "Case study and demo" });
   {
     const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Case study and demo" });
-    s.addText("Part 3", { placeholder: "kicker" });
+    s.addText("Part 2", { placeholder: "kicker" });
     s.addText("Stroke triage across three hospitals", { placeholder: "title" });
     s.addText("Real, de-identified records from the International Stroke Trial, one store per hospital, one LMA per hospital and one GMA. The models are demonstrations, not validated clinical models.", { placeholder: "body" });
     notes(s, `The records are from the International Stroke Trial (IST-1, 1991 to 1996), made available under the Open Data
@@ -360,6 +356,9 @@ async function build(k) {
       granularity and the Cohort size; select Ask the guard to see each decision change.`);
   }
   await survey.caseStudy(k);
+  await survey.related(k);
+  await survey.discussion(k);
+  await survey.backup(k);
 }
 
 module.exports = { build };

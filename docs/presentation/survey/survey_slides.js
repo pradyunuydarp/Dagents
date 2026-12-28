@@ -1,5 +1,5 @@
-// Slides whose content comes from the survey, and the closing slides.
-// The family findings mirror section 4 of the paper; keep the two in step.
+// The results, related work, discussion and backup slides.
+// The related-work findings mirror section 5 of the paper; keep the two in step.
 
 const FAMILIES = require("./families.js");
 
@@ -19,95 +19,10 @@ async function rules(k) {
     into checks. Most of them apply each time data is used or a model changes, not once at design time.`);
 }
 
-async function slides(k) {
-  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
-  pres.addSection({ title: "The survey" });
-  {
-    const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "The survey" });
-    s.addText("Part 1", { placeholder: "kicker" });
-    s.addText("Where do existing approaches decide, and where do they enforce?", { placeholder: "title" });
-    s.addText(`${FAMILIES.total} works and industry systems in seven families, each described by the same four questions.`, { placeholder: "body" });
-    notes(s, `A structured narrative review, not a systematic review. Every academic reference was checked against
-      Crossref or arXiv; products are described from their documentation as of November 2026.`);
-  }
-  {
-    const s = content("The survey", "Method", "One lens: four questions about every approach");
-    const qs = [
-      ["Where is it decided?", "In application code, configuration, a policy language, a person, a learned model, or a typed function."],
-      ["What does it decide?", "Permit or deny, a transformation, a privacy mechanism, who may take part, or whether to release."],
-      ["Where is it enforced?", "At a central store, at each source, where data leaves, or at model release."],
-      ["What evidence remains?", "Audit logs, attestations, documentation, provenance. Can the decision be replayed?"],
-    ];
-    const cw = (W - 2 * M - 0.9) / 4;
-    qs.forEach(([h, b], i) => {
-      const x = M + i * (cw + 0.3);
-      card(s, x, 1.95, cw, 3.2);
-      text(s, String(i + 1), x + 0.22, 2.05, 0.6, 0.7, { fontSize: 36, fontFace: "Cambria", bold: true });
-      text(s, h, x + 0.22, 2.8, cw - 0.4, 0.7, { fontSize: 16, bold: true });
-      text(s, b, x + 0.22, 3.5, cw - 0.4, 1.5, { fontSize: 13, color: HEX.grey });
-    });
-    text(s, "We also record what happens when the decision point cannot answer (deny or allow), and what the approach is tied to: a domain, application code, or a vendor.", M, 5.5, W - 2 * M, 0.8, { fontSize: 14 });
-    notes(s, `These are dimensions D1 to D7 in the paper. They let us compare a fairness toolkit, a policy engine,
-      a federated learning framework and a regulation on the same terms.`);
-  }
-  {
-    const s = content("The survey", "Families", "Seven families of related work");
-    const cw = (W - 2 * M - 0.9) / 4;
-    FAMILIES.list.forEach((f, i) => {
-      const col = i % 4, row = Math.floor(i / 4);
-      const x = M + col * (cw + 0.3), y = 1.95 + row * 2.45;
-      card(s, x, y, cw, 2.2);
-      text(s, `F${i + 1}`, x + 0.2, y + 0.12, 0.8, 0.4, { fontSize: 14, bold: true, color: HEX.grey });
-      text(s, f.name, x + 0.2, y + 0.45, cw - 0.4, 0.7, { fontSize: 15, bold: true });
-      text(s, f.examples, x + 0.2, y + 1.15, cw - 0.4, 1.0, { fontSize: 12, color: HEX.grey });
-    });
-    const x = M + 3 * (cw + 0.3), y = 1.95 + 2.45;
-    text(s, `${FAMILIES.total}`, x + 0.2, y + 0.1, cw - 0.4, 1.0, { fontSize: 44, fontFace: "Cambria", bold: true });
-    text(s, "works and systems, each checked against Crossref, arXiv or the vendor's documentation", x + 0.2, y + 1.1, cw - 0.4, 1.0, { fontSize: 13, color: HEX.grey });
-    notes(s, `The families are grouped by the problem each was built to solve. The next seven slides give one finding
-      per family: what it decides, where it enforces, what it does well, and what it leaves to others.`);
-  }
-  for (const f of FAMILIES.list) {
-    const s = content("The survey", `F${FAMILIES.list.indexOf(f) + 1} · ${f.short}`, f.finding);
-    card(s, M, 1.95, 7.4, 4.75);
-    text(s, "What we found", M + 0.22, 2.1, 7.0, 0.4, { fontSize: 16, bold: true });
-    bullets(s, f.points, M + 0.22, 2.6, 7.0, 4.0, { fontSize: 16 });
-    card(s, 8.33, 1.95, 4.4, 2.25, { fill: HEX.white });
-    text(s, "Closest to Dagents", 8.55, 2.1, 4.0, 0.4, { fontSize: 15, bold: true });
-    text(s, f.closest, 8.55, 2.5, 4.0, 1.65, { fontSize: 14 });
-    card(s, 8.33, 4.45, 4.4, 2.25, { fill: HEX.white });
-    text(s, "Stronger than Dagents at", 8.55, 4.6, 4.0, 0.4, { fontSize: 15, bold: true });
-    text(s, f.stronger, 8.55, 5.0, 4.0, 1.65, { fontSize: 14 });
-    notes(s, f.notes);
-  }
-  {
-    const s = content("The survey", "Synthesis", "Where each family decides and enforces");
-    const stages = ["Read", "Compute or train", "Send a result", "Release a model", "Leaves evidence"];
-    const rows = FAMILIES.matrix.map((r) => [
-      { text: r[0], options: { bold: r[0] === "Dagents" || r[0] === "GRAILS" } },
-      ...r.slice(1).map((c) => ({ text: c, options: { align: "center", fontSize: 12, color: c === "—" ? HEX.grey : HEX.ink } })),
-    ]);
-    table(s, ["Family", ...stages], rows, M, 1.9, W - 2 * M, [3.4, ...stages.map(() => (W - 2 * M - 3.4) / stages.length)], { fontSize: 12, rowH: 0.42 });
-    text(s, "by hand: a person decides · central: in one engine that holds the data · —: the family does not usually cover the stage", M, 6.35, W - 2 * M, 0.4, { fontSize: 12, color: HEX.grey });
-    notes(s, FAMILIES.matrixNotes);
-  }
-  {
-    const s = content("The survey", "Synthesis", "Five gaps across the families");
-    FAMILIES.gaps.forEach(([id, h, b], i) => {
-      const y = 1.95 + i * 0.95;
-      card(s, M, y, W - 2 * M, 0.82);
-      text(s, id, M + 0.2, y + 0.18, 0.7, 0.45, { fontSize: 18, bold: true, fontFace: "Cambria" });
-      text(s, h, M + 0.95, y + 0.1, 3.6, 0.62, { fontSize: 15, bold: true, valign: "middle" });
-      text(s, b, M + 4.7, y + 0.1, W - 2 * M - 4.9, 0.62, { fontSize: 13, valign: "middle" });
-    });
-    notes(s, FAMILIES.gapNotes);
-  }
-}
-
 async function caseStudy(k) {
   const { pres, content, card, text, bullets, notes, table, pill, M, W, HEX, C } = k;
   {
-    const s = content("Case study and demo", "Release", "The release gates rejected a better model");
+    const s = content("Case study and demo", "Release", "The release gates stopped a model with too small a gain");
     const gates = [
       ["discrimination", "AUC 0.786", "at least 0.7", "pass"],
       ["improves on the model in use", "AUC 0.786", "at least 0.777 + 0.02", "fail"],
@@ -120,8 +35,8 @@ async function caseStudy(k) {
     card(s, 9.2, 1.95, 3.53, 3.1);
     text(s, "Decision", 9.42, 2.1, 3.1, 0.4, { fontSize: 15, bold: true });
     pill(s, "reject", "deny", 9.42, 2.6, 1.3, 0.4);
-    text(s, "The hospitals keep the model in use. The candidate is better, but not by the 0.02 margin the consortium set.", 9.42, 3.15, 3.1, 1.8, { fontSize: 13 });
-    text(s, "The run has no randomness, so it repeats exactly on the committed data. The candidate is trained and measured on the same hospitals, which raises its AUC by about 0.02 compared with unseen data.", M, 5.35, W - 2 * M, 0.9, { fontSize: 14, color: HEX.grey });
+    text(s, "The hospitals keep the model in use. The candidate gains 0.009 AUC, less than the 0.02 the consortium asked for.", 9.42, 3.15, 3.1, 1.8, { fontSize: 13 });
+    text(s, "The candidate is tested on the hospitals that trained it, which flatters its AUC by about 0.02, so a gain of 0.009 may be no gain at all. The run has no randomness and repeats exactly on the published data.", M, 5.35, W - 2 * M, 0.9, { fontSize: 14, color: HEX.grey });
     notes(s, `Five gates; one blocking failure is enough to reject. A gate whose metric is missing would also block.
       The comments next to each gate in the demo's conditions.py give the reason for its threshold.`);
   }
@@ -145,8 +60,8 @@ async function caseStudy(k) {
     text(s, "The Guard generalises hours since onset and systolic blood pressure to the nearest 10 when a site reads its records, so the round's code never sees exact values. To change the cost, a consortium changes the classification, not the code.", 8.6, 4.5, 4.13, 2.0, { fontSize: 13 });
     notes(s, `Two measurements. Training: we ran the pilot twice, once as committed and once with the two fields lowered to
       medium sensitivity so the Guard returns them unchanged; the candidates reach 0.7864 and 0.7859. Scoring: the
-      chart shows the guarded candidate scored on each hospital's exact and guarded records. This answers open
-      point O5 for one study only: one model, one dataset, run by us. The value axis starts at 0.70 so the bars
+      chart shows the guarded candidate scored on each hospital's exact and guarded records. This answers the
+      utility question for one study only: one model, one dataset, run by us. The value axis starts at 0.70 so the bars
       can be read; the differences are in the fourth decimal place.`);
   }
   {
@@ -169,10 +84,54 @@ async function caseStudy(k) {
       covers the setup. Without the planner the Guard denies every request, which is correct but makes every
       panel a denial, so the script checks for it first.`);
   }
+}
 
-  pres.addSection({ title: "How Dagents compares" });
+async function related(k) {
+  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
+  pres.addSection({ title: "Related work" });
   {
-    const s = content("How Dagents compares", "GRAILS", "Dagents next to GRAILS");
+    const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Related work" });
+    s.addText("Part 3", { placeholder: "kicker" });
+    s.addText("How much of this already exists?", { placeholder: "title" });
+    s.addText(`We read ${FAMILIES.total} papers, products, standards and laws. Most of the parts exist. We did not find them together.`, { placeholder: "body" });
+    notes(s, `This was a structured narrative review, not a systematic one. Academic references were checked against Crossref
+      or arXiv, and products are described from their own pages as of November 2026. One slide per field is in the backup.`);
+  }
+  {
+    const s = content("Related work", "Overview", "Where each field decides and enforces");
+    const stages = ["Read", "Compute or train", "Send a result", "Release a model", "Leaves evidence"];
+    const rows = FAMILIES.matrix.map((r) => [
+      { text: r[0], options: { bold: r[0] === "Dagents" || r[0] === "GRAILS" } },
+      ...r.slice(1).map((c) => ({ text: c, options: { align: "center", fontSize: 12, color: c === "—" ? HEX.grey : HEX.ink } })),
+    ]);
+    table(s, ["Field", ...stages], rows, M, 1.9, W - 2 * M, [3.4, ...stages.map(() => (W - 2 * M - 3.4) / stages.length)], { fontSize: 12, rowH: 0.42 });
+    text(s, "by hand: a person decides · central: in one engine that holds the data · —: the field does not usually cover the stage", M, 6.35, W - 2 * M, 0.4, { fontSize: 12, color: HEX.grey });
+    notes(s, FAMILIES.matrixNotes);
+  }
+  {
+    const s = content("Related work", "Closest work", "Six systems that already do part of this");
+    table(s, ["System", "What it already does", "What it leaves out"], FAMILIES.nearest, M, 1.95, W - 2 * M, [3.0, 4.9, W - 2 * M - 7.9], { fontSize: 13, rowH: 0.62 });
+    notes(s, `If you only need to control who takes part in federated training, look at FLA3 first. If you need yes-or-no access
+      decisions with proofs, use Cedar. We borrowed ideas from most of the systems on this slide.`);
+  }
+  {
+    const s = content("Related work", "What is missing", "What we did not find in one system");
+    FAMILIES.gaps.forEach(([id, h, b], i) => {
+      const y = 1.95 + i * 0.95;
+      card(s, M, y, W - 2 * M, 0.82);
+      text(s, id, M + 0.2, y + 0.18, 0.7, 0.45, { fontSize: 18, bold: true, fontFace: "Cambria" });
+      text(s, h, M + 0.95, y + 0.1, 3.6, 0.62, { fontSize: 15, bold: true, valign: "middle" });
+      text(s, b, M + 4.7, y + 0.1, W - 2 * M - 4.9, 0.62, { fontSize: 13, valign: "middle" });
+    });
+    notes(s, FAMILIES.gapNotes);
+  }
+}
+
+async function discussion(k) {
+  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
+  pres.addSection({ title: "Discussion" });
+  {
+    const s = content("Discussion", "GRAILS", "Dagents next to GRAILS");
     table(s, ["", "GRAILS", "Dagents"], [
       ["Inputs", "sensitivity × trust × granularity", "the same, plus approved purpose and minimum cohort as request-level checks"],
       ["Granularities", "cell, row, column, table", "the same, plus model update"],
@@ -191,12 +150,12 @@ async function caseStudy(k) {
       and to every boundary.`);
   }
   {
-    const s = content("How Dagents compares", "Families", "What Dagents takes from each family, and where each is stronger");
-    table(s, ["Family", "Dagents takes", "Dagents differs", "The family is stronger at"], FAMILIES.compare, M, 1.85, W - 2 * M, [2.6, 3.3, 3.3, W - 2 * M - 9.2], { fontSize: 11, rowH: 0.6 });
+    const s = content("Discussion", "Debts", "What we borrowed, and where the source is better");
+    table(s, ["Field", "Dagents takes", "Dagents differs", "The field is stronger at"], FAMILIES.compare, M, 1.85, W - 2 * M, [2.6, 3.3, 3.3, W - 2 * M - 9.2], { fontSize: 11, rowH: 0.6 });
     notes(s, FAMILIES.compareNotes);
   }
   {
-    const s = content("How Dagents compares", "Limits", "What this work does not show");
+    const s = content("Discussion", "Limits", "What this work does not show");
     card(s, M, 1.95, 6.0, 4.75);
     text(s, "Limits of the design", M + 0.22, 2.1, 5.6, 0.4, { fontSize: 16, bold: true });
     bullets(s, [
@@ -219,19 +178,80 @@ async function caseStudy(k) {
       require administrative and physical safeguards and independent audits.`);
   }
   {
-    const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "How Dagents compares" });
+    const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Discussion" });
     s.addText("Summary", { placeholder: "kicker" });
-    s.addText("Decisions in one typed planner; enforcement at every boundary, at each source", { placeholder: "title" });
+    s.addText("One planner decides, and a guard at each site carries it out", { placeholder: "title" });
     s.addText([
       { text: "Next: a privacy accountant, a site secret in the noise seed, named approvers, signed records, a test of monotonicity in sensitivity, and a study with an independent team.", options: { breakLine: true } },
       { text: " ", options: { breakLine: true } },
       { text: "Paper: docs/reports/dagents_survey_paper.pdf · Framework site: pradyunuydarp.github.io/Dagents" },
     ], { placeholder: "body" });
-    notes(s, `Three points to leave with. First, most approaches cover one part of a multi-source study: one decision,
-      one boundary, or one stage. Second, GRAILS showed that the decision can be separated from the application;
-      Dagents applies that separation to every boundary of a study and makes the decision a total, typed function
-      that fails closed and leaves a record. Third, in one study the cost was small, and the limits are stated.`);
+    notes(s, `Three things to remember. The decisions sit in one program that can be read and rerun. They take effect wherever
+      data or a model changes hands, and silence means no. On three hospitals' records this cost 0.0005 AUC. That is one
+      study, and what we need most now is for someone else to run it.`);
   }
 }
 
-module.exports = { rules, slides, caseStudy };
+async function backup(k) {
+  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
+  pres.addSection({ title: "Backup" });
+  {
+    const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Backup" });
+    s.addText("Backup", { placeholder: "kicker" });
+    s.addText("The survey, field by field", { placeholder: "title" });
+    s.addText("For questions. Each slide gives what we found, the work closest to Dagents, and what that field does better.", { placeholder: "body" });
+    notes(s, `Not part of the talk. Use these if someone asks about a particular field.`);
+  }
+  {
+    const s = content("Backup", "Method", "One lens: four questions about every approach");
+    const qs = [
+      ["Where is it decided?", "In application code, configuration, a policy language, a person, a learned model, or a typed function."],
+      ["What does it decide?", "Permit or deny, a transformation, a privacy mechanism, who may take part, or whether to release."],
+      ["Where is it enforced?", "At a central store, at each source, where data leaves, or at model release."],
+      ["What evidence remains?", "Audit logs, attestations, documentation, provenance. Can the decision be replayed?"],
+    ];
+    const cw = (W - 2 * M - 0.9) / 4;
+    qs.forEach(([h, b], i) => {
+      const x = M + i * (cw + 0.3);
+      card(s, x, 1.95, cw, 3.2);
+      text(s, String(i + 1), x + 0.22, 2.05, 0.6, 0.7, { fontSize: 36, fontFace: "Cambria", bold: true });
+      text(s, h, x + 0.22, 2.8, cw - 0.4, 0.7, { fontSize: 16, bold: true });
+      text(s, b, x + 0.22, 3.5, cw - 0.4, 1.5, { fontSize: 13, color: HEX.grey });
+    });
+    text(s, "We also record what happens when the decision point cannot answer (deny or allow), and what the approach is tied to: a domain, application code, or a vendor.", M, 5.5, W - 2 * M, 0.8, { fontSize: 14 });
+    notes(s, `The appendix of the paper lists everything we recorded. The questions let us compare a fairness toolkit, a policy engine,
+      a federated learning framework and a regulation on the same terms.`);
+  }
+  {
+    const s = content("Backup", "Survey", "Seven fields of related work");
+    const cw = (W - 2 * M - 0.9) / 4;
+    FAMILIES.list.forEach((f, i) => {
+      const col = i % 4, row = Math.floor(i / 4);
+      const x = M + col * (cw + 0.3), y = 1.95 + row * 2.45;
+      card(s, x, y, cw, 2.2);
+      text(s, `${i + 1}`, x + 0.2, y + 0.12, 0.8, 0.4, { fontSize: 14, bold: true, color: HEX.grey });
+      text(s, f.name, x + 0.2, y + 0.45, cw - 0.4, 0.7, { fontSize: 15, bold: true });
+      text(s, f.examples, x + 0.2, y + 1.15, cw - 0.4, 1.0, { fontSize: 12, color: HEX.grey });
+    });
+    const x = M + 3 * (cw + 0.3), y = 1.95 + 2.45;
+    text(s, `${FAMILIES.total}`, x + 0.2, y + 0.1, cw - 0.4, 1.0, { fontSize: 44, fontFace: "Cambria", bold: true });
+    text(s, "works and systems, each checked against Crossref, arXiv or the vendor's documentation", x + 0.2, y + 1.1, cw - 0.4, 1.0, { fontSize: 13, color: HEX.grey });
+    notes(s, `The fields are grouped by the problem each was built to solve. The next seven slides give one finding
+      per field: what it decides, where it enforces, what it does well, and what it leaves to others.`);
+  }
+  for (const f of FAMILIES.list) {
+    const s = content("Backup", f.short, f.finding);
+    card(s, M, 1.95, 7.4, 4.75);
+    text(s, "What we found", M + 0.22, 2.1, 7.0, 0.4, { fontSize: 16, bold: true });
+    bullets(s, f.points, M + 0.22, 2.6, 7.0, 4.0, { fontSize: 16 });
+    card(s, 8.33, 1.95, 4.4, 2.25, { fill: HEX.white });
+    text(s, "Closest to Dagents", 8.55, 2.1, 4.0, 0.4, { fontSize: 15, bold: true });
+    text(s, f.closest, 8.55, 2.5, 4.0, 1.65, { fontSize: 14 });
+    card(s, 8.33, 4.45, 4.4, 2.25, { fill: HEX.white });
+    text(s, "Stronger than Dagents at", 8.55, 4.6, 4.0, 0.4, { fontSize: 15, bold: true });
+    text(s, f.stronger, 8.55, 5.0, 4.0, 1.65, { fontSize: 14 });
+    notes(s, f.notes);
+  }
+}
+
+module.exports = { rules, caseStudy, related, discussion, backup };

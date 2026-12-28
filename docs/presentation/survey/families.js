@@ -1,4 +1,4 @@
-// The survey's content for the deck, condensed from section 4 and 5 of the paper
+// The survey's content for the deck, condensed from section 5 of the paper and its survey notes
 // (docs/reports/dagents_survey_paper/sections/). Change the paper first.
 
 const list = [
@@ -132,44 +132,55 @@ const list = [
 
 // Rows: family, read, train or compute, send a result, release a model, evidence.
 const matrix = [
-  ["F1 Responsible AI", "LLM text only", "design time, by hand", "—", "by hand", "documents"],
-  ["F2 Policy engines", "decides, central", "IFC runtimes", "IFC egress", "—", "decision logs"],
-  ["F3 Privacy techniques", "mechanism, central", "DP training", "local DP", "budget", "budget ledger"],
-  ["F4 Federated learning", "site filters", "in the protocol", "site filters", "by hand", "audit files"],
-  ["F5 Code to data", "function library", "site review", "thresholds, by hand", "separate, later", "logs"],
-  ["F6 Architecture", "mediators", "—", "—", "deploys, not models", "plans"],
-  ["F7 Release and regulation", "principles", "—", "—", "gates, by hand", "logs required"],
+  ["Responsible AI", "LLM text only", "design time, by hand", "—", "by hand", "documents"],
+  ["Policy engines", "decides, central", "IFC runtimes", "IFC egress", "—", "decision logs"],
+  ["Privacy techniques", "mechanism, central", "DP training", "local DP", "budget", "budget ledger"],
+  ["Federated learning", "site filters", "in the protocol", "site filters", "by hand", "audit files"],
+  ["Code to data", "function library", "site review", "thresholds, by hand", "separate, later", "logs"],
+  ["Architecture", "mediators", "—", "—", "deploys, not models", "plans"],
+  ["Release and regulation", "principles", "—", "—", "gates, by hand", "logs required"],
   ["GRAILS", "decides, one vault", "—", "—", "—", "plan, score"],
   ["Dagents", "decides, each site", "before_train", "before_send", "gates, Guard, person", "chain, planner hash"],
 ];
 
 const gaps = [
-  ["G1", "The form of the data, decided outside the store", "Where a system decides how much to return and in what form, it usually does so inside the engine that already holds the pooled data."],
-  ["G2", "Enforcement at independent sources", "Few systems apply one decision model at each source under a coordinator that may not read the source's rows."],
-  ["G3", "One rule set across the lifecycle", "Reading, training, sending and releasing use different mechanisms and people; release is covered least."],
-  ["G4", "Decisions that can be read, tested and replayed", "The rule about what leaves is often spread across options, code, guidance and defaults."],
-  ["G5", "Failure behaviour and evidence", "Defaults when the decision point fails differ, and logs rarely name the logic that decided."],
+  ["1", "The form of the data, decided outside the store", "Where a system decides how much to return and in what form, it usually does so inside the engine that already holds the pooled data."],
+  ["2", "Enforcement at independent sources", "Few systems apply one decision model at each source under a coordinator that may not read the source's rows."],
+  ["3", "One rule set across the lifecycle", "Reading, training, sending and releasing use different mechanisms and people; release is covered least."],
+  ["4", "Decisions that can be read, tested and replayed", "The rule about what leaves is often spread across options, code, guidance and defaults."],
+  ["5", "Failure behaviour and evidence", "Defaults when the decision point fails differ, and logs rarely name the logic that decided."],
+];
+
+// The systems nearest to Dagents: name, what it does, what it leaves out.
+const nearest = [
+  ["FLA3 (2026)", "checks a written policy when a node joins and in every round; fails closed; signs its log", "what each field may show; model release"],
+  ["DataSHIELD", "runs only safe functions at each site, with minimum group sizes, for model fitting too", "who is asking; a separate release decision"],
+  ["SMCQL and Conclave", "plan which steps of a query must run under secure computation", "training and release"],
+  ["Confidential federated computations", "one policy for learning and analytics, enforced by trusted hardware", "model release gates; ordinary servers"],
+  ["Cedar", "access decisions with proofs and change analysis", "how much of the data to return"],
+  ["Data mesh with OPA (Wider et al.)", "a policy engine beside each data product; denies by default", "model updates and release"],
 ];
 
 const compare = [
-  ["F1 Responsible AI", "GRAILS's table; allow or deny with a reason", "enforces per request on typed data at each source", "fairness, documentation, external review"],
-  ["F2 Policy engines", "decision and enforcement split; deny when in doubt", "decides a per-field form outside the store", "formal analysis (Cedar); tamper-proof logs"],
-  ["F3 Privacy techniques", "generalise, suppress, minimum counts, clip, noise", "chooses from trust, purpose and granularity", "provable bounds; accounting; unpredictable noise"],
-  ["F4 Federated learning", "rounds, quorum, clipping; delegates the protocol", "one planner for fields, participation, release", "secure aggregation; attestation; scale"],
-  ["F5 Code to data", "site enforcement; typed plans; minimum counts", "one rule set for reads, updates and release", "output checkers; attack tests; MPC; permits"],
-  ["F6 Architecture", "code to data; plan first; functional core", "applies them to disclosure across organisations", "formal semantics; reproducible builds"],
-  ["F7 Release and regulation", "gates on fixed thresholds; missing metric blocks", "planner decides every status change", "monitoring; staged roll-out; named approvers"],
+  ["Responsible AI", "GRAILS's table; allow or deny with a reason", "enforces per request on typed data at each source", "fairness, documentation, external review"],
+  ["Policy engines", "decision and enforcement split; deny when in doubt", "decides a per-field form outside the store", "formal analysis (Cedar); tamper-proof logs"],
+  ["Privacy techniques", "generalise, suppress, minimum counts, clip, noise", "chooses from trust, purpose and granularity", "provable bounds; accounting; unpredictable noise"],
+  ["Federated learning", "rounds, quorum, clipping; delegates the protocol", "one planner for fields, participation, release", "secure aggregation; attestation; scale"],
+  ["Code to data", "site enforcement; typed plans; minimum counts", "one rule set for reads, updates and release", "output checkers; attack tests; MPC; permits"],
+  ["Architecture", "code to data; plan first; functional core", "applies them to disclosure across organisations", "formal semantics; reproducible builds"],
+  ["Release and regulation", "gates on fixed thresholds; missing metric blocks", "planner decides every status change", "monitoring; staged roll-out; named approvers"],
 ];
 
 module.exports = {
-  total: 293,
+  total: 290,
   list,
   matrix,
-  matrixNotes: `Each cell names the usual practice in the family, not every system in it. GRAILS covers one stage, at one
+  matrixNotes: `Each cell names the usual practice in the field, not every system in it. GRAILS covers one stage, at one
     store. Dagents covers all four stages with one decision model, at each site.`,
   gaps,
   gapNotes: `None of these gaps means that no system does the thing; the survey names systems that do part of each. The gaps
-    are in the combination. GRAILS addresses G1 for one application with one store.`,
+    are in the combination. GRAILS addresses the first for one application with one store.`,
+  nearest,
   compare,
   compareNotes: `Where a team already has mature parts (Cedar or OPA, FLARE's site filters, a DP library, a model registry), it
     could assemble most of this. What it would still write is the glue the gaps describe. Dagents is an alpha with one
