@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -36,6 +37,7 @@ from dagents.common.domain.federation import (
 )
 from dagents.common.domain.governance import KyuAttribute, Requester
 from dagents.common.extensions import ExtensionRegistry
+from dagents.common.infrastructure.agent_auth import AccessConfigurationError
 from dagents.common.infrastructure.agent_client import AgentError
 from dagents.gma.app_factory import GmaDeps, create_app
 from dagents.gma.config import Settings
@@ -45,6 +47,7 @@ from dagents.tests.fixtures.gma_fixtures import (
     INITIAL_PARAMS,
     INITIAL_VERSION,
     SITES,
+    SITE_TOKENS,
     THRESHOLD_PARAMS,
     THRESHOLD_VERSION,
     build_study,
@@ -429,6 +432,107 @@ class ReleaseEvaluationTests(unittest.TestCase):
         with self.assertRaises(AgentError) as caught:
             self.gma.approve("no-such-version")
         self.assertEqual((caught.exception.status, caught.exception.code), (404, "not_found"))
+
+
+@unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
+class NamedApproverTests(unittest.TestCase):
+    """A GMA with ``GMA_APPROVER_TOKENS``: the token says who approves."""
+
+    ALICE = "gma-approver-one-token-eeeeeeeeeeeeeeee"
+    BO = "gma-approver-two-token-ffffffffffffffff"
+
+    def setUp(self) -> None:
+        self.study = build_study(
+            registry=toy_registry(ReleaseToyExtension()), approver_tokens={"reviewer-1": self.ALICE, "reviewer-2": self.BO}
+        )
+        self.addCleanup(self.study.close)
+        self.gma = self.study.gma()
+        digests = register_models(self.gma)
+        self.gma.refresh_sites()
+        self.pilot = run_pilot(self.gma, digests, "named")
+        self.gma.evaluate_release(self.pilot.last_training_id, round_flow(self.pilot))
+
+    def last_record(self) -> Any:
+        return self.study.state.models.decisions.audit.list_recent(1)[0]
+
+    def test_an_approval_is_recorded_under_the_tokens_name(self) -> None:
+        result = self.study.gma(self.BO).approve(self.pilot.candidate_version)
+        self.assertEqual("reviewer-2", result.released.release_decision.approval.approved_by)
+        stored = self.gma.get_model_version(self.pilot.candidate_version)
+        self.assertEqual(result.released.release_decision, stored.release_decision)
+        record = self.last_record()
+        self.assertEqual(
+            ("model_lifecycle", "reviewer-2", self.pilot.candidate_version, "permit"),
+            (record.boundary, record.requester_id, record.request_id, record.decision),
+        )
+
+    def test_the_name_comes_from_the_token_and_not_from_the_request(self) -> None:
+        client = TestClient(self.study.gma_app, headers={"Authorization": f"Bearer {self.ALICE}"})
+        response = client.post(
+            f"/api/v1/model-versions/{self.pilot.candidate_version}:approve",
+            params={"approved_by": "reviewer-2"},
+            json={"approved_by": "reviewer-2"},
+        )
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertEqual("reviewer-1", response.json()["released"]["release_decision"]["approval"]["approved_by"])
+
+    def test_the_operator_and_a_site_cannot_approve(self) -> None:
+        before = self.last_record()
+        for path in ("/api/v1/model-versions", "/model-versions"):
+            for token, status in ((ADMIN_TOKEN, 403), (SITE_TOKENS["site-a"], 403), (None, 401)):
+                headers = {"Authorization": f"Bearer {token}"} if token else {}
+                with self.subTest(path=path, status=status):
+                    response = TestClient(self.study.gma_app, headers=headers).post(
+                        f"{path}/{self.pilot.candidate_version}:approve"
+                    )
+                    self.assertEqual(status, response.status_code, response.text)
+        self.assertEqual("candidate", self.gma.get_model_version(self.pilot.candidate_version).status)
+        self.assertEqual(before.audit_id, self.last_record().audit_id)
+
+    def test_an_approver_reads_the_versions_and_nothing_else(self) -> None:
+        approver = self.study.gma(self.ALICE)
+        self.assertEqual("release", approver.get_model_version(self.pilot.candidate_version).release_decision.action)
+        self.assertTrue(approver.list_model_versions().versions)
+        for call in (
+            approver.released_model,
+            approver.refresh_sites,
+            lambda: approver.evaluate_release(self.pilot.last_training_id, round_flow(self.pilot)),
+        ):
+            with self.assertRaises(AgentError) as refused:
+                call()
+            self.assertEqual(403, refused.exception.status)
+
+
+class ApproverSettingsTests(unittest.TestCase):
+    TOKEN = "gma-approver-one-token-eeeeeeeeeeeeeeee"
+
+    def test_the_setting_is_read_and_never_shown(self) -> None:
+        settings = Settings.from_env({"GMA_APPROVER_TOKENS": f"dr.lee@example.org={self.TOKEN}"})
+        self.assertEqual({"dr.lee@example.org": self.TOKEN}, dict(settings.approver_tokens))
+        self.assertNotIn(self.TOKEN, repr(settings))
+
+    def test_a_bad_entry_is_refused_without_showing_it(self) -> None:
+        for tokens in (
+            {"coordinator": self.TOKEN},  # the audit log names the coordinator itself this way
+            {"two words": self.TOKEN},
+            {"": self.TOKEN},
+            {"reviewer-1": "short"},
+            {"reviewer-1": ADMIN_TOKEN},  # the operator's token is not an approver's
+        ):
+            with self.subTest(names=list(tokens)), self.assertRaises(AccessConfigurationError) as refused:
+                create_app(Settings(admin_token=ADMIN_TOKEN, approver_tokens=tokens))
+            for token in tokens.values():
+                self.assertNotIn(token, str(refused.exception))
+        for raw in ("reviewer-1", f"a={self.TOKEN},a={self.TOKEN}x"):
+            with self.subTest(raw=raw[:10]), self.assertRaises(AccessConfigurationError) as refused:
+                Settings.from_env({"GMA_APPROVER_TOKENS": raw})
+            self.assertIn("GMA_APPROVER_TOKENS", str(refused.exception))
+            self.assertNotIn(self.TOKEN, str(refused.exception))
+
+    def test_a_gma_whose_approvals_have_no_name_warns(self) -> None:
+        with self.assertLogs("dagents.gma.app_factory", "WARNING") as logs:
+            create_app(Settings(admin_token=ADMIN_TOKEN))
+        self.assertTrue(any("GMA_APPROVER_TOKENS" in line for line in logs.output))
 
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")

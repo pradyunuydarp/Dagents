@@ -3217,16 +3217,15 @@
       "request": {
         "path": "/api/v1/model-versions/return-score-v0:approve",
         "headers": {
-          "Authorization": "Bearer example-study-admin-token"
+          "Authorization": "Bearer example-release-reviewer-token"
         }
       },
       "status": 409
     },
     {
-      "id": "approve",
+      "id": "approve-as-operator",
       "endpoint": "POST /api/v1/model-versions/{version}:approve",
-      "title": "Release the candidate",
-      "description": "The planner's lifecycle rule checks the stored decision first. The rule that was in use becomes superseded in the same step.",
+      "title": "The study operator's token cannot approve",
       "app": "study",
       "request": {
         "path": "/api/v1/model-versions/return-score+returns-train-1:approve",
@@ -3234,10 +3233,25 @@
           "Authorization": "Bearer example-study-admin-token"
         }
       },
+      "status": 403
+    },
+    {
+      "id": "approve",
+      "endpoint": "POST /api/v1/model-versions/{version}:approve",
+      "title": "Release the candidate",
+      "description": "The planner's lifecycle rule checks the stored decision first. The rule that was in use becomes superseded in the same step. The approver's name comes from the token.",
+      "app": "study",
+      "request": {
+        "path": "/api/v1/model-versions/return-score+returns-train-1:approve",
+        "headers": {
+          "Authorization": "Bearer example-release-reviewer-token"
+        }
+      },
       "status": 200,
       "volatile": [
         "/released/created_at",
         "/released/release_decision/decided_at",
+        "/released/release_decision/approval/approved_at",
         "/previous/created_at",
         "/previous/release_decision/decided_at"
       ],
@@ -3253,7 +3267,7 @@
       "request": {
         "path": "/model-versions/return-score+returns-train-1:approve",
         "headers": {
-          "Authorization": "Bearer example-study-admin-token"
+          "Authorization": "Bearer example-release-reviewer-token"
         }
       },
       "status": 409
@@ -3266,7 +3280,7 @@
       "request": {
         "path": "/api/v1/model-versions/return-score-v9:approve",
         "headers": {
-          "Authorization": "Bearer example-study-admin-token"
+          "Authorization": "Bearer example-release-reviewer-token"
         }
       },
       "status": 404
@@ -3285,7 +3299,8 @@
       "status": 200,
       "volatile": [
         "/created_at",
-        "/release_decision/decided_at"
+        "/release_decision/decided_at",
+        "/release_decision/approval/approved_at"
       ],
       "trim": {
         "items": 6

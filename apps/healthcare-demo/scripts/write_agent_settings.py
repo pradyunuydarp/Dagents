@@ -71,7 +71,7 @@ def compose_files(environ: dict[str, str], tokens: object) -> dict[str, dict[str
     """The settings of each service on the Compose network, by file name without ``.env``."""
     from app.core.config import lma_token_variable, lma_url_variable, settings
     from app.domain.dataset import JOINING_SITES, SITES
-    from app.services.agents import gma_environment, lma_environment
+    from app.services.agents import APPROVER_NAME, gma_environment, lma_environment
 
     deploy = environ.get("HEALTHCARE_DEMO_DEPLOYER", "off").strip().lower() == "compose"
     joining = list(JOINING_SITES) if deploy else []
@@ -89,6 +89,7 @@ def compose_files(environ: dict[str, str], tokens: object) -> dict[str, dict[str
         "GMA_LMA_TOKENS": _site_map({site_id: tokens.lma_coordinator[site_id] for site_id in every}),
         "GMA_SITE_TOKENS": _site_map({site_id: tokens.gma_site[site_id] for site_id in every}),
         "GMA_ADMIN_TOKEN": tokens.gma_admin,
+        "GMA_APPROVER_TOKENS": f"{APPROVER_NAME}={tokens.gma_approver}",
     }
     if joining_urls:
         gma["GMA_JOINABLE_SITE_ENDPOINTS"] = _site_map(joining_urls)
@@ -97,6 +98,7 @@ def compose_files(environ: dict[str, str], tokens: object) -> dict[str, dict[str
         "HEALTHCARE_DEMO_DATABASE_URL": database,
         "HEALTHCARE_DEMO_GMA_URL": gma_url,
         "HEALTHCARE_DEMO_GMA_TOKEN": tokens.gma_admin,
+        "HEALTHCARE_DEMO_GMA_APPROVER_TOKEN": tokens.gma_approver,
     }
     files: dict[str, dict[str, str]] = {"gma": gma, "api": api}
     for site in [*SITES, *joining]:
@@ -130,9 +132,12 @@ def write_compose(out: Path, environ: dict[str, str], owner: str | None) -> str:
     kept = out / "tokens.json"
     tokens = None
     if kept.exists():
-        tokens = AgentTokens(**json.loads(kept.read_text(encoding="utf-8")))
-        if sorted(tokens.lma_site) != site_ids:
-            tokens = None
+        stored = json.loads(kept.read_text(encoding="utf-8"))
+        # A file from before a kind of token was added lacks it: make a new set.
+        if set(stored) == {item.name for item in dataclasses.fields(AgentTokens)}:
+            tokens = AgentTokens(**stored)
+            if sorted(tokens.lma_site) != site_ids:
+                tokens = None
     made = "kept from an earlier start"
     if tokens is None:
         tokens = AgentTokens.generate(site_ids)

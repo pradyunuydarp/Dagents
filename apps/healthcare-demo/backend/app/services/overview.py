@@ -189,14 +189,15 @@ class StudyOverview:
         must be ``release``, its release Guard check permitted, its metrics
         from the rounds, the version still a candidate, and the model its gates
         compared it with still the model in use. Returns ``{released,
-        previous}``.
+        previous}``. The GMA stores the approver's name and the time in the
+        version's release decision (``approval``).
 
         Raises :class:`UnknownModelVersion` (404) and :class:`ApprovalRefused`
         (409) with the GMA's reason.
         """
         self._need_models()
         try:
-            result = self._agents.gma().approve(version)
+            result = self._agents.gma_approver().approve(version)
         except AgentError as error:
             if error.status in (404, 422):
                 raise UnknownModelVersion(version) from None

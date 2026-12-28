@@ -9,10 +9,13 @@ scopes:
 | LMA | `site` | the site's own staff and product views |
 | LMA | `coordinator` | the GMA, for the registration and job routes |
 | GMA | `admin` | the study operator |
+| GMA | `approver` | one person who approves releases; the token carries that person's name |
 | GMA | `site` | one LMA; the token names its site, so it can upload only that site's update |
 
 A token bound to a site (``TokenGrant.site_id``) may call a route that names a
-site in its path only for its own site.
+site in its path only for its own site. A token with a holder
+(``TokenGrant.holder``) names who holds it, so a route can record who called
+it from the token and not from what the request says.
 
 With no token configured an agent runs open, as before tokens existed: every
 caller may call every route, and :func:`install_agent_access` logs a warning.
@@ -46,6 +49,9 @@ MIN_TOKEN_LENGTH = 16
 # RFC 6750 b64token: the characters a bearer token may hold.
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9\-._~+/]+=*")
 _SCOPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]*")
+#: A holder's name: a staff id, a role or an address. No spaces, so it cannot
+#: be mistaken for a sentence in a log.
+_HOLDER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@+-]{0,99}")
 
 _BEARER = HTTPBearer(
     auto_error=False,
@@ -87,12 +93,15 @@ class TokenGrant:
     """One token an agent accepts, and what it may do.
 
     ``site_id`` binds the token to one site: on a route that names a site in its
-    path, the token may act only for that site.
+    path, the token may act only for that site. ``holder`` names who holds the
+    token: 1 to 100 letters, digits and ``._@+-``, starting with a letter or a
+    digit.
     """
 
     scope: str
     token: str = field(repr=False)
     site_id: str | None = None
+    holder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,10 +109,12 @@ class Caller:
     """Who called a route, as :func:`require_scope` found from the token.
 
     ``scope`` is ``None`` when the agent runs open (no tokens configured).
+    ``holder`` is the name the token was granted under, or ``None``.
     """
 
     scope: str | None
     site_id: str | None = None
+    holder: str | None = None
 
     @property
     def is_open(self) -> bool:
@@ -127,6 +138,12 @@ class AgentAccess:
                 raise AccessConfigurationError(f"{where}: a scope must be lower-case letters, digits, '-' or '_'")
             if grant.site_id is not None and not grant.site_id.strip():
                 raise AccessConfigurationError(f"{where}: a site id must not be empty")
+            if grant.holder is not None and not _HOLDER_PATTERN.fullmatch(grant.holder):
+                # Not quoted: a swapped NAME=TOKEN entry would put a token here.
+                raise AccessConfigurationError(
+                    f"{where}: a holder's name must be 1 to 100 letters, digits and '._@+-', starting with a letter "
+                    "or a digit"
+                )
             if not isinstance(grant.token, str) or len(grant.token) < MIN_TOKEN_LENGTH:
                 raise AccessConfigurationError(f"{where}: a token must have at least {MIN_TOKEN_LENGTH} characters")
             if not _TOKEN_PATTERN.fullmatch(grant.token):
@@ -259,7 +276,7 @@ def require_scope(*scopes: str, bind_site: str | None = None) -> Callable[..., A
         if bind_site is not None and grant.site_id is not None:
             if request.path_params.get(bind_site) != grant.site_id:
                 raise AccessDenied("this token may act only for its own site")
-        return Caller(scope=grant.scope, site_id=grant.site_id)
+        return Caller(scope=grant.scope, site_id=grant.site_id, holder=grant.holder)
 
     dependency.__name__ = f"require_scope_{'_'.join(sorted(allowed))}"
     return dependency
@@ -268,10 +285,22 @@ def require_scope(*scopes: str, bind_site: str | None = None) -> Callable[..., A
 def parse_site_map(raw: str | None, *, setting: str) -> dict[str, str]:
     """Read ``SITE=VALUE,SITE=VALUE`` from a setting, such as tokens or addresses by site.
 
+    Same rules as :func:`parse_holder_map`, with a site id in place of a name.
+    """
+    return _parse_map(raw, setting, "site")
+
+
+def parse_holder_map(raw: str | None, *, setting: str) -> dict[str, str]:
+    """Read ``NAME=TOKEN,NAME=TOKEN`` from a setting: tokens by the name of who holds them.
+
     Blank or ``None`` gives an empty map. Only the first ``=`` of an entry
     separates the site from its value. Messages name the setting and the
     entry's position, never a value, because values may be tokens.
     """
+    return _parse_map(raw, setting, "name")
+
+
+def _parse_map(raw: str | None, setting: str, what: str) -> dict[str, str]:
     if raw is None or not raw.strip():
         return {}
     result: dict[str, str] = {}
@@ -279,13 +308,13 @@ def parse_site_map(raw: str | None, *, setting: str) -> dict[str, str]:
         entry = entry.strip()
         if not entry:
             continue
-        site_id, separator, value = entry.partition("=")
-        site_id, value = site_id.strip(), value.strip()
-        if not separator or not site_id or not value:
-            raise AccessConfigurationError(f"{setting}: entry {index} must look like SITE=VALUE")
-        if site_id in result:
-            raise AccessConfigurationError(f"{setting}: site {site_id!r} is named twice")
-        result[site_id] = value
+        key, separator, value = entry.partition("=")
+        key, value = key.strip(), value.strip()
+        if not separator or not key or not value:
+            raise AccessConfigurationError(f"{setting}: entry {index} must look like {what.upper()}=VALUE")
+        if key in result:
+            raise AccessConfigurationError(f"{setting}: {what} {key!r} is named twice")
+        result[key] = value
     return result
 
 
@@ -300,6 +329,7 @@ __all__ = [
     "TokenGrant",
     "agent_error_response",
     "install_agent_access",
+    "parse_holder_map",
     "parse_site_map",
     "require_scope",
 ]

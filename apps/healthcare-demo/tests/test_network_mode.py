@@ -64,7 +64,7 @@ sys.path.insert(0, str(FRAMEWORK_ROOT))
 
 from app.core.config import lma_token_variable, lma_url_variable, settings  # noqa: E402
 from app.domain.dataset import JOINING_SITES, SITES, load_site_records  # noqa: E402
-from app.services.agents import HealthcareDemo, gma_environment, lma_environment  # noqa: E402
+from app.services.agents import APPROVER_NAME, HealthcareDemo, gma_environment, lma_environment  # noqa: E402
 from app.services.site_store import PostgresSiteStore  # noqa: E402
 from tests import test_pilot_parity as parity  # noqa: E402
 from tests.support import HIGH_RISK_ENTRY, dagentsc_available  # noqa: E402
@@ -278,7 +278,8 @@ class _AgentProcesses:
         lma_coordinator = {site_id: token() for site_id in [*site_ids, *joining]}
         gma_site = {site_id: token() for site_id in [*site_ids, *joining]}
         admin = token()
-        cls.tokens = {"gma admin": admin}
+        approver = token()
+        cls.tokens = {"gma admin": admin, "gma approver": approver}
         cls.tokens.update({f"lma site {site_id}": value for site_id, value in lma_site.items()})
         cls.tokens.update({f"lma coordinator {site_id}": value for site_id, value in lma_coordinator.items()})
         cls.tokens.update({f"gma site {site_id}": value for site_id, value in gma_site.items()})
@@ -314,6 +315,7 @@ class _AgentProcesses:
             "GMA_SITE_ENDPOINTS": _site_map({site_id: lma.url for site_id, lma in cls.lmas.items()}),
             "GMA_LMA_TOKENS": _site_map(lma_coordinator),
             "GMA_ADMIN_TOKEN": admin,
+            "GMA_APPROVER_TOKENS": f"{APPROVER_NAME}={approver}",
             "GMA_SITE_TOKENS": _site_map(gma_site),
         }
         api_deploy: dict[str, str] = {}
@@ -334,6 +336,7 @@ class _AgentProcesses:
             "HEALTHCARE_DEMO_DATABASE_URL": cls.db.dsn,
             "HEALTHCARE_DEMO_GMA_URL": cls.gma.url,
             "HEALTHCARE_DEMO_GMA_TOKEN": admin,
+            "HEALTHCARE_DEMO_GMA_APPROVER_TOKEN": approver,
             "HEALTHCARE_DEMO_API_PORT": str(cls.api.port),
             **api_deploy,
         }
@@ -647,7 +650,7 @@ class NetworkApprovalTests(_AgentProcesses, unittest.TestCase):
     """An approval across the five processes.
 
     The study operator approves through the demo API; the API calls the GMA's
-    approval route with the admin token; the GMA's lifecycle rule releases the
+    approval route with the approver's token; the GMA's lifecycle rule releases the
     candidate; each LMA process then reads the released model from the GMA
     with its own site token, and its hospital's page scores with it.
     """
@@ -695,6 +698,7 @@ class NetworkApprovalTests(_AgentProcesses, unittest.TestCase):
         self.assertEqual(200, status, approved)
         self.assertEqual(version, approved["released"]["version"])
         self.assertEqual(self.report["model_in_use"]["version"], approved["previous"])
+        self.assertEqual(APPROVER_NAME, approved["released"]["release_decision"]["approval"]["approved_by"])
         calls = {(call["service"], call["method"], call["path"]) for call in approved["framework_calls"]}
         self.assertIn(("gma", "POST", "/api/v1/model-versions/{version}:approve"), calls)
 

@@ -156,6 +156,7 @@ route except `/health`. Each token has one scope:
 | LMA | `site` | The site's own staff and applications |
 | LMA | `coordinator` | The GMA, for the registration and job routes |
 | GMA | `admin` | The study operator |
+| GMA | `approver`, with a name | A person who approves releases (`GMA_APPROVER_TOKENS`). The GMA records the name with the approval, and the `admin` token can then not approve |
 | GMA | `site`, bound to one site | That site's LMA, for its own update upload, the released model, and the reports of an agent registered with its own site in `scope.site` |
 
 A missing or unknown token answers `401`, a token of the wrong scope `403`.

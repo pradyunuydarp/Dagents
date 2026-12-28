@@ -100,7 +100,8 @@ and each token has one scope:
 |---|---|---|---|---|
 | LMA | `site` | `LMA_SITE_TOKEN` | The site's staff and the site's own applications | Every route except the three coordinator routes below |
 | LMA | `coordinator` | `LMA_COORDINATOR_TOKEN` | The GMA, which reads it from `GMA_LMA_TOKENS` | `GET /federation/registration`, `POST /federation/jobs:offer`, `POST /federation/jobs:execute` and `POST /federation/jobs:run`; also `GET /site`, `GET /site/summary` and `GET /governance/audit:summary` |
-| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token |
+| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token, and, when `GMA_APPROVER_TOKENS` is set, the approval |
+| GMA | `approver`, with a name | `GMA_APPROVER_TOKENS` (`NAME=TOKEN,...`) | A person who approves releases | `POST /model-versions/{version}:approve`, and the two routes that list and read the model versions |
 | GMA | `site`, bound to one site | `GMA_SITE_TOKENS` (`SITE=TOKEN,...`) | That site's LMA, which reads it from `LMA_GMA_TOKEN` | `PUT /federation/rounds/{round_id}/updates/{site_id}` for its own site only, `GET /model-versions:released`, and the LMA reports (registration, heartbeats, telemetry and deployment sync) for an agent registered with its own site in `scope.site` |
 
 A token has at least 16 characters, and one token cannot have two scopes. The
@@ -108,6 +109,13 @@ agents compare tokens with `hmac.compare_digest`, and the settings leave tokens
 out of their `repr`. A missing or unknown token answers `401` with
 `WWW-Authenticate: Bearer`. A token of the wrong scope, or a site token used for
 another site, answers `403`.
+
+An approver's name comes from the token, never from the request, so nobody can
+approve under another name without that person's token. A name has 1 to 100
+letters, digits, `.`, `_`, `@`, `+` or `-`, starts with a letter or a digit, and
+cannot be `coordinator`, the name the audit chain uses for the GMA itself. A
+token shows that the caller holds it, not who the caller is: give each person
+their own.
 
 **Errors with a code.** The token checks, the routes for sites, jobs, updates,
 model versions and releases, and the framework's typed errors answer
@@ -1516,7 +1524,7 @@ process-wide extension registry, everything in memory and source reads on.
 | `GMA_SITE_ENDPOINTS` | none | `SITE=URL,...`: each LMA's address. Only these addresses are called, so an enrolment cannot point the GMA at another host. `GMA_ENGINE=http` needs them, joinable sites, or an agent network an application hands the GMA. |
 | `GMA_JOINABLE_SITE_ENDPOINTS` | none | `SITE=URL,...`: sites that may join while the GMA runs, each with the one address the GMA accepts for it ([give the GMA a site's address](#gma-put-api-v1-federation-sites-site-id-address)). Needs `GMA_ENGINE=http`. With tokens, each site also needs entries in `GMA_LMA_TOKENS` and `GMA_SITE_TOKENS`. |
 | `GMA_LMA_TOKENS` | none | `SITE=TOKEN,...`: the `coordinator` token the GMA sends to each LMA |
-| `GMA_ADMIN_TOKEN`, `GMA_SITE_TOKENS`, `GMA_REQUIRE_TOKENS` | none, none, `0` | The tokens this GMA accepts ([Tokens](#tokens-errors-and-calls-between-agents)) |
+| `GMA_ADMIN_TOKEN`, `GMA_APPROVER_TOKENS`, `GMA_SITE_TOKENS`, `GMA_REQUIRE_TOKENS` | none, none, none, `0` | The tokens this GMA accepts ([Tokens](#tokens-errors-and-calls-between-agents)) |
 | `GMA_DISPATCH_CONCURRENCY` | `3` | How many sites a round's jobs run at at once, 1 to 64 |
 | `GMA_SUMMARY_TTL_SECONDS` | `2` | How long the site summaries are kept |
 | `GMA_SUMMARY_TIMEOUT_SECONDS` | `30` | How long the GMA waits for each LMA's summary, audit state and site description. An LMA that takes longer is reported as not reachable. |
@@ -2476,7 +2484,9 @@ planner's other decisions are in the same chain, one record each:
 | `round_recovery` | Whether an unfinished round is kept or closed | The round id | The round is closed |
 
 `narrow` means the round goes ahead without some sites or results. `violations`
-holds the planner's reasons. `input_sha256` and `outcome_sha256` are the
+holds the planner's reasons. `requester_id` is `coordinator`, except on the
+record of an approval or its refusal, where it is the approver's name, or
+`unnamed approver` when the GMA names none. `input_sha256` and `outcome_sha256` are the
 SHA-256 of what the planner was given and of its answer, so the same hash of a
 round's stored `plan`, `readiness` or `decision` shows whether it was edited.
 Each record is stored before the GMA acts on the answer, and when the chain
@@ -3503,8 +3513,9 @@ a key the body does not define or a field of the wrong type.
 POST /api/v1/model-versions/{version}:approve
 ```
 
-Releases a candidate, as the person who approves releases. The planner's
-lifecycle rule checks the version's stored release decision, in this order,
+Releases a candidate, as the person who approves releases. On a GMA with
+`GMA_APPROVER_TOKENS`, the caller sends an approver's token, and the study
+operator's `admin` token answers `403`. The planner's lifecycle rule checks the version's stored release decision, in this order,
 and refuses with the first that fails:
 
 | Check | `refusal` |
@@ -3518,12 +3529,20 @@ and refuses with the first that fails:
 
 When every check passes, the version becomes `released` and the version
 released before becomes `superseded`, in one step of the store, and the answer
-names both. Sites read the new version at
+names both. The same step stores who approved and when, as `approval` in the
+version's [release decision](#the-modelreleasedecision-object). The name is the
+one `GMA_APPROVER_TOKENS` gives the token. Without that setting, the `admin`
+token approves (any caller, without tokens) and `approved_by` is null. The
+planner's answer goes into the audit chain under the same name, a refusal
+included. The GMA does not check whether the approver also asked for the
+release. Sites read the new version at
 [`GET /api/v1/model-versions:released`](#gma-get-api-v1-model-versions-released).
 Nothing is deployed.
 
-**Errors.** `404` (`not_found`) when no version has this name. `409`
-(`conflict`) with `refusal` when the lifecycle rule refuses, as the examples
+**Errors.** `401` and `403` for tokens: it needs an `approver` token, or the
+`admin` token when no approver is named. `404` (`not_found`) when no version
+has this name. `409` (`conflict`) with `refusal` when the lifecycle rule
+refuses, as the examples
 show, and also when another approval changed the release meanwhile. `503`
 (`planner_unavailable`) when the planner cannot be run.
 
@@ -4372,7 +4391,19 @@ whether the release Guard permitted it, each gate's result, the round, the
 baseline version and where the metrics came from. [Approval](#gma-post-api-v1-model-versions-version-approve)
 reads it, and refuses a version whose decision is missing, is not `release`,
 was denied by the Guard, took its metrics from a request, or was compared with
-a version that is no longer released.
+a version that is no longer released. `approval` is null until an approval
+releases the version.
+
+### The ReleaseApproval object
+
+```api-object
+class: dagents.common.domain.federation.ReleaseApproval
+service: gma
+example: gma approve /response/body/released/release_decision/approval
+```
+
+Who approved a release, and when. The name comes from the approver's token. It
+stays with the version after a later release supersedes it.
 
 ### The ReleaseEvaluation object
 

@@ -162,7 +162,7 @@ async function discussion(k) {
       "A strategy is not a privacy proof: clipping and noise are not differential privacy without an accountant and a budget",
       "The table encodes a judgement; typing makes it complete, a consortium must still review it",
       "Noise is seeded from the request id, which the coordinator knows for an update, so it can remove the noise",
-      "Approval records no named approver; decisions are made one request at a time, with exact-count thresholds",
+      "Nothing checks that the approver is not the person who asked; decisions are made one request at a time, with exact-count thresholds",
       "Trust is computed from attributes the caller supplies",
       "Refusals made before the planner is asked, and a site's outcome-rate check, are not logged",
       "The chain detects tampering; records are not signed",
@@ -183,7 +183,7 @@ async function discussion(k) {
     s.addText("Summary", { placeholder: "kicker" });
     s.addText("One planner decides, and a guard at each site carries it out", { placeholder: "title" });
     s.addText([
-      { text: "Next: a privacy accountant, a site secret in the noise seed, named approvers, signed records, a test of monotonicity in sensitivity, and a study with an independent team.", options: { breakLine: true } },
+      { text: "Next: a privacy accountant, a site secret in the noise seed, a second person for approvals, signed records, a test of monotonicity in sensitivity, and a study with an independent team.", options: { breakLine: true } },
       { text: " ", options: { breakLine: true } },
       { text: "Paper: docs/reports/dagents_survey_paper.pdf · Framework site: pradyunuydarp.github.io/Dagents" },
     ], { placeholder: "body" });

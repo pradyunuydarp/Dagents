@@ -176,6 +176,19 @@ ExtensionsDep = Annotated[ExtensionRegistry, Depends(_extensions)]
 ThreadsDep = Annotated[HandlerThreads, Depends(_upload_threads)]
 
 ADMIN = [Depends(require_scope("admin"))]
+_APPROVER = require_scope("admin", "approver")
+#: The admin and every approver: the model versions an approver decides on.
+ADMIN_OR_APPROVER = [Depends(_APPROVER)]
+
+
+async def _approving(request: Request, caller: Annotated[Caller, Depends(_APPROVER)]) -> Caller:
+    """Who may approve a release: a named approver, or the admin of a GMA that has none."""
+    if caller.scope == "admin" and "approver" in request.app.state.agent_access.scopes:
+        raise AccessDenied("only an approver's own token may approve a release")
+    return caller
+
+
+ApproverDep = Annotated[Caller, Depends(_approving)]
 _REPORTER = require_scope("admin", "site")
 ReporterDep = Annotated[Caller, Depends(_REPORTER)]
 #: The admin and every site's token: the released model, which each site's LMA reads.
@@ -1486,13 +1499,13 @@ def evaluate_release_v1(round_id: Annotated[str, _ROUND_ID], payload: ReleaseEva
 _VERSION_LIMIT = Query(ge=1, le=200, description="The most versions to return, newest first. 1 to 200.")
 
 
-@router.get("/model-versions", response_model=ModelVersionList, dependencies=ADMIN)
+@router.get("/model-versions", response_model=ModelVersionList, dependencies=ADMIN_OR_APPROVER)
 def list_model_versions(models: ModelsDep, limit: Annotated[int, _VERSION_LIMIT] = 20) -> ModelVersionList:
     """List the model in use and the newest model versions, without their parameters."""
     return models.list(limit)
 
 
-@router.get("/api/v1/model-versions", response_model=ModelVersionList, dependencies=ADMIN)
+@router.get("/api/v1/model-versions", response_model=ModelVersionList, dependencies=ADMIN_OR_APPROVER)
 def list_model_versions_v1(models: ModelsDep, limit: Annotated[int, _VERSION_LIMIT] = 20) -> ModelVersionList:
     """Versioned alias for listing model versions."""
     return list_model_versions(models, limit=limit)
@@ -1548,13 +1561,13 @@ def released_model_version_v1(
 _VERSION_RESPONSES = {200: {"model": ModelVersion}, 404: _coded("`not_found`: no version has this name.")}
 
 
-@router.get("/model-versions/{version}", responses=_VERSION_RESPONSES, response_model=ModelVersion, dependencies=ADMIN)
+@router.get("/model-versions/{version}", responses=_VERSION_RESPONSES, response_model=ModelVersion, dependencies=ADMIN_OR_APPROVER)
 def get_model_version(version: Annotated[str, _VERSION], models: ModelsDep) -> ModelVersion:
     """Fetch one model version, with its status and latest release decision, without its parameters."""
     return models.require(version)
 
 
-@router.get("/api/v1/model-versions/{version}", responses=_VERSION_RESPONSES, response_model=ModelVersion, dependencies=ADMIN)
+@router.get("/api/v1/model-versions/{version}", responses=_VERSION_RESPONSES, response_model=ModelVersion, dependencies=ADMIN_OR_APPROVER)
 def get_model_version_v1(version: Annotated[str, _VERSION], models: ModelsDep) -> ModelVersion:
     """Versioned alias for fetching one model version."""
     return get_model_version(version, models)
@@ -1616,6 +1629,7 @@ def register_model_version_v1(
 
 _APPROVE_RESPONSES = {
     200: {"model": ApprovalResult},
+    403: _coded("`forbidden`: the token is not an approver's, and this GMA has named approvers."),
     404: _coded("`not_found`: no version has this name."),
     409: _coded(
         "`conflict`: the planner's lifecycle rule refused the approval; `refusal` says why "
@@ -1627,8 +1641,8 @@ _APPROVE_RESPONSES = {
 }
 
 
-@router.post("/model-versions/{version}:approve", response_model=ApprovalResult, responses=_APPROVE_RESPONSES, dependencies=ADMIN)
-def approve_model_version(version: Annotated[str, _VERSION], models: ModelsDep) -> ApprovalResult:
+@router.post("/model-versions/{version}:approve", response_model=ApprovalResult, responses=_APPROVE_RESPONSES)
+def approve_model_version(version: Annotated[str, _VERSION], models: ModelsDep, approver: ApproverDep) -> ApprovalResult:
     """Release a candidate, as the person who approves releases.
 
     The planner's lifecycle rule checks the version's stored release decision
@@ -1636,16 +1650,23 @@ def approve_model_version(version: Annotated[str, _VERSION], models: ModelsDep) 
     Guard permitted it, its metrics came from the study's rounds, the version
     is a candidate, and the version released now is the one the gates compared
     it with. The released version becomes `superseded` in the same step.
+
+    The approval is recorded under the name the caller's token was granted
+    under (`GMA_APPROVER_TOKENS`): in the version's release decision
+    (`approval`) and in the audit log, where a refused approval is recorded
+    too. A GMA with named approvers refuses the admin token here.
     """
-    return models.approve(version)
+    return models.approve(version, approved_by=approver.holder)
 
 
 @router.post(
-    "/api/v1/model-versions/{version}:approve", response_model=ApprovalResult, responses=_APPROVE_RESPONSES, dependencies=ADMIN
+    "/api/v1/model-versions/{version}:approve", response_model=ApprovalResult, responses=_APPROVE_RESPONSES
 )
-def approve_model_version_v1(version: Annotated[str, _VERSION], models: ModelsDep) -> ApprovalResult:
+def approve_model_version_v1(
+    version: Annotated[str, _VERSION], models: ModelsDep, approver: ApproverDep
+) -> ApprovalResult:
     """Versioned alias for approving a model version."""
-    return approve_model_version(version, models)
+    return approve_model_version(version, models, approver)
 
 
 # --------------------------------------------------------------------------- #

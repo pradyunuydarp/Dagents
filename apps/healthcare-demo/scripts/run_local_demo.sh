@@ -196,6 +196,7 @@ port_answers() {
 GMA_PORT="$(port HEALTHCARE_DEMO_GMA_PORT)"
 GMA_URL="http://127.0.0.1:${GMA_PORT}"
 ADMIN_TOKEN="$(new_token)"
+APPROVER_TOKEN="$(new_token)"
 ENDPOINTS=""
 LMA_COORDINATOR_TOKENS=""
 GMA_SITE_TOKENS=""
@@ -363,6 +364,8 @@ fi
   export GMA_LMA_TOKENS="${LMA_COORDINATOR_TOKENS}"
   export GMA_SITE_TOKENS="${GMA_SITE_TOKENS}"
   export GMA_ADMIN_TOKEN="${ADMIN_TOKEN}"
+  # The demo has no accounts: the name stands for whoever uses the page.
+  export GMA_APPROVER_TOKENS="demo-visitor=${APPROVER_TOKEN}"
   if [[ -n "${JOINABLE}" ]]; then
     # The one address the GMA accepts for each hospital that can join, and
     # one round's jobs sent to every hospital at once.
@@ -418,6 +421,7 @@ done
   export HEALTHCARE_DEMO_AGENTS="network"
   export HEALTHCARE_DEMO_GMA_URL="${GMA_URL}"
   export HEALTHCARE_DEMO_GMA_TOKEN="${ADMIN_TOKEN}"
+  export HEALTHCARE_DEMO_GMA_APPROVER_TOKEN="${APPROVER_TOKEN}"
   for site in ${SITES} ${JOINING}; do
     key="$(site_key "${site}")"
     port_name="LMA_PORT_${key}"

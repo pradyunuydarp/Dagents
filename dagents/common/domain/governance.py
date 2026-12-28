@@ -372,7 +372,10 @@ class AuditRecord(DagentsModel):
         description="The id from the request. For a coordination decision, the round id or the model version."
     )
     requester_id: str = Field(
-        description="The requester's id from the request. `coordinator` for a coordination decision."
+        description=(
+            "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the "
+            "name the approver's token was granted under, or `unnamed approver` when the token has no name."
+        )
     )
     decision: PlanDecision = Field(
         description=(

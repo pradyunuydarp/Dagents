@@ -161,6 +161,9 @@ A model version is a candidate, released, rejected or superseded, and only one v
 released at a time. The planner decides every move and the registry stores the answer. To be
 approved, a candidate needs a stored decision to release it, the guard's consent, metrics that
 came from the study's own rounds, and an incumbent that has not changed since the comparison.
+A consortium can give each person who may approve a token of their own. The coordinator then takes
+the name from the token and stores it, with the time, beside the decision, and refuses approvals
+made with the token that runs the study.
 
 Each guard decision becomes a log record. So does each decision the planner makes for
 the coordinator: who joins a round, whether results may be combined, whether the gates are
@@ -196,7 +199,7 @@ P5 Isolate the planner & Crashes, timeouts, oversized output and a wrong hash & 
 P6 No plan, no data & A denial and its log entry for each kind of planner failure at a guard, and for a failure while planning a round & None found \\
 P7 Declared policy & Conflicting and unknown policies are refused; the framework's code is searched for domain words & An agent that serves no particular site accepts a policy sent with the request unless configured otherwise \\
 P8 Guard every crossing & Each checkpoint in a full round; updates are never sent untreated & A shorter release evaluation skips the guard, though its verdict cannot be used for an approval \\
-P9 Candidate and release & Each reason for refusing an approval, and a missing metric & The approver is not recorded \\
+P9 Candidate and release & Each reason for refusing an approval, and a missing metric; the approver's name in the version and in the log & Naming approvers is a setting, off by default. Nothing checks that the approver is not also the person who asked \\
 P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind of decision in one chain; a round that does not start when its plan cannot be recorded; recovery after the coordinator is killed & Refusals made in service code are not logged, nor is the check that lets a site report its outcome rate. Records are not signed \\
 \bottomrule
 \end{tabularx}
@@ -205,8 +208,8 @@ P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind
 \end{table*}
 
 We went through the principles one at a time and compared them with the code and its tests
-(\cref{tab:conformance}). The planner's own suite of 57 test groups passes, as do the 1,448 tests
-of the agents that could run and the 853 of the stroke application, on Python 3.11 and with
+(\cref{tab:conformance}). The planner's own suite of 57 test groups passes, as do the 1,463 tests
+of the agents that could run and the 855 of the stroke application, on Python 3.11 and with
 a real database. We also ran all 45 combinations of the inputs through the compiled planner. Its
 answers match \cref{tab:rules} in every case, they are monotone in both trust and sensitivity, and
 asking the same question 200 times gave 200 identical plans.

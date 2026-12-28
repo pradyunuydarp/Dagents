@@ -32,7 +32,7 @@ JOINING_LMA_TOKENS = ("HEALTHCARE_DEMO_LMA_PL_290_TOKEN",)
 #: Settings that hold a secret: they are set in the environment, never written down.
 #: Ports the start scripts and the deploy override read for a run with ``--deploy``. The app reads none of them.
 DEPLOY_PORTS = ("HEALTHCARE_DEMO_LMA_PL_290_PORT", "HEALTHCARE_DEMO_CORE_SERVICE_PORT")
-TOKENS = ("HEALTHCARE_DEMO_GMA_TOKEN", *LMA_TOKENS, *JOINING_LMA_TOKENS)
+TOKENS = ("HEALTHCARE_DEMO_GMA_TOKEN", "HEALTHCARE_DEMO_GMA_APPROVER_TOKEN", *LMA_TOKENS, *JOINING_LMA_TOKENS)
 #: A connection string with a password in it: ``scheme://user:password@``.
 CREDENTIAL = re.compile(r"[a-z]+://[^\s:/@<>]+:[^\s@<>]+@")
 

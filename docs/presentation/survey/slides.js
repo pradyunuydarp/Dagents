@@ -299,7 +299,7 @@ async function build(k) {
     bullets(s, [
       "Aggregation produces a candidate, never a release",
       "A release gate whose metric is missing blocks the release",
-      "Approval releases a candidate only if the stored decision says release, the Guard permitted it, its metrics came from the study's rounds, and the model it was compared with is still in use",
+      "Approval releases a candidate only if the stored decision says release, the Guard permitted it, its metrics came from the study's rounds, and the model it was compared with is still in use. With named approvers set up, it records who approved",
       "Every status change comes from the planner; at most one version is released",
     ], M, 4.65, W - 2 * M, 2.1, { fontSize: 14 });
     notes(s, `The model registry applies the planner's lifecycle answer and keeps no status rule of its own. The round

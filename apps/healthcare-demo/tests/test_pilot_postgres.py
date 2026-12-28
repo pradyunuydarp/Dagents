@@ -34,7 +34,7 @@ from dagents.common.infrastructure.postgres_roles import acting_as, connect  # n
 
 from app.domain.dataset import SITES, load_site_records  # noqa: E402
 from app.domain.model_kinds import INITIAL_VERSION, SEED_VERSION  # noqa: E402
-from app.services.agents import HealthcareDemo  # noqa: E402
+from app.services.agents import APPROVER_NAME, HealthcareDemo  # noqa: E402
 from app.services.overview import ApprovalRefused  # noqa: E402
 from app.services.site_store import PostgresSiteStore  # noqa: E402
 from tests.support import dagentsc_available, gated_extension  # noqa: E402
@@ -202,6 +202,7 @@ class PostgresApprovalAfterRestartTests(unittest.TestCase):
         self.assertEqual("release", listed[version]["release_decision"]["action"])
         self.assertTrue(listed[version]["release_decision"]["guard_permitted"])
         approved = restarted.overview.approve(version)
+        self.assertEqual(APPROVER_NAME, approved["released"]["release_decision"]["approval"]["approved_by"])
         self.assertEqual(SEED_VERSION, approved["previous"])
         self.assertEqual(version, restarted.overview.model_in_use()["version"])
         with db.admin() as conn:

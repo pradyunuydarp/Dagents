@@ -499,12 +499,18 @@ scope:
 |---|---|---|
 | A hospital view in the app | that hospital's LMA only | the LMA's `site` token |
 | The study operator in the app | the GMA only | the GMA's `admin` token |
+| The approve button in the app | the GMA's approve route only | the GMA's `approver` token, whose name is `demo-visitor` |
 | The GMA | each LMA's site, summary, audit summary, registration and job routes | that LMA's `coordinator` token |
 | An LMA | the GMA's update upload and released model | a GMA `site` token bound to that hospital |
 
 In process, the app makes every token when it first builds the agents (on the
 first request that needs them) and logs none. Over the network,
 the tokens come from the environment.
+
+The operator's token cannot approve a release. The demo has no accounts, so
+every approval is recorded under the name `demo-visitor`, which says that a
+visitor approved, not who. A real study gives each approver a token of their
+own in `GMA_APPROVER_TOKENS`.
 
 Records stay in each hospital's store. The GMA sends each round job with its
 manifest, which names the model version, the digest of the model's parameters

@@ -160,12 +160,12 @@ class FailOnceModelStore(InMemoryModelStore):
         self.fail_next_candidate = False
         self.failures = 0
 
-    def apply(self, changes, *, new=None, decision=None) -> None:  # noqa: ANN001 - same signature as the parent
+    def apply(self, changes, *, new=None, decision=None, approval=None) -> None:  # noqa: ANN001 - same signature as the parent
         if self.fail_next_candidate and new is not None and new.parent_version is not None:
             self.fail_next_candidate = False
             self.failures += 1
             raise StoreUnavailableError("the model store lost its connection")
-        super().apply(changes, new=new, decision=decision)
+        super().apply(changes, new=new, decision=decision, approval=approval)
 
 
 class WatchedUpdateStore(InMemoryUpdateStore):

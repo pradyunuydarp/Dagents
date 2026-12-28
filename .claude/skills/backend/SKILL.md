@@ -125,7 +125,8 @@ copies of one rule drift apart; this repo has had that bug (see §5).
   `dagents/common/application/federation.py` holds state and side effects and
   calls the planner for the rest.
 - **Aggregation produces a candidate, never a release.** A release needs its
-  gates to pass and a person to approve it.
+  gates to pass and a person to approve it. The approver's name comes from the
+  token (`GMA_APPROVER_TOKENS`). **Never** take it from the request.
 - **A release gate whose metric is missing blocks the release.** It never passes
   by default.
 - The federated protocol belongs to a dedicated runtime behind

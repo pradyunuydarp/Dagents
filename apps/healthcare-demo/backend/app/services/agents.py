@@ -26,6 +26,7 @@ Who calls whom, and with which token:
 |---|---|---|
 | A hospital view in the app | That hospital's LMA | The LMA's ``site`` token |
 | The study operator in the app | The GMA | The GMA's ``admin`` token |
+| The approval button in the app | The GMA's approval route | An ``approver`` token named :data:`APPROVER_NAME` |
 | The GMA | Each LMA's site, summary, audit summary, registration and job routes | That LMA's ``coordinator`` token |
 | An LMA | The GMA's update upload and released model | A GMA ``site`` token bound to that hospital |
 
@@ -93,6 +94,11 @@ EXTENSION_PATH = "app.extension:HealthcareStrokeExtension"
 
 #: Random bytes in each generated token, before it is encoded.
 TOKEN_BYTES = 32
+
+#: The name the GMA records for every approval made through this app. The demo
+#: has no accounts, so the name stands for whoever used the page and identifies
+#: no person. A real deployment gives each approver a token of their own.
+APPROVER_NAME = "demo-visitor"
 
 
 def create_lma_app(settings: Any, deps: Any) -> Any:
@@ -181,8 +187,8 @@ def gma_environment(*, database: bool, dispatch_concurrency: int = 3) -> dict[st
     hold a page for the agent network's longer timeout. Its source routes are
     off (``GMA_ALLOW_SOURCE_READS=0``): it reads no record.
     A separate GMA process also needs ``GMA_DATABASE_URL``,
-    ``GMA_SITE_ENDPOINTS``, ``GMA_LMA_TOKENS``, ``GMA_ADMIN_TOKEN`` and
-    ``GMA_SITE_TOKENS``, which never appear here.
+    ``GMA_SITE_ENDPOINTS``, ``GMA_LMA_TOKENS``, ``GMA_ADMIN_TOKEN``,
+    ``GMA_APPROVER_TOKENS`` and ``GMA_SITE_TOKENS``, which never appear here.
     """
     env = {
         "GMA_APP_NAME": "dagents-gma",
@@ -223,6 +229,7 @@ class AgentTokens:
     """The tokens of an in-process deployment. ``repr`` shows none of them.
 
     - `gma_admin`: the study operator's token for the GMA.
+    - `gma_approver`: the token the GMA accepts approvals with, granted to :data:`APPROVER_NAME`.
     - `lma_site`: each LMA's ``site`` token, for the hospital views.
     - `lma_coordinator`: each LMA's ``coordinator`` token, for the GMA.
     - `gma_site`: each hospital's GMA ``site`` token, bound to that hospital,
@@ -230,6 +237,7 @@ class AgentTokens:
     """
 
     gma_admin: str = field(repr=False)
+    gma_approver: str = field(repr=False)
     lma_site: Mapping[str, str] = field(repr=False)
     lma_coordinator: Mapping[str, str] = field(repr=False)
     gma_site: Mapping[str, str] = field(repr=False)
@@ -239,6 +247,7 @@ class AgentTokens:
         """New random tokens, one of each kind per hospital."""
         return cls(
             gma_admin=_token(),
+            gma_approver=_token(),
             lma_site={site_id: _token() for site_id in site_ids},
             lma_coordinator={site_id: _token() for site_id in site_ids},
             gma_site={site_id: _token() for site_id in site_ids},
@@ -251,7 +260,8 @@ class AgentTokens:
 class Agents:
     """The agents the app calls, and the tokens it calls them with.
 
-    :meth:`gma` returns a client with the study operator's token and
+    :meth:`gma` returns a client with the study operator's token,
+    :meth:`gma_approver` one with the approver's token and
     :meth:`lma` one with a hospital's ``site`` token. :meth:`close` stops the
     in-process agents' event loop, or closes the HTTP clients.
     """
@@ -262,12 +272,14 @@ class Agents:
         *,
         site_ids: Sequence[str],
         gma_token: str | None,
+        gma_approver_token: str | None = None,
         lma_tokens: Mapping[str, str],
         closers: Sequence[Callable[[], Any]] = (),
     ) -> None:
         self.network = network
         self.site_ids = tuple(site_ids)
         self._gma_token = gma_token
+        self._gma_approver_token = gma_approver_token
         self._lma_tokens = dict(lma_tokens)
         self._closers = list(closers)
         self._closed = False
@@ -284,6 +296,10 @@ class Agents:
     def gma(self) -> GmaClient:
         """The GMA, with the study operator's ``admin`` token."""
         return self.network.gma(self._gma_token)
+
+    def gma_approver(self) -> GmaClient:
+        """The GMA, with the approver's token, or the ``admin`` token when the app was given no approver token."""
+        return self.network.gma(self._gma_approver_token or self._gma_token)
 
     def lma(self, site_id: str) -> LmaClient:
         """One hospital's LMA, with its ``site`` token. Raises ``UnknownSiteError`` for another id."""
@@ -458,6 +474,7 @@ def build_in_process_agents(
         gma_env = {
             **gma_environment(database=database, dispatch_concurrency=settings.dispatch_concurrency),
             "GMA_ADMIN_TOKEN": tokens.gma_admin,
+            "GMA_APPROVER_TOKENS": f"{APPROVER_NAME}={tokens.gma_approver}",
             "GMA_LMA_TOKENS": _site_map(tokens.lma_coordinator),
             "GMA_SITE_TOKENS": _site_map(tokens.gma_site),
         }
@@ -478,7 +495,12 @@ def build_in_process_agents(
             close()
         raise
     return Agents(
-        network, site_ids=site_ids, gma_token=tokens.gma_admin, lma_tokens=tokens.lma_site, closers=closers
+        network,
+        site_ids=site_ids,
+        gma_token=tokens.gma_admin,
+        gma_approver_token=tokens.gma_approver,
+        lma_tokens=tokens.lma_site,
+        closers=closers,
     )
 
 
@@ -491,6 +513,8 @@ def connect_network_agents(
     each hospital, ``HEALTHCARE_DEMO_LMA_<SITE>_URL`` and
     ``HEALTHCARE_DEMO_LMA_<SITE>_TOKEN``. Raises ``ValueError`` naming the
     first variable that is missing, never its value.
+    ``HEALTHCARE_DEMO_GMA_APPROVER_TOKEN`` is optional: without it the app
+    approves with the admin token, which a GMA with named approvers refuses.
     """
     settings.check_agent_capacity()
     if not settings.gma_url.strip():
@@ -510,7 +534,11 @@ def connect_network_agents(
         tokens[site.site_id] = token
     network = AgentNetwork.over_http(urls)
     return Agents(
-        network, site_ids=[site.site_id for site in sites], gma_token=settings.gma_token.strip(), lma_tokens=tokens
+        network,
+        site_ids=[site.site_id for site in sites],
+        gma_token=settings.gma_token.strip(),
+        gma_approver_token=settings.gma_approver_token.strip() or None,
+        lma_tokens=tokens,
     )
 
 

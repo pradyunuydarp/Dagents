@@ -333,6 +333,17 @@ class SettingsWriterTests(unittest.TestCase):
         self.assertIn("new", self.write(deploy=True).stdout)
         self.assertIn(JOINING.site_id, json.loads((self.out / "tokens.json").read_text(encoding="utf-8"))["lma_site"])
 
+    def test_a_token_file_without_the_approvers_token_is_made_again(self) -> None:
+        """A volume from before approvals had their own token still starts."""
+        self.write(deploy=False)
+        path = self.out / "tokens.json"
+        old = json.loads(path.read_text(encoding="utf-8"))
+        del old["gma_approver"]
+        path.chmod(0o600)
+        path.write_text(json.dumps(old), encoding="utf-8")
+        self.assertIn("new", self.write(deploy=False).stdout)
+        self.assertTrue(json.loads(path.read_text(encoding="utf-8"))["gma_approver"])
+
     def test_one_env_file_from_the_environment_never_from_the_arguments(self) -> None:
         """``run_local_demo.sh --deploy`` writes the new LMA's env file this way."""
         path = self.out / "lma-pl-290.env"

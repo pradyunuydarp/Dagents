@@ -281,7 +281,7 @@ class NetworkScriptDeployTests(unittest.TestCase):
             for name, value in entry["env"].items():
                 if name.endswith("_TOKEN"):
                     values.append(value)
-                elif name in ("GMA_LMA_TOKENS", "GMA_SITE_TOKENS"):
+                elif name in ("GMA_LMA_TOKENS", "GMA_SITE_TOKENS", "GMA_APPROVER_TOKENS"):
                     values.extend(site_map(value).values())
         self.assertTrue(values)
         return values

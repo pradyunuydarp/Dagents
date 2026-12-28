@@ -242,6 +242,7 @@ And the GMA that coordinates them:
 | `GMA_ENGINE` | `http` sends each round's jobs to the LMAs over their APIs. The default, `in-process`, is the simulator |
 | `GMA_SITE_ENDPOINTS` | Each LMA's address, as `SITE=URL,...`. The GMA calls only these addresses |
 | `GMA_ADMIN_TOKEN` | The token of the person or application that runs the study |
+| `GMA_APPROVER_TOKENS` | `NAME=TOKEN,...`: one token for each person who may approve a release. The GMA records the name, and `GMA_ADMIN_TOKEN` can then not approve |
 | `GMA_LMA_TOKENS` | `SITE=TOKEN,...`: the token the GMA sends to each LMA, which is that LMA's `LMA_COORDINATOR_TOKEN` |
 | `GMA_SITE_TOKENS` | `SITE=TOKEN,...`: the token each LMA sends to the GMA, which is that LMA's `LMA_GMA_TOKEN` |
 | `GMA_REQUIRE_TOKENS` | `1` refuses to start without a token |

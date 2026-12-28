@@ -1050,7 +1050,9 @@ def approve_model(
 ) -> dict[str, Any]:
     """Release a candidate whose last release decision was ``release``, through the GMA.
 
-    Returns ``{released, previous}``. 409 when the gates or the release Guard
+    Returns ``{released, previous}``. The GMA records the approval under the
+    name ``demo-visitor`` in ``released.release_decision.approval``: the demo
+    has no accounts, so the name identifies no person. 409 when the gates or the release Guard
     did not allow it, or the version is no longer a candidate.
     """
     return demo.overview.approve(version)

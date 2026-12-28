@@ -32,7 +32,7 @@ from dagents.common.infrastructure.agent_client import AgentNetwork
 
 from app.core.config import settings as app_settings
 from app.domain.dataset import SITES, load_site_records
-from app.services.agents import AgentError, HealthcareDemo, connect_network_agents
+from app.services.agents import APPROVER_NAME, AgentError, HealthcareDemo, connect_network_agents
 from app.services.site_source import StoreSiteSource
 from app.services.site_store import MemorySiteStore, PostgresSiteStore
 
@@ -167,7 +167,8 @@ class InProcessWiringTests(unittest.TestCase):
     def test_every_agent_requires_a_token_and_every_token_is_its_own(self) -> None:
         gma = self.agents["gma"].settings
         self.assertTrue(gma.require_tokens)
-        tokens = [gma.admin_token]
+        self.assertEqual({APPROVER_NAME}, set(gma.approver_tokens))
+        tokens = [gma.admin_token, *gma.approver_tokens.values()]
         for site_id in SITE_IDS:
             with self.subTest(site=site_id):
                 lma = self.lma(site_id).settings
@@ -192,6 +193,15 @@ class InProcessWiringTests(unittest.TestCase):
         with self.assertRaises(AgentError) as refused:
             network.gma().request("GET", "/api/v1/model-versions")
         self.assertEqual(401, refused.exception.status)
+
+    def test_the_operators_token_cannot_approve(self) -> None:
+        """Only the approver's token may, so every approval in the demo has a name."""
+        with self.assertRaises(AgentError) as refused:
+            self.demo.agents.gma().approve("any-version")
+        self.assertEqual((403, "forbidden"), (refused.exception.status, refused.exception.code))
+        with self.assertRaises(AgentError) as unknown:
+            self.demo.agents.gma_approver().approve("any-version")
+        self.assertEqual(404, unknown.exception.status)
 
     def test_a_hospital_views_token_cannot_call_the_routes_the_gma_uses(self) -> None:
         view_client = self.demo.agents.lma("uk-134")  # the hospital view's site token
@@ -234,7 +244,8 @@ class InProcessWiringTests(unittest.TestCase):
     def test_no_token_appears_in_a_response_or_a_log(self) -> None:
         import app.main as main
 
-        tokens = [self.agents["gma"].settings.admin_token]
+        gma = self.agents["gma"].settings
+        tokens = [gma.admin_token, *gma.approver_tokens.values()]
         for site_id in SITE_IDS:
             settings = self.lma(site_id).settings
             tokens += [settings.site_token, settings.coordinator_token, settings.gma_token]

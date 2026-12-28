@@ -310,7 +310,8 @@ Implemented framework capabilities currently include:
   the framework
 - calls between agents through one client (`dagents/common/infrastructure/agent_client.py`), in
   one process through `httpx.ASGITransport` or over HTTP, with bearer tokens of fixed scopes
-  (`agent_auth.py`: LMA `site` and `coordinator`, GMA `admin` and a per-site `site` token) and
+  (`agent_auth.py`: LMA `site` and `coordinator`, GMA `admin`, a per-site `site` token and a named
+  `approver` token for each person who approves releases) and
   typed `{detail, code}` errors that never hold a host, a token or a connection string
 - separate Docker images for `lma`, `gma`, `core-service`, `model-service`, and `pipeline-service`;
   every image whose service calls the planner contains `dagentsc`, and

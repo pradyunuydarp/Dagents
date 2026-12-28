@@ -34,6 +34,10 @@ approval never holds two released versions at once.
 A stored release decision holds ``action``, ``guard_permitted``,
 ``gate_results``, ``round_id``, and ``baseline_version`` and
 ``metrics_source`` when they are known; ``decided_at`` is its own column.
+An approval adds ``approval`` to the stored decision, ``{approved_by,
+approved_at}``, in the transaction that releases the version. It needs no
+column of its own, so a table made before approvals were recorded works as it
+is.
 Decisions written before ``metrics_source`` existed read with it empty.
 
 **Parameters are stored as JSON text.** The store binds them with psycopg's
@@ -116,7 +120,7 @@ def _now() -> str:
 def _stored_decision(decision: ModelReleaseDecision) -> dict[str, Any]:
     """The decision as it is stored: without ``decided_at``, and without the keys that are not known."""
     data = decision.model_dump(mode="json", exclude={"decided_at"})
-    for key in ("baseline_version", "metrics_source"):
+    for key in ("baseline_version", "metrics_source", "approval"):
         if data.get(key) is None:
             data.pop(key, None)
     return json_copy(data)
@@ -195,6 +199,7 @@ class InMemoryModelStore:
         *,
         new: ModelVersion | None = None,
         decision: tuple[str, ModelReleaseDecision] | None = None,
+        approval: tuple[str, str | None] | None = None,
     ) -> None:
         if new is not None:
             check_new_model(new)
@@ -221,6 +226,8 @@ class InMemoryModelStore:
                 raise ModelStatusConflict("another version is already released; nothing was changed")
             if decision is not None and decision[0] not in statuses:
                 raise UnknownModelVersion(f"model version {decision[0]} is not registered")
+            if approval is not None and self._rows.get(approval[0], {}).get("release_decision") is None:
+                raise ModelStatusConflict(f"model version {approval[0]} has no release decision; nothing was changed")
 
             if new is not None:
                 self._sequence += 1
@@ -242,6 +249,12 @@ class InMemoryModelStore:
                 row = self._rows[decision[0]]
                 row["release_decision"] = stored_decision
                 row["decided_at"] = _now()
+            if approval is not None:
+                row = self._rows[approval[0]]
+                row["release_decision"] = {
+                    **row["release_decision"],
+                    "approval": {"approved_by": approval[1], "approved_at": _now()},
+                }
 
 
 class PostgresModelStore:
@@ -310,6 +323,7 @@ class PostgresModelStore:
         *,
         new: ModelVersion | None = None,
         decision: tuple[str, ModelReleaseDecision] | None = None,
+        approval: tuple[str, str | None] | None = None,
     ) -> None:
         if new is not None:
             check_new_model(new)
@@ -326,6 +340,8 @@ class PostgresModelStore:
                 self._move(cursor, item)
             if decision is not None:
                 self._decide(cursor, decision[0], decision[1])
+            if approval is not None:
+                self._approve(cursor, approval[0], approval[1])
 
     def _move(self, cursor: Any, item: ModelStatusChange) -> None:
         query = sql.SQL("UPDATE {table} SET status = %s WHERE version = %s AND status = %s RETURNING version").format(
@@ -369,6 +385,17 @@ class PostgresModelStore:
             raise InvalidModelVersion(f"the release decision for {version} does not fit the table's checks") from error
         if row is None:
             raise UnknownModelVersion(f"model version {version} is not registered")
+
+    def _approve(self, cursor: Any, version: str, approved_by: str | None) -> None:
+        # The time has the form of _timestamp: UTC, with microseconds.
+        query = sql.SQL(
+            "UPDATE {table} SET release_decision = release_decision || jsonb_build_object('approval', "
+            "jsonb_build_object('approved_by', %s::text, 'approved_at', "
+            "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"+00:00\"'))) "
+            "WHERE version = %s AND release_decision IS NOT NULL RETURNING version"
+        ).format(table=self._table)
+        if cursor.execute(query, (approved_by, version)).fetchone() is None:
+            raise ModelStatusConflict(f"model version {version} has no release decision; nothing was changed")
 
 
 __all__ = ["COLUMNS", "PARAMS_TO_JSON_SQL", "InMemoryModelStore", "PostgresModelStore"]

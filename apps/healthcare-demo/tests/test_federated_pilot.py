@@ -29,7 +29,7 @@ from app.domain import stroke_model, stroke_rule
 from app.domain.conditions import STROKE_FEATURE_CONTRACT, STROKE_FEATURE_CONTRACT_VERSION, STROKE_RELEASE_GATES
 from app.domain.dataset import SITES
 from app.domain.model_kinds import INITIAL_VERSION, LOGISTIC_REGRESSION, POINTS_RULE, SEED_VERSION
-from app.services.agents import AgentError, HealthcareDemo
+from app.services.agents import APPROVER_NAME, AgentError, HealthcareDemo
 from app.services.charts_service import ChartService
 from app.services.overview import ApprovalRefused, StudyOverview
 from app.services.pilot import ModelRef, PilotService
@@ -702,6 +702,7 @@ class ApprovalTests(DemoCase):
 
         approved = demo.overview.approve(version)
         self.assertEqual("released", approved["released"]["status"])
+        self.assertEqual(APPROVER_NAME, approved["released"]["release_decision"]["approval"]["approved_by"])
         self.assertEqual(SEED_VERSION, approved["previous"])
         self.assertEqual(version, demo.overview.model_in_use()["version"])
         statuses = {model["version"]: model["status"] for model in demo.overview.models(50)["models"]}

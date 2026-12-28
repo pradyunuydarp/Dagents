@@ -123,10 +123,10 @@ const list = [
       "No regulation says how a per-request decision is computed, or how to show the reviewed code decided",
     ],
     closest: "AEGIS (2026) turns change control plans into four fixed outcomes. HIPAA's standard protocols are field sets decided in advance.",
-    stronger: "Monitoring after release, staged deployment, control of drift across releases, and named approvers.",
+    stronger: "Monitoring after release, staged deployment, control of drift across releases, and separation of duties.",
     notes: `Feng et al. 2021 show that repeated approval of small changes can let accuracy drift down. A 2026 study of twelve AI
-      Act compliance checkers found they may foster a false sense of compliance. Dagents's approval route records no named
-      approver; the paper lists this as a limitation.`,
+      Act compliance checkers found they may foster a false sense of compliance. Dagents records whose token approved a
+      release, but does not check that the approver is not the person who asked; the paper lists this as a limitation.`,
   },
 ];
 
@@ -168,11 +168,11 @@ const compare = [
   ["Federated learning", "rounds, quorum, clipping; delegates the protocol", "one planner for fields, participation, release", "secure aggregation; attestation; scale"],
   ["Code to data", "site enforcement; typed plans; minimum counts", "one rule set for reads, updates and release", "output checkers; attack tests; MPC; permits"],
   ["Architecture", "code to data; plan first; functional core", "applies them to disclosure across organisations", "formal semantics; reproducible builds"],
-  ["Release and regulation", "gates on fixed thresholds; missing metric blocks", "planner decides every status change", "monitoring; staged roll-out; named approvers"],
+  ["Release and regulation", "gates on fixed thresholds; missing metric blocks", "planner decides every status change", "monitoring; staged roll-out; separation of duties"],
 ];
 
 module.exports = {
-  total: 290,
+  total: 291,
   list,
   matrix,
   matrixNotes: `Each cell names the usual practice in the field, not every system in it. GRAILS covers one stage, at one

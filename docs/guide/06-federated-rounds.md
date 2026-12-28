@@ -1110,7 +1110,15 @@ refusal's kind, at the first check that fails:
 
 A version is `candidate`, `released`, `rejected` or `superseded`, and at most
 one version is released. An approval makes the version `released` and the
-version released before it `superseded`, in one step. The model registry
+version released before it `superseded`, in one step. The same step stores who
+approved and when, in the version's `release_decision`:
+
+- With `GMA_APPROVER_TOKENS=NAME=TOKEN,...`, each person who may approve has a
+  token of their own. The GMA records the token's name, and the operator's
+  `admin` token answers `403`.
+- Without it, the `admin` token approves, and `approved_by` is null.
+
+The model registry
 endpoints are in the API reference, under
 [Model versions](../reference/api/agents.md#model-versions).
 

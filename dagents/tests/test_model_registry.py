@@ -19,6 +19,7 @@ The registry tests use the real planner and skip without it.
 from __future__ import annotations
 
 import copy
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -719,6 +720,52 @@ class ModelRegistryContract:
         self.assertEqual("rule-v1", result.previous)
         self.assertEqual("superseded", registry.get("rule-v1").status)
         self.assertEqual(candidate.version, registry.released().version)
+
+    def test_an_approval_stores_who_approved_and_when(self) -> None:
+        registry = self.seeded()
+        candidate = self.trained(registry)
+        before = registry.record_release_decision(candidate.version, decision()).release_decision
+        self.assertIsNone(before.approval)
+        released = registry.approve(candidate.version, approved_by="reviewer-7").released.release_decision
+        self.assertEqual("reviewer-7", released.approval.approved_by)
+        approved_at = datetime.fromisoformat(released.approval.approved_at)
+        self.assertEqual(timedelta(0), approved_at.utcoffset())
+        self.assertLess(abs(datetime.now(timezone.utc) - approved_at), timedelta(minutes=5))
+        # The rest of the decision, its time included, is as the gates left it.
+        self.assertEqual(before, released.model_copy(update={"approval": None}))
+        # The next release supersedes the version and keeps who approved it.
+        later = registry.register_candidate("toy-linear+next", "toy_linear", TRAINED, candidate.version)
+        registry.record_release_decision(later.version, decision(baseline_version=candidate.version))
+        registry.approve(later.version, approved_by="reviewer-8")
+        kept = registry.get(candidate.version)
+        self.assertEqual(("superseded", "reviewer-7"), (kept.status, kept.release_decision.approval.approved_by))
+
+    def test_an_approval_without_a_name_says_so(self) -> None:
+        registry = self.seeded()
+        candidate = self.trained(registry)
+        registry.record_release_decision(candidate.version, decision())
+        approval = registry.approve(candidate.version).released.release_decision.approval
+        self.assertIsNone(approval.approved_by)
+        self.assertTrue(approval.approved_at)
+        self.assertEqual("unnamed approver", registry.decisions.audit.list_recent(1)[0].requester_id)
+
+    def test_a_refused_approval_stores_no_approver_and_is_logged_with_the_name(self) -> None:
+        registry = self.seeded()
+        candidate = self.trained(registry)
+        registry.record_release_decision(candidate.version, decision(action="reject"))
+        with self.assertRaises(ModelLifecycleRefused):
+            registry.approve(candidate.version, approved_by="reviewer-7")
+        self.assertIsNone(registry.get(candidate.version).release_decision.approval)
+        record = registry.decisions.audit.list_recent(1)[0]
+        self.assertEqual(("reviewer-7", "deny"), (record.requester_id, record.decision))
+
+    def test_the_store_refuses_an_approval_with_no_decision_and_changes_nothing(self) -> None:
+        registry = self.seeded()
+        candidate = self.trained(registry)
+        changes = [ModelStatusChange(version="rule-v1", from_status="released", to_status="superseded")]
+        with self.assertRaises(ModelStatusConflict):
+            self.store.apply(changes, approval=(candidate.version, "reviewer-7"))
+        self.assertEqual("rule-v1", registry.released().version)
 
     def test_each_approval_refusal_comes_from_the_planner_with_the_demo_wording(self) -> None:
         version = "toy-linear+round-1"

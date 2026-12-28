@@ -870,6 +870,20 @@ LifecycleRefusal = Literal[
 ]
 
 
+class ReleaseApproval(DagentsModel):
+    """Who approved a release, and when. Stored with the release decision the approval rests on."""
+
+    approved_by: str | None = Field(
+        default=None,
+        description=(
+            "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request "
+            "gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token "
+            "approved."
+        ),
+    )
+    approved_at: str = Field(description="When the version was released, in ISO 8601. Set by the store.")
+
+
 class ModelReleaseDecision(DagentsModel):
     """The latest release decision for a model version, stored with the version.
 
@@ -898,6 +912,13 @@ class ModelReleaseDecision(DagentsModel):
         ),
     )
     decided_at: str | None = Field(default=None, description="When the decision was stored, in ISO 8601. Set by the store.")
+    approval: ReleaseApproval | None = Field(
+        default=None,
+        description=(
+            "Who released the version on this decision, and when. Null until an approval succeeds, and for a version "
+            "approved before approvals were recorded. It stays when a later version replaces this one."
+        ),
+    )
 
 
 class ModelVersion(DagentsModel):

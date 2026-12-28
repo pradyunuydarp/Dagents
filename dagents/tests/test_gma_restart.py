@@ -760,7 +760,10 @@ class CrashWindowRestartTests(RestartTestCase):
         # One decision on the round, the one the retry returned; the model kept the decision the first attempt stored.
         last = outcome.training_ids[-1]
         self.assertEqual(outcome.release.decision, outcome.final_rounds[last].decision)
-        self.assertEqual(kept["model"].release_decision, gma.state.models.get(kept["model"].version).release_decision)
+        # The approval adds who approved and when; the decision itself is as before.
+        released = gma.state.models.get(kept["model"].version).release_decision
+        self.assertIsNotNone(released.approval)
+        self.assertEqual(kept["model"].release_decision, released.model_copy(update={"approval": None}))
 
     def test_a_failed_decided_write_then_a_restart_then_a_retry_saves_the_rejection_once(self) -> None:
         gma = self.start(updates=False)

@@ -45,6 +45,10 @@ _Outcome = TypeVar("_Outcome", bound=BaseModel)
 #: The ``requester_id`` of a coordination record: the coordinator asks these questions itself.
 COORDINATOR = "coordinator"
 
+#: The ``requester_id`` of an approval whose token has no name. The space keeps
+#: it apart from every name a token can be granted under.
+UNNAMED_APPROVER = "unnamed approver"
+
 #: The reason recorded when the planner could not be run or its answer could not be read.
 DECISION_PLANNER_FAILED = "The planner could not be reached or its answer could not be read, so nothing was decided."
 
@@ -82,6 +86,7 @@ class DecisionLog:
         summarize: Callable[[_Outcome], tuple[PlanDecision, list[str]]],
         *,
         correlation_id: str | None = None,
+        requester_id: str = COORDINATOR,
     ) -> _Outcome:
         """Ask, record, and return the planner's answer.
 
@@ -94,6 +99,8 @@ class DecisionLog:
         - `summarize`: the answer as ``permit``, ``narrow`` or ``deny``, with
           the planner's reasons. It restates the answer and decides nothing.
         - `correlation_id`: the round the decision belongs to.
+        - `requester_id`: who asked. The coordinator itself, unless a person
+          asked for an approval.
 
         Raises whatever ``ask`` raises, after recording the failure, and
         whatever the audit sink raises when it cannot store the record.
@@ -107,12 +114,16 @@ class DecisionLog:
             # The error can name server paths, so only the plain sentence is recorded.
             logger.error("the planner failed on %s for %s: %s", kind, subject, error)
             try:
-                self._append(kind, subject, "deny", [DECISION_PLANNER_FAILED], given, None, correlation_id, identity)
+                self._append(
+                    kind, subject, "deny", [DECISION_PLANNER_FAILED], given, None, correlation_id, identity, requester_id
+                )
             except Exception as failure:  # noqa: BLE001 - the planner's error is the one the caller needs
                 logger.error("could not record the planner failure on %s for %s: %s", kind, subject, failure)
             raise
         decision, reasons = summarize(outcome)
-        self._append(kind, subject, decision, reasons, given, content_digest(outcome), correlation_id, identity)
+        self._append(
+            kind, subject, decision, reasons, given, content_digest(outcome), correlation_id, identity, requester_id
+        )
         return outcome
 
     def _planner(self) -> PlannerIdentity | None:
@@ -132,6 +143,7 @@ class DecisionLog:
         outcome: str | None,
         correlation_id: str | None,
         identity: PlannerIdentity | None,
+        requester_id: str,
     ) -> None:
         self._audit.append(
             AuditRecord(
@@ -139,7 +151,7 @@ class DecisionLog:
                 recorded_at=int(time.time()),
                 boundary=kind,
                 request_id=subject,
-                requester_id=COORDINATOR,
+                requester_id=requester_id,
                 decision=decision,
                 permitted=decision != "deny",
                 violations=reasons,
@@ -152,4 +164,4 @@ class DecisionLog:
         )
 
 
-__all__ = ["COORDINATOR", "DECISION_PLANNER_FAILED", "DecisionLog", "content_digest"]
+__all__ = ["COORDINATOR", "DECISION_PLANNER_FAILED", "UNNAMED_APPROVER", "DecisionLog", "content_digest"]

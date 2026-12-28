@@ -159,7 +159,8 @@ services:
       # nothing: the app bound 8080, Render routed to its own port, and every
       # request timed out with no response.
       #
-      # HEALTHCARE_DEMO_GMA_URL, HEALTHCARE_DEMO_GMA_TOKEN and each hospital's
+      # HEALTHCARE_DEMO_GMA_URL, HEALTHCARE_DEMO_GMA_TOKEN,
+      # HEALTHCARE_DEMO_GMA_APPROVER_TOKEN and each hospital's
       # HEALTHCARE_DEMO_LMA_<SITE>_URL and HEALTHCARE_DEMO_LMA_<SITE>_TOKEN.
       # Only network mode reads them, when the agents run as their own
       # processes (docker-compose.yml, scripts/run_local_demo.sh --agents

@@ -15,6 +15,7 @@ application runs in its own process.
 | `GMA_JOINABLE_SITE_ENDPOINTS` | none | `SITE=URL,...`: sites that may join while the GMA runs, each with the one address the GMA accepts for it (`PUT /api/v1/federation/sites/{site_id}/address`). Needs `GMA_ENGINE=http`; with tokens, each site also needs entries in `GMA_LMA_TOKENS` and `GMA_SITE_TOKENS` |
 | `GMA_LMA_TOKENS` | none | `SITE=TOKEN,...`: the coordinator token the GMA sends to each LMA |
 | `GMA_ADMIN_TOKEN` | none | The token of the study operator (`admin` scope) |
+| `GMA_APPROVER_TOKENS` | none | `NAME=TOKEN,...`: one token for each person who may approve a release (`approver` scope). The GMA records the name with the approval. When it is set, `GMA_ADMIN_TOKEN` can no longer approve |
 | `GMA_SITE_TOKENS` | none | `SITE=TOKEN,...`: each LMA's token for its update uploads and the released model (`site` scope, bound to the site) |
 | `GMA_DISPATCH_CONCURRENCY` | `3` | How many sites a round's jobs run at at once |
 | `GMA_SUMMARY_TTL_SECONDS` | `2` | How long the site directory keeps the sites' summaries |
@@ -51,7 +52,7 @@ import os
 from typing import Mapping
 
 from dagents.common.env import load_env_files
-from dagents.common.infrastructure.agent_auth import parse_site_map
+from dagents.common.infrastructure.agent_auth import parse_holder_map, parse_site_map
 
 #: The engines a GMA can run its rounds on.
 ENGINES = ("in-process", "http")
@@ -110,6 +111,7 @@ class Settings:
     joinable_site_endpoints: Mapping[str, str] = field(default_factory=dict, repr=False)
     lma_tokens: Mapping[str, str] = field(default_factory=dict, repr=False)
     admin_token: str | None = field(default=None, repr=False)
+    approver_tokens: Mapping[str, str] = field(default_factory=dict, repr=False)
     site_tokens: Mapping[str, str] = field(default_factory=dict, repr=False)
     dispatch_concurrency: int = 3
     summary_ttl_seconds: float = 2.0
@@ -192,6 +194,7 @@ class Settings:
             ),
             lma_tokens=parse_site_map(environ.get("GMA_LMA_TOKENS"), setting="GMA_LMA_TOKENS"),
             admin_token=_text(environ, "GMA_ADMIN_TOKEN"),
+            approver_tokens=parse_holder_map(environ.get("GMA_APPROVER_TOKENS"), setting="GMA_APPROVER_TOKENS"),
             site_tokens=parse_site_map(environ.get("GMA_SITE_TOKENS"), setting="GMA_SITE_TOKENS"),
             dispatch_concurrency=int(_number(environ, "GMA_DISPATCH_CONCURRENCY", 3, int)),
             summary_ttl_seconds=float(_number(environ, "GMA_SUMMARY_TTL_SECONDS", 2.0, float)),

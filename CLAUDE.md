@@ -1036,6 +1036,13 @@ the HTTP engine, any posted result. Only a GMA whose engine collected the
 results itself records `metrics_source: rounds`, the one value an approval
 accepts.
 
+An approval records who gave it. The name comes from the caller's token
+(`GMA_APPROVER_TOKENS=NAME=TOKEN,...`, scope `approver`), never from the
+request, and is stored in the version's release decision and as the audit
+record's `requester_id`. With approvers named, the admin token cannot approve.
+Without them it can, and the record says `unnamed approver`. The demo's one
+approver token is named `demo-visitor`, because the demo has no accounts.
+
 ### Extending the framework from an application
 
 An application contributes through `dagents/common/extensions`, never by patching

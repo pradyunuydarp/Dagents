@@ -265,14 +265,16 @@ Each token has one scope:
 |---|---|---|---|---|
 | LMA | `site` | `LMA_SITE_TOKEN` | The site's staff and the site's own application | Every route except the coordinator routes |
 | LMA | `coordinator` | `LMA_COORDINATOR_TOKEN` | The GMA, which reads it from `GMA_LMA_TOKENS` | The registration and the job routes, plus the site description, the site summary and the audit chain summary |
-| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token |
+| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token, and, when `GMA_APPROVER_TOKENS` is set, the approval |
+| GMA | `approver`, with a name | `GMA_APPROVER_TOKENS`, as `NAME=TOKEN,...` | A person who approves releases | The approval, and the routes that list and read model versions |
 | GMA | `site`, bound to one site | `GMA_SITE_TOKENS` | That site's LMA, which reads it from `LMA_GMA_TOKEN` | Its own site's update upload, the released model, and the LMA reports (registration, heartbeats, telemetry, deployment sync) for an agent registered with its own site in `scope.site` |
 
 A missing or unknown token answers `401`, and a token of the wrong scope, or a
 site token used for another site, answers `403`. A token has at least 16
 characters, and the agents compare tokens in constant time. An agent started
 without tokens answers every caller, as before tokens existed, and logs a
-warning. Set `LMA_REQUIRE_TOKENS=1` and `GMA_REQUIRE_TOKENS=1` in a
+warning. Set `GMA_APPROVER_TOKENS` in a deployment, with one token for each
+person who may approve, so each approval records a name. Set `LMA_REQUIRE_TOKENS=1` and `GMA_REQUIRE_TOKENS=1` in a
 deployment, so an agent refuses to start without tokens. The full rules are in
 the API reference, under
 [Tokens, errors and calls between agents](../reference/api/agents.md#tokens-errors-and-calls-between-agents).
@@ -282,8 +284,14 @@ What the tokens do not do:
 - **The framework services check no identity.** The core, pipeline and model
   services have no token, API key or login. Run them on a private network or
   behind a gateway that authenticates each caller.
-- **A token names a role, not a person.** The `requester` of a Guard request is
-  still input to the planner's trust assessment, not proof of identity.
+- **A token shows that the caller holds it, not who the caller is.** An
+  approver's token carries a name, and the GMA records that name, but two people
+  can share a token. The other tokens name a role only. The `requester` of a
+  Guard request is still input to the planner's trust assessment, not proof of
+  identity.
+- **The GMA does not check that the approver is someone else.** It refuses the
+  `admin` token for an approval once approvers are named, but one person can
+  hold both tokens. Give them to different people.
 - **A GMA on the simulator takes a posted result as sent from an `admin`
   caller.** A result with `"code_verified": true` counts toward readiness when
   the round selected that site, and a result from a site the round did not
@@ -331,6 +339,7 @@ The stroke demo runs both ways from the same code. With
 builds the three LMAs and the GMA in its own process, on the first request
 that needs them, and makes their tokens then. With `HEALTHCARE_DEMO_AGENTS=network` it reads each agent's address and
 token from the environment (`HEALTHCARE_DEMO_GMA_URL`, `HEALTHCARE_DEMO_GMA_TOKEN`,
+`HEALTHCARE_DEMO_GMA_APPROVER_TOKEN`,
 `HEALTHCARE_DEMO_LMA_<SITE>_URL`, `HEALTHCARE_DEMO_LMA_<SITE>_TOKEN`), and needs
 a database, because separate processes cannot share an in-memory store.
 `apps/healthcare-demo/tests/test_network_mode.py` runs a pilot both ways

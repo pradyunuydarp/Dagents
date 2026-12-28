@@ -12,6 +12,8 @@ own processes. Their addresses and tokens then come from the environment:
 
 - ``HEALTHCARE_DEMO_GMA_URL`` and ``HEALTHCARE_DEMO_GMA_TOKEN``: the GMA and
   its ``admin`` token;
+- ``HEALTHCARE_DEMO_GMA_APPROVER_TOKEN``: the token the app approves releases
+  with, one of the GMA's ``GMA_APPROVER_TOKENS``;
 - ``HEALTHCARE_DEMO_LMA_<SITE>_URL`` and ``HEALTHCARE_DEMO_LMA_<SITE>_TOKEN``
   for each hospital (``uk-134`` becomes ``UK_134``): its LMA and that LMA's
   ``site`` token.
@@ -224,6 +226,11 @@ class Settings:
     #: (see :func:`lma_url_variable` and :func:`lma_token_variable`).
     gma_url: str = os.getenv("HEALTHCARE_DEMO_GMA_URL", "")
     gma_token: str = field(default_factory=lambda: os.getenv("HEALTHCARE_DEMO_GMA_TOKEN", ""), repr=False)
+    #: Network mode: the token the approval button uses. Empty means the
+    #: ``admin`` token, which a GMA with named approvers refuses.
+    gma_approver_token: str = field(
+        default_factory=lambda: os.getenv("HEALTHCARE_DEMO_GMA_APPROVER_TOKEN", ""), repr=False
+    )
 
     #: Most public requests the app works on at once. A request waits up to
     #: ``in_flight_wait_seconds`` for a slot, then gets 503 "busy". In process,

@@ -150,8 +150,9 @@ No secret is in the repository or in this file. Each one is kept in one place:
 The agents' tokens are not on this list. In process, the API makes a new token
 for each agent and scope when it first builds the agents (on the first request
 that needs them), with `secrets.token_urlsafe`, and never logs them. Only
-network mode reads tokens from the environment (`HEALTHCARE_DEMO_GMA_TOKEN` and
-`HEALTHCARE_DEMO_LMA_<SITE>_TOKEN`); set them as secrets of the service, never
+network mode reads tokens from the environment (`HEALTHCARE_DEMO_GMA_TOKEN`,
+`HEALTHCARE_DEMO_GMA_APPROVER_TOKEN`, which must be the token `demo-visitor` has
+in the GMA's `GMA_APPROVER_TOKENS`, and `HEALTHCARE_DEMO_LMA_<SITE>_TOKEN`); set them as secrets of the service, never
 in a file.
 
 `env/.env.published` at the repository root holds the API's address. It is

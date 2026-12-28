@@ -29,9 +29,10 @@ choice from a poor one, and we offer consortia no procedure for reviewing them. 
 turn, is only as good as the attributes it is computed from, and Dagents takes the
 caller's word on whether they were verified.
 
-Approval is thinner than it should be. The coordinator accepts a version number and an
-administrator's token. It does not record who gave the approval or notice if that person
-also asked for the release. An unusual request cannot be passed to a human reviewer, and
+Approval is thinner than it should be. The coordinator records whose token approved a
+release, but a token can be lent, and one person may hold both the token that runs the
+study and one that approves. It does not notice when the person approving is the one who
+asked. An unusual request cannot be passed to a human reviewer, and
 after release nobody is watching (\cref{sec:survey-reg}).
 
 \subsection{Where the code lags the design}

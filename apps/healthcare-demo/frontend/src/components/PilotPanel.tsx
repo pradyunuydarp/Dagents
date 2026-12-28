@@ -579,6 +579,14 @@ export function PilotPanel({
                         Model in use: <span className="ds-mono">{approved.released.version}</span>. It
                         replaces {approved.previous}. The hospital pages now score records with it.
                       </p>
+                      {approved.released.release_decision?.approval?.approved_by && (
+                        <p className="ds-note" data-field="approved-by">
+                          Recorded approver:{" "}
+                          <span className="ds-mono">{approved.released.release_decision.approval.approved_by}</span>.
+                          This demo has no accounts, so the name stands for whoever used this page. In a real
+                          deployment each approver has a token of their own.
+                        </p>
+                      )}
                       <ApiCalls calls={approved.framework_calls} label="Dagents API calls to approve the release" />
                     </>
                   )}

@@ -4002,6 +4002,14 @@
        }
       },
       {
+       "status": "403",
+       "description": "`forbidden`: the token is not an approver's, and this GMA has named approvers.",
+       "content_type": "application/json",
+       "schema": {
+        "$ref": "#/components/schemas/AgentErrorDetail"
+       }
+      },
+      {
        "status": "404",
        "description": "`not_found`: no version has this name.",
        "content_type": "application/json",
@@ -6634,7 +6642,7 @@
      "method": "POST",
      "path": "/model-versions/{version}:approve",
      "summary": "Release a candidate, as the person who approves releases.",
-     "description": "The planner's lifecycle rule checks the version's stored release decision\nin this order: there is one, the gates decided `release`, the release\nGuard permitted it, its metrics came from the study's rounds, the version\nis a candidate, and the version released now is the one the gates compared\nit with. The released version becomes `superseded` in the same step.",
+     "description": "The planner's lifecycle rule checks the version's stored release decision\nin this order: there is one, the gates decided `release`, the release\nGuard permitted it, its metrics came from the study's rounds, the version\nis a candidate, and the version released now is the one the gates compared\nit with. The released version becomes `superseded` in the same step.\n\nThe approval is recorded under the name the caller's token was granted\nunder (`GMA_APPROVER_TOKENS`): in the version's release decision\n(`approval`) and in the audit log, where a refused approval is recorded\ntoo. A GMA with named approvers refuses the admin token here.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -6672,6 +6680,14 @@
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/ApprovalResult"
+       }
+      },
+      {
+       "status": "403",
+       "description": "`forbidden`: the token is not an approver's, and this GMA has named approvers.",
+       "content_type": "application/json",
+       "schema": {
+        "$ref": "#/components/schemas/AgentErrorDetail"
        }
       },
       {
@@ -7663,7 +7679,7 @@
       "requester_id": {
        "type": "string",
        "title": "Requester Id",
-       "description": "The requester's id from the request. `coordinator` for a coordination decision."
+       "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name."
       },
       "decision": {
        "type": "string",
@@ -9544,6 +9560,17 @@
        ],
        "title": "Decided At",
        "description": "When the decision was stored, in ISO 8601. Set by the store."
+      },
+      "approval": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ReleaseApproval"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
       }
      },
      "type": "object",
@@ -10298,6 +10325,33 @@
      ],
      "title": "RegisteredFeatureContract",
      "description": "One registered feature contract, as `ExtensionRegistry.describe` lists it."
+    },
+    "ReleaseApproval": {
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Approved By",
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved."
+      },
+      "approved_at": {
+       "type": "string",
+       "title": "Approved At",
+       "description": "When the version was released, in ISO 8601. Set by the store."
+      }
+     },
+     "type": "object",
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on."
     },
     "ReleaseDecision": {
      "properties": {
@@ -13454,7 +13508,7 @@
      "method": "POST",
      "path": "/api/v1/models/{version}:approve",
      "summary": "Release a candidate whose last release decision was ``release``, through the GMA.",
-     "description": "Returns ``{released, previous}``. 409 when the gates or the release Guard\ndid not allow it, or the version is no longer a candidate.",
+     "description": "Returns ``{released, previous}``. The GMA records the approval under the\nname ``demo-visitor`` in ``released.release_decision.approval``: the demo\nhas no accounts, so the name identifies no person. 409 when the gates or the release Guard\ndid not allow it, or the version is no longer a candidate.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -19363,7 +19417,7 @@
       "requester_id": {
        "type": "string",
        "title": "Requester Id",
-       "description": "The requester's id from the request. `coordinator` for a coordination decision."
+       "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name."
       },
       "decision": {
        "type": "string",
@@ -21070,6 +21124,17 @@
        ],
        "title": "Decided At",
        "description": "When the decision was stored, in ISO 8601. Set by the store."
+      },
+      "approval": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ReleaseApproval"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
       }
      },
      "type": "object",
@@ -21774,6 +21839,33 @@
      ],
      "title": "RegisteredFeatureContract",
      "description": "One registered feature contract, as `ExtensionRegistry.describe` lists it."
+    },
+    "ReleaseApproval": {
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Approved By",
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved."
+      },
+      "approved_at": {
+       "type": "string",
+       "title": "Approved At",
+       "description": "When the version was released, in ISO 8601. Set by the store."
+      }
+     },
+     "type": "object",
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on."
     },
     "Requester": {
      "properties": {
@@ -31637,6 +31729,18 @@
        "default": null,
        "description": "When the decision was stored, in ISO 8601. Set by the store.",
        "title": "Decided At"
+      },
+      "approval": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ReleaseApproval"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
       }
      },
      "required": [
@@ -31737,6 +31841,34 @@
      ],
      "title": "ModelVersion",
      "type": "object"
+    },
+    "ReleaseApproval": {
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved.",
+       "title": "Approved By"
+      },
+      "approved_at": {
+       "description": "When the version was released, in ISO 8601. Set by the store.",
+       "title": "Approved At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
+     "type": "object"
     }
    }
   },
@@ -31783,7 +31915,7 @@
       "type": "string"
      },
      "requester_id": {
-      "description": "The requester's id from the request. `coordinator` for a coordination decision.",
+      "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name.",
       "title": "Requester Id",
       "type": "string"
      },
@@ -38833,6 +38965,18 @@
        "default": null,
        "description": "When the decision was stored, in ISO 8601. Set by the store.",
        "title": "Decided At"
+      },
+      "approval": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ReleaseApproval"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
       }
      },
      "required": [
@@ -38841,6 +38985,34 @@
       "round_id"
      ],
      "title": "ModelReleaseDecision",
+     "type": "object"
+    },
+    "ReleaseApproval": {
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved.",
+       "title": "Approved By"
+      },
+      "approved_at": {
+       "description": "When the version was released, in ISO 8601. Set by the store.",
+       "title": "Approved At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
      "type": "object"
     }
    }
@@ -39348,6 +39520,18 @@
       "default": null,
       "description": "When the decision was stored, in ISO 8601. Set by the store.",
       "title": "Decided At"
+     },
+     "approval": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ReleaseApproval"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
      }
     },
     "required": [
@@ -39415,6 +39599,34 @@
       "outcome"
      ],
      "title": "GateResult",
+     "type": "object"
+    },
+    "ReleaseApproval": {
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved.",
+       "title": "Approved By"
+      },
+      "approved_at": {
+       "description": "When the version was released, in ISO 8601. Set by the store.",
+       "title": "Approved At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
      "type": "object"
     }
    }
@@ -39768,6 +39980,18 @@
        "default": null,
        "description": "When the decision was stored, in ISO 8601. Set by the store.",
        "title": "Decided At"
+      },
+      "approval": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ReleaseApproval"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
       }
      },
      "required": [
@@ -39776,6 +40000,34 @@
       "round_id"
      ],
      "title": "ModelReleaseDecision",
+     "type": "object"
+    },
+    "ReleaseApproval": {
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved.",
+       "title": "Approved By"
+      },
+      "approved_at": {
+       "description": "When the version was released, in ISO 8601. Set by the store.",
+       "title": "Approved At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
      "type": "object"
     }
    }
@@ -39947,6 +40199,18 @@
        "default": null,
        "description": "When the decision was stored, in ISO 8601. Set by the store.",
        "title": "Decided At"
+      },
+      "approval": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ReleaseApproval"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who released the version on this decision, and when. Null until an approval succeeds, and for a version approved before approvals were recorded. It stays when a later version replaces this one."
       }
      },
      "required": [
@@ -40046,6 +40310,34 @@
       "status"
      ],
      "title": "ModelVersion",
+     "type": "object"
+    },
+    "ReleaseApproval": {
+     "description": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+     "properties": {
+      "approved_by": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved.",
+       "title": "Approved By"
+      },
+      "approved_at": {
+       "description": "When the version was released, in ISO 8601. Set by the store.",
+       "title": "Approved At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "approved_at"
+     ],
+     "title": "ReleaseApproval",
      "type": "object"
     }
    }
@@ -41775,6 +42067,44 @@
      "type": "object"
     }
    }
+  },
+  {
+   "service": "gma",
+   "class": "dagents.common.domain.federation.ReleaseApproval",
+   "name": "ReleaseApproval",
+   "module": "dagents.common.domain.federation",
+   "file": "dagents/common/domain/federation.py",
+   "summary": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+   "description": null,
+   "schema": {
+    "description": "Who approved a release, and when. Stored with the release decision the approval rests on.",
+    "properties": {
+     "approved_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The name the approver's token was granted under in `GMA_APPROVER_TOKENS`, never a name the request gave. Null when the GMA has no named approvers: it then runs without tokens, or the admin token approved.",
+      "title": "Approved By"
+     },
+     "approved_at": {
+      "description": "When the version was released, in ISO 8601. Set by the store.",
+      "title": "Approved At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "approved_at"
+    ],
+    "title": "ReleaseApproval",
+    "type": "object"
+   },
+   "defs": {}
   },
   {
    "service": "gma",

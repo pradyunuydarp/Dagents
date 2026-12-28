@@ -88,6 +88,7 @@ environment.
 | `GMA_JOINABLE_SITE_ENDPOINTS` | none | `SITE=URL,...`: sites that may join while the GMA runs, each with the one address the GMA accepts for it. See [Sites that join while the GMA runs](#sites-that-join-while-the-gma-runs) |
 | `GMA_LMA_TOKENS` | none | `SITE=TOKEN,...`: the coordinator token the GMA sends to each LMA |
 | `GMA_ADMIN_TOKEN` | none | The study operator's token (`admin` scope) |
+| `GMA_APPROVER_TOKENS` | none | `NAME=TOKEN,...`: one token for each person who may approve a release (`approver` scope). The GMA records the name with the approval. When it is set, `GMA_ADMIN_TOKEN` can no longer approve |
 | `GMA_SITE_TOKENS` | none | `SITE=TOKEN,...`: each LMA's token for its update uploads and the released model (`site` scope, bound to the site) |
 | `GMA_DISPATCH_CONCURRENCY` | `3` | How many sites a round's jobs run at at once, from 1 to 64 |
 | `GMA_SUMMARY_TTL_SECONDS` | `2` | How long the site directory keeps the sites' summaries |
@@ -449,17 +450,34 @@ The routes for sites, rounds and model versions, in their `/api/v1` form:
 | `POST /federation/rounds/{round_id}:discard` | `admin` | Give up a round: delete its updates, record why (`204`) |
 | `POST /federation/rounds/{round_id}:evaluate-release` | `admin` | With a `condition_id`: the release Guard, the pack's gates and the lifecycle rule, with metrics from the study's rounds. Without one: the gates and metrics in the body only. A round takes one decision (`409` for a second); a lifecycle refusal leaves the round unchanged. A retry after the round's write failed saves the decision the version holds, and a decision that differs from it gets `409` `decision_differs` |
 | `GET /governance/audit:summary` | `admin` | Whether the GMA's audit chain verifies, and its length |
-| `GET /model-versions?limit=20` | `admin` | The model in use and the newest versions, without parameters |
+| `GET /model-versions?limit=20` | `admin`, `approver` | The model in use and the newest versions, without parameters |
 | `GET /model-versions:released` | `admin`, `site` | The released version with its parameters. `ETag` is its digest; `If-None-Match` gives `304` |
-| `GET /model-versions/{version}` | `admin` | One version, without parameters |
+| `GET /model-versions/{version}` | `admin`, `approver` | One version, without parameters |
 | `PUT /model-versions/{version}` | `admin` | Register a version: `201` new, `200` same content, `409` different content or a lifecycle refusal |
-| `POST /model-versions/{version}:approve` | `admin` | Release a candidate when the planner's lifecycle rule allows it. `409` with the refusal and its reason otherwise |
+| `POST /model-versions/{version}:approve` | `approver`; `admin` when `GMA_APPROVER_TOKENS` is not set | Release a candidate when the planner's lifecycle rule allows it, and store who approved and when. `409` with the refusal and its reason otherwise |
 
 With tokens configured, every other route except `/health` needs the `admin`
 token; the LMA reports (registration, heartbeats, telemetry, deployment sync)
 also take a `site` token, but only for an agent registered with that token's
 site in `scope.site` (`403` otherwise). Without tokens the GMA answers every
 caller and logs a warning.
+
+### Who approved a release
+
+With `GMA_APPROVER_TOKENS=NAME=TOKEN,...`, each person who may approve has a
+token of their own. The GMA takes the name from the token, stores it with the
+time in the version's release decision (`approval`), and writes it as the
+`requester_id` of the approval's audit record, a refusal included. The admin
+token then cannot approve, so the person or program that runs the study cannot
+release its model without an approver's token.
+
+Without the setting, the admin token approves, as before. The time is stored,
+`approved_by` is null, the audit record says `unnamed approver`, and a GMA with
+an admin token logs a warning when it is built.
+
+The GMA does not know who asked for a release evaluation, so it cannot tell
+when one person holds both tokens. A token shows that the caller holds it, not
+who the caller is.
 
 ## The HTTP engine
 

@@ -38,7 +38,9 @@ Check each item before your application handles real data.
 - [ ] The runner puts only aggregate numbers in `metrics`. The Guard does not
       check them before they leave the source.
 - [ ] Every metric a release gate names is reported, under the same name.
-- [ ] A person approves each release, and the approval is recorded.
+- [ ] A person approves each release, with a token of their own in
+      `GMA_APPROVER_TOKENS`, so the approval records their name. The person who
+      runs the study does not hold that token.
 - [ ] Every round gets a new round id, also after a restart.
 - [ ] If your round store outlives the process, the process calls `recover`
       once when it starts, before any round write

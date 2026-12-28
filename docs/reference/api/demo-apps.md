@@ -97,8 +97,8 @@ Terms used in this part:
 - **GMA.** The study's Dagents global monitoring agent. It enrols the LMAs,
   sends each round's jobs to them, keeps their clipped updates until it combines
   them, keeps the model registry, and runs the release Guard and the release
-  gates. The app's study operator calls it with the GMA's `admin` token. It
-  never reads a hospital's records.
+  gates. The app's study operator calls it with the GMA's `admin` token, and
+  the page's approve button with a separate `approver` token. It never reads a hospital's records.
 - **Seed rule.** `stroke-outcome-rule-v1`, a points score chosen by hand
   (`app/domain/stroke_rule.py`). It is the model in use until a federated
   candidate is approved. It is not a validated clinical model.
@@ -1181,7 +1181,10 @@ decides: the version's last release decision must be `release`, its release
 Guard check permitted, its metrics taken from the rounds, the version still a
 `candidate`, and the model its gates compared it with still the model in use.
 The decision is read from the GMA's model registry, which a database keeps
-across restarts. On success the version becomes `released`, the previous model
+across restarts. The app calls this route with the GMA's `approver` token,
+because the operator's token cannot approve. The token's name is `demo-visitor`:
+the demo has no accounts, so the recorded name says that a visitor approved,
+not who. On success the version becomes `released`, the previous model
 becomes `superseded`, and the hospital views score with the new model, which
 each LMA reads from the GMA the next time it is asked for the model in use.
 The answer is `{"released": <the version's summary>, "previous": "<the

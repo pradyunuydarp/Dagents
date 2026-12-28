@@ -61,6 +61,9 @@ from shop.store import SITE_IDS, load_store
 #: The study operator's token for the GMA (scope `admin`).
 ADMIN_TOKEN = "example-study-admin-token"
 
+#: The token of the person who approves releases (scope `approver`), by name.
+APPROVER_TOKENS = {"release-reviewer": "example-release-reviewer-token"}
+
 #: Each store's staff token for its own LMA (scope `site`).
 STORE_TOKENS = {site_id: f"example-{site_id}-staff-token" for site_id in SITE_IDS}
 
@@ -233,6 +236,7 @@ def _study() -> tuple[AgentNetwork, FastAPI, dict[str, FastAPI]]:
             GmaSettings(
                 engine="http",
                 admin_token=ADMIN_TOKEN,
+                approver_tokens=APPROVER_TOKENS,
                 lma_tokens=COORDINATOR_TOKENS,
                 site_tokens=UPLOAD_TOKENS,
                 # One site at a time, so the dispatch rows come in the same order every run.

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- An approval records who gave it. `GMA_APPROVER_TOKENS=NAME=TOKEN,...` gives
+  each approver a token of the new `approver` scope. The name comes from the
+  token, never from the request. The version's release decision holds the new
+  `approval` (`approved_by`, `approved_at`), stored in the same step as the
+  status change, and the audit record of the approval, or of its refusal,
+  carries the name as `requester_id`. With the setting, the admin token can no
+  longer approve (`403` `forbidden`). Without it nothing changes for callers:
+  the admin token approves, `approved_by` is null and the record says
+  `unnamed approver`, where it said `coordinator` before. A decision stored
+  before this change reads with `approval: null`. No migration is needed. A
+  `ModelStore` of your own takes the new argument
+  `apply(..., approval=(version, approved_by))`.
 - The coordinator's audit chain holds the planner's decisions about rounds and
   model versions, not only its Guard's. `DecisionLog`
   (`dagents/common/application/decision_log.py`) writes a record for each

@@ -18,7 +18,7 @@ What the app holds (``app.state.gma``, a :class:`GmaState`):
 | Round engine | The HTTP engine (``GMA_ENGINE=http``) or the in-process simulator |
 | Site directory, release service | The parts above |
 | Site addresses | ``GMA_SITE_ENDPOINTS`` and ``GMA_JOINABLE_SITE_ENDPOINTS``; a joined address goes into the agent network |
-| Tokens | ``GMA_ADMIN_TOKEN`` (scope ``admin``) and ``GMA_SITE_TOKENS`` (scope ``site``, each bound to its site) |
+| Tokens | ``GMA_ADMIN_TOKEN`` (scope ``admin``), ``GMA_APPROVER_TOKENS`` (scope ``approver``, each with its holder's name) and ``GMA_SITE_TOKENS`` (scope ``site``, each bound to its site) |
 
 Recovery after a restart (:meth:`GmaState.ensure_recovered`) runs once: in
 the lifespan when uvicorn starts the GMA, and otherwise on the first round
@@ -54,7 +54,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from dagents.common.application.decision_log import DecisionLog
+from dagents.common.application.decision_log import COORDINATOR, DecisionLog
 from dagents.common.application.ethical_guard import AuditSink
 from dagents.common.application.federation import (
     FederatedRoundController,
@@ -466,7 +466,9 @@ def _check(settings: Settings, deps: GmaDeps) -> None:
         raise ValueError(
             "GMA_JOINABLE_SITE_ENDPOINTS needs an agent network over HTTP; an in-process network takes no address"
         )
-    has_tokens = settings.require_tokens or bool(settings.admin_token or settings.site_tokens or settings.lma_tokens)
+    has_tokens = settings.require_tokens or bool(
+        settings.admin_token or settings.approver_tokens or settings.site_tokens or settings.lma_tokens
+    )
     if has_tokens:
         for setting, tokens in (("GMA_LMA_TOKENS", settings.lma_tokens), ("GMA_SITE_TOKENS", settings.site_tokens)):
             missing = sorted(set(joinable) - set(tokens))
@@ -496,6 +498,10 @@ def _access(settings: Settings) -> AgentAccess:
     grants = []
     if settings.admin_token:
         grants.append(TokenGrant("admin", settings.admin_token))
+    if COORDINATOR in settings.approver_tokens:
+        # The audit log names the coordinator itself this way.
+        raise AccessConfigurationError(f"GMA_APPROVER_TOKENS: an approver cannot be named {COORDINATOR!r}")
+    grants.extend(TokenGrant("approver", token, holder=name) for name, token in sorted(settings.approver_tokens.items()))
     grants.extend(TokenGrant("site", token, site_id=site_id) for site_id, token in sorted(settings.site_tokens.items()))
     access = AgentAccess(grants)
     if settings.require_tokens and access.is_open:
@@ -705,6 +711,11 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
         expected_scopes=("admin", "site") if settings.engine == "http" else ("admin",),
         log=logger,
     )
+    if settings.admin_token and not settings.approver_tokens:
+        logger.warning(
+            "%s has no GMA_APPROVER_TOKENS: the admin token approves releases, and an approval is recorded without a name",
+            AGENT_NAME,
+        )
     _install_error_handlers(app)
 
     from dagents.gma.routes import router

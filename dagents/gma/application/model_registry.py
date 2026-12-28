@@ -49,7 +49,7 @@ from typing import Any, ClassVar, Mapping, Protocol, Sequence
 
 from pydantic import ValidationError
 
-from dagents.common.application.decision_log import DecisionLog
+from dagents.common.application.decision_log import COORDINATOR, UNNAMED_APPROVER, DecisionLog
 from dagents.common.application.ethical_guard import InMemoryAuditLog
 from dagents.common.domain.errors import DagentsError, ModelVerificationError
 from dagents.common.domain.federation import (
@@ -196,6 +196,7 @@ class ModelStore(Protocol):
         *,
         new: ModelVersion | None = None,
         decision: tuple[str, ModelReleaseDecision] | None = None,
+        approval: tuple[str, str | None] | None = None,
     ) -> None:
         """Apply one lifecycle event in one atomic step.
 
@@ -210,6 +211,10 @@ class ModelStore(Protocol):
         - ``decision``: ``(version, decision)`` to store as the version's
           latest release decision. The store sets ``decided_at``. Raises
           :class:`UnknownModelVersion` for a version it does not hold.
+        - ``approval``: ``(version, approved_by)`` to store with the version's
+          release decision as its ``approval``. The store sets
+          ``approved_at``. Raises :class:`ModelStatusConflict` for a version
+          without a stored decision.
 
         Either everything is applied or nothing is.
         """
@@ -517,8 +522,15 @@ class ModelRegistry:
         self._store.apply(outcome.status_changes, decision=(version, decision.model_copy(update={"decided_at": None})))
         return self.require(version)
 
-    def approve(self, version: str) -> ApprovalResult:
+    def approve(self, version: str, *, approved_by: str | None = None) -> ApprovalResult:
         """Release a candidate, as the lifecycle rule's ``approval_requested`` event.
+
+        ``approved_by`` is the name the caller's token was granted under, or
+        ``None`` when it has none. It is stored with the release decision, in
+        the same step as the status change, and it is the ``requester_id`` of
+        the audit record. A refused approval is recorded with the name too.
+        The planner does not read it: who may approve is decided by the token,
+        before this method runs.
 
         The planner checks the stored release decision in this order: there
         is one, the gates decided ``release``, the Guard permitted it, its
@@ -543,8 +555,9 @@ class ModelRegistry:
                 "decision": _planner_decision(model.release_decision),
                 "released_version": released.version if released is not None else None,
             },
+            requester_id=approved_by if approved_by is not None else UNNAMED_APPROVER,
         )
-        self._store.apply(outcome.status_changes)
+        self._store.apply(outcome.status_changes, approval=(version, approved_by))
         previous = next(
             (
                 item.version
@@ -591,7 +604,9 @@ class ModelRegistry:
             raise ModelVersionConflict(f"model version {stored.version} is already registered with different contents")
         return _without_params(stored)
 
-    def _lifecycle(self, version: str, event: dict[str, Any], *, round_id: str | None = None) -> ModelLifecycleDecision:
+    def _lifecycle(
+        self, version: str, event: dict[str, Any], *, round_id: str | None = None, requester_id: str = COORDINATOR
+    ) -> ModelLifecycleDecision:
         """Ask the planner, record its answer, and raise :class:`ModelLifecycleRefused` when it refuses."""
 
         def ask() -> ModelLifecycleDecision:
@@ -610,6 +625,7 @@ class ModelRegistry:
             ask,
             _lifecycle_summary,
             correlation_id=round_id,
+            requester_id=requester_id,
         )
         if not outcome.allowed:
             raise ModelLifecycleRefused(outcome.refusal or "refused", outcome.reason)

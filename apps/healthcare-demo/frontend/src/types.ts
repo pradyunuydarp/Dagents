@@ -128,6 +128,8 @@ export interface ModelVersion {
   status: string;
   parent_version: string | null;
   created_at: string;
+  /** The latest release decision. `approval` is who released the version on it, and when. */
+  release_decision?: { approval?: { approved_by: string | null; approved_at: string } | null } | null;
 }
 
 export interface ModelsResponse {
