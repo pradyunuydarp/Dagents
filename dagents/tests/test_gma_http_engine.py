@@ -384,7 +384,7 @@ class HttpEngineTests(unittest.TestCase):
         self.assertEqual(self.study.state.updates.pending_rounds(), [])
         closed = self.gma.get_round("round-readiness-fails")
         self.assertEqual(closed.status, "closed")
-        self.assertEqual(closed.abandoned_reason, "the planner could not check the round's readiness after its dispatch")
+        self.assertEqual(closed.abandoned_reason, "the round's readiness could not be checked and recorded after its dispatch")
 
     def test_aggregate_combines_the_stored_updates_and_registers_a_candidate(self) -> None:
         record = self.gma.dispatch_round(self.training_manifest())

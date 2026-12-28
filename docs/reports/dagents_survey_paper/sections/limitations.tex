@@ -36,12 +36,12 @@ after release nobody is watching (\cref{sec:survey-reg}).
 
 \subsection{Where the code lags the design}
 
-\Cref{sec:conformance} compares the two. The gap that matters most is in the record. Only
-what the guards decide goes into the chained log with the planner's version. The planner also
-decides who joins a round, whether results may be combined, whether the gates are passed and
-whether an approval stands, and those answers are kept with the round or the model. They can be
-looked up, but an edit to them would not be noticed and they do not say which planner gave them.
-P10 asks for more than that. Putting them in the same log is the obvious repair.
+\Cref{sec:conformance} compares the two. The gaps that remain in the record are at its edges. When
+a service turns something away before it asks the planner, a reused round or a conflicting policy for
+instance, the caller gets an error and the log gets nothing. A site also asks the planner whether
+it may report its outcome rate, and that answer is applied but not logged. A record shows what the
+planner decided, which is not proof that the step after it succeeded: if a
+write fails afterwards, the entry stays and the retry adds another.
 
 \subsection{Engineering}
 

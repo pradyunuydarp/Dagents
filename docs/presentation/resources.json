@@ -54,13 +54,13 @@
           "previewSlide": 12,
           "facts": {
             "updated": "2026-12-28",
-            "bytes": 193870,
-            "sha256": "32a9cdfce55dc2ea91a3c3c4f019315bacd20b14375d865c41d1592c1b370400",
+            "bytes": 193978,
+            "sha256": "fb5a935f21be0bb64c9e386ed2ca698cd7da273ba55e558508ffedcf52125edf",
             "slides": 38,
             "pdf": {
               "path": "docs/presentation/exports/survey-deck.pdf",
-              "bytes": 419777,
-              "sha256": "5c8d3b455c2acd42d2e3e6cae4577f740910c2e4ae1f81a32be637d9b4fcbcfe",
+              "bytes": 419663,
+              "sha256": "d37444cb4dd1c0aa4ae99b97869b36de2fa60d5766de09f9cc5db923887be126",
               "pages": 38,
               "settings": "319627d34f00b00b"
             },
@@ -84,8 +84,8 @@
           "source": "docs/reports/dagents_survey_paper.pdf",
           "facts": {
             "updated": "2026-12-28",
-            "bytes": 771528,
-            "sha256": "6adbed2c00b3feecba309feedddd2d10817a206f4327e34e51aafce16d44441a",
+            "bytes": 771752,
+            "sha256": "581df5d32e98ba26513f8f98f97366a4331057982160540ec540aee61af884de",
             "pages": 30
           }
         }

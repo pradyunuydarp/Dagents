@@ -54,6 +54,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from dagents.common.application.decision_log import DecisionLog
 from dagents.common.application.ethical_guard import AuditSink
 from dagents.common.application.federation import (
     FederatedRoundController,
@@ -169,7 +170,7 @@ class GmaDeps:
     - `model_store`: where model versions are kept.
     - `coordinator_lease`: a kept Postgres connection for the coordinator's
       tables. The caller closes it.
-    - `audit`: the release Guard's audit sink.
+    - `audit`: the coordinator's audit sink, for its Guard's decisions and the planner's others.
     - `rounds`: where round records are kept (a ``RoundRepository``).
     - `enrolments`: where site enrolments are kept (a ``SiteRegistry``).
     - `updates`: where the clipped updates of running training rounds are
@@ -405,7 +406,7 @@ def _check(settings: Settings, deps: GmaDeps) -> None:
         if missing:
             raise ValueError(
                 f"GMA_ROUND_TABLE needs {' and '.join(missing)}: a round kept across a restart needs its candidate "
-                "model version and the release Guard's audit chain kept as well, or its release can be decided "
+                "model version and the coordinator's audit chain kept as well, or its release can be decided "
                 "differently"
             )
     if settings.engine != "http":
@@ -611,7 +612,9 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
 
         strict = configured and bool(extensions.list_condition_packs())
         governance = build_governance_service(registry=extensions, audit=audit, strict_classifications=strict)
-        models = ModelRegistry(model_store, extensions)
+        # One chain for the coordinator: its Guard's decisions and the planner's others.
+        decisions = DecisionLog(governance.guard.audit)
+        models = ModelRegistry(model_store, extensions, decisions=decisions)
 
         network = deps.network
         if network is None and (settings.site_endpoints or settings.joinable_site_endpoints):
@@ -634,7 +637,9 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
         else:
             engine = InProcessFederationEngine()
         age_limit = update_age_limit(settings, updates)
-        rounds = build_round_controller(engine, sites=enrolments, rounds=round_store, update_max_age_seconds=age_limit)
+        rounds = build_round_controller(
+            engine, sites=enrolments, rounds=round_store, update_max_age_seconds=age_limit, decisions=decisions
+        )
         service = build_aggregation_service()
         directory = SiteDirectory(
             network,

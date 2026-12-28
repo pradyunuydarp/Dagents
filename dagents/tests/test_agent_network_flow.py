@@ -423,10 +423,13 @@ class Shared:
             validation = self.outcome.candidates[f"{self.prefix}-candidate-validation"]
             accuracy = next(g for g in release.decision.gate_results if g.gate_id == "accuracy")
             self.assertEqual(accuracy.observed, validation.metrics["accuracy"])
-            # The release Guard is the coordinator chain's only decision.
+            # The coordinator chain holds each decision once: every round's plan and its readiness
+            # (when the results are in, and again before they are combined), two registered models,
+            # each training round's candidate, the release's Guard, gates and verdict, and the approval.
             audit = self.outcome.coordinator_audit
             assert audit is not None
-            self.assertEqual((audit.chain_intact, audit.record_count), (True, 1))
+            expected = 3 * len(self.outcome.rounds) + 2 + len(self.outcome.training_ids) + 3 + 1
+            self.assertEqual((audit.chain_intact, audit.record_count), (True, expected))
 
         def test_each_site_uses_and_evaluates_the_released_model(self) -> None:
             assert self.outcome.approval is not None

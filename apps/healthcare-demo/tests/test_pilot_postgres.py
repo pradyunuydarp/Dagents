@@ -145,8 +145,14 @@ class PostgresPilotTests(unittest.TestCase):
     def test_the_release_audit_chain_is_in_the_coordinator_schema(self) -> None:
         with self.db.admin() as conn:
             rows = conn.execute("SELECT boundary, audit_id FROM coordinator.guard_audit ORDER BY seq").fetchall()
-        self.assertEqual([("before_release", self.report["release"]["guard"]["audit_id"])], [tuple(r) for r in rows])
-        self.assertEqual({"chain_intact": True, "record_count": 1}, self.report["coordinator_audit"])
+        checks = [tuple(row) for row in rows if row[0] == "before_release"]
+        self.assertEqual([("before_release", self.report["release"]["guard"]["audit_id"])], checks)
+        # The planner's other decisions are in the same chain.
+        self.assertEqual(
+            {"before_release", "round_plan", "aggregation_readiness", "release_gates", "model_lifecycle"},
+            {row[0] for row in rows},
+        )
+        self.assertEqual({"chain_intact": True, "record_count": len(rows)}, self.report["coordinator_audit"])
         self.assertEqual("rounds", self.report["release"]["metrics_source"])
         self.assertEqual(SEED_VERSION, self.report["release"]["baseline_version"])
 
@@ -252,8 +258,8 @@ class PostgresRestartTests(unittest.TestCase):
 
     def test_the_release_audit_chain_survives_a_restart(self) -> None:
         audit = _gma_audit(self.restarted())
-        records = audit["records"]
-        self.assertEqual(["before_release", "before_release"], [record["boundary"] for record in records])
+        records = [record for record in audit["records"] if record["boundary"] == "before_release"]
+        self.assertEqual(2, len(records))
         self.assertEqual(self.second["release"]["guard"]["audit_id"], records[0]["audit_id"])
         self.assertTrue(audit["chain_intact"])
 

@@ -29,8 +29,9 @@ Dagents that implements it~\citep{dagents2026repo}. All of these decisions are
 made by one planner, a program that takes a description of the request and
 returns a plan. It never sees a record. The plan is carried out by a guard that
 sits next to the data, one per site, and by one more guard at the coordinator.
-If the planner cannot answer, the guard refuses. What each guard decides is written to
-a log that names the exact version of the planner behind it.
+If the planner cannot answer, the guard refuses. What each guard decides, and what the planner
+decides about the study itself, is written to a log that names the exact version of the
+planner behind it.
 
 The starting point is GRAILS~\citep{kulkarni2025grails}, which split ethical
 restrictions away from application code in this way for one application with one

@@ -6,6 +6,7 @@ settings and dependencies give it; they hold no module-level state.
 
 from __future__ import annotations
 
+from dagents.common.application.decision_log import DecisionLog
 from dagents.common.application.ethical_guard import AuditSink
 from dagents.common.application.federation import (
     FederatedRoundController,
@@ -60,6 +61,7 @@ def build_round_controller(
     sites: SiteRegistry | None = None,
     rounds: RoundRepository | None = None,
     update_max_age_seconds: float | None = None,
+    decisions: DecisionLog | None = None,
 ) -> FederatedRoundController:
     """Build the federated round controller.
 
@@ -78,10 +80,13 @@ def build_round_controller(
     - `update_max_age_seconds`: the age limit for stored updates. Before each
       dispatch the controller asks the planner about every round whose oldest
       stored update is older than it. ``None`` runs no age check.
+    - `decisions`: where the planner's decisions about rounds are recorded; a
+      log in memory when ``None``.
     """
     return FederatedRoundController(
         engine=engine or InProcessFederationEngine(),
         sites=sites,
         rounds=rounds,
         update_max_age_seconds=update_max_age_seconds,
+        decisions=decisions,
     )

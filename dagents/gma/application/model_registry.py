@@ -14,7 +14,8 @@ a release evaluation and an approval are events, and the planner answers with
 the status changes that follow, or a refusal. The registry applies the
 changes in one atomic step of its :class:`ModelStore`, and each change names
 the status it expects, so two requests cannot both change one version. If the
-planner cannot be run, nothing changes.
+planner cannot be run, nothing changes. Each answer, a refusal included, is
+recorded in the audit chain of ``decisions`` before the registry applies it.
 
 The model kind an extension contributes computes each version's parameter
 digest. The registry checks it when a version is registered, and again on
@@ -48,6 +49,8 @@ from typing import Any, ClassVar, Mapping, Protocol, Sequence
 
 from pydantic import ValidationError
 
+from dagents.common.application.decision_log import DecisionLog
+from dagents.common.application.ethical_guard import InMemoryAuditLog
 from dagents.common.domain.errors import DagentsError, ModelVerificationError
 from dagents.common.domain.federation import (
     ApprovalResult,
@@ -262,12 +265,18 @@ class ModelRegistry:
       ``ExtensionRegistry``.
     """
 
-    def __init__(self, store: ModelStore, kinds: ModelKindSource) -> None:
+    def __init__(self, store: ModelStore, kinds: ModelKindSource, *, decisions: DecisionLog | None = None) -> None:
         self._store = store
         self._kinds = kinds
+        self._decisions = decisions if decisions is not None else DecisionLog(InMemoryAuditLog())
         # version -> (kind, parameters, stored digest), kept after a load verified them.
         self._params: dict[str, tuple[str, dict[str, Any], str]] = {}
         self._lock = threading.Lock()
+
+    @property
+    def decisions(self) -> DecisionLog:
+        """Where the planner's answers about model versions are recorded."""
+        return self._decisions
 
     @property
     def store(self) -> ModelStore:
@@ -492,7 +501,7 @@ class ModelRegistry:
                 "guard_permitted": stored.guard_permitted,
                 **_compared_decision(stored),
             }
-        outcome = self._lifecycle(version, event)
+        outcome = self._lifecycle(version, event, round_id=decision.round_id)
         if stored is not None and stored.round_id == decision.round_id:
             # For the stored decision's round the planner allows only the same
             # decision, so the stored one and its decided_at are kept. Its
@@ -582,16 +591,26 @@ class ModelRegistry:
             raise ModelVersionConflict(f"model version {stored.version} is already registered with different contents")
         return _without_params(stored)
 
-    @staticmethod
-    def _lifecycle(version: str, event: dict[str, Any]) -> ModelLifecycleDecision:
-        """Ask the planner, and raise :class:`ModelLifecycleRefused` when it refuses."""
-        payload = model_lifecycle(version, event)
-        try:
-            outcome = ModelLifecycleDecision.model_validate(payload)
-        except ValidationError as error:
-            raise PlannerUnavailableError(
-                f"the planner's model lifecycle answer has the wrong shape: {error}"
-            ) from error
+    def _lifecycle(self, version: str, event: dict[str, Any], *, round_id: str | None = None) -> ModelLifecycleDecision:
+        """Ask the planner, record its answer, and raise :class:`ModelLifecycleRefused` when it refuses."""
+
+        def ask() -> ModelLifecycleDecision:
+            payload = model_lifecycle(version, event)
+            try:
+                return ModelLifecycleDecision.model_validate(payload)
+            except ValidationError as error:
+                raise PlannerUnavailableError(
+                    f"the planner's model lifecycle answer has the wrong shape: {error}"
+                ) from error
+
+        outcome = self._decisions.decide(
+            "model_lifecycle",
+            version,
+            {"version": version, "event": event},
+            ask,
+            _lifecycle_summary,
+            correlation_id=round_id,
+        )
         if not outcome.allowed:
             raise ModelLifecycleRefused(outcome.refusal or "refused", outcome.reason)
         return outcome
@@ -602,6 +621,12 @@ class ModelRegistry:
             if item.version == version and adds_version(item):
                 return item.to_status
         raise PlannerUnavailableError(f"the planner's model lifecycle answer does not add {version}")
+
+
+def _lifecycle_summary(outcome: ModelLifecycleDecision) -> tuple[PlanDecision, list[str]]:
+    if outcome.allowed:
+        return "permit", [outcome.reason]
+    return "deny", [outcome.refusal or "refused", outcome.reason]
 
 
 __all__ = [

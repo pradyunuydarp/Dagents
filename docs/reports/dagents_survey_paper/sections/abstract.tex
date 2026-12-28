@@ -9,8 +9,9 @@ functional language, and it runs apart from everything that touches data. A guar
 each site applies the planner's answer before the
 site accepts a job, before it reads records and before it sends anything, and a
 fourth check stands in front of model release. When the planner gives no usable
-answer, the request is denied. What the guards decide is logged together with the
-exact version of the planner that decided it. The design extends GRAILS, which separates ethical
+answer, the request is denied. The guards' decisions, and the planner's about
+rounds, gates and model versions, go into one tamper-evident log per party that names
+the exact version of the planner. The design extends GRAILS, which separates ethical
 restrictions from the code of a single application, to studies that span several
 organisations, and it treats the model update as data to be governed in its own
 right. On 1,014 patient records from three hospitals in the International Stroke

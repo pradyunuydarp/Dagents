@@ -50,6 +50,11 @@ the Guard denies. Every audit record names its planner (`planner_version`,
 committed file or a test, and list both fields as volatile wherever stored
 records are compared. A new `AuditRecord` field goes into
 `DIGEST_FIELDS_LEFT_OUT_WHEN_NULL`, or every stored chain stops verifying.
+A planner call outside the Guard that changes stored state (a round, a model
+version) goes through `DecisionLog.decide`
+(`dagents/common/application/decision_log.py`), so its answer is in the audit
+chain before anything acts on it. **Never** act on an answer whose record could
+not be stored.
 
 **An installed package reads no env file.** `dagents/common/env.py` reads
 `env/.env.*` only next to a source tree's `dagents/` folder, never from

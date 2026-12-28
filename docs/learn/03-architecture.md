@@ -156,6 +156,13 @@ site the round's plan selected. The planner rejects any other result with the
 reason "site was not selected for this round", and the GMA refuses it with
 `403` when it is posted. A round id can be used once.
 
+The GMA keeps an audit chain of its own. It holds the release Guard's decisions
+and every other planner decision that changes a round or a model version: who
+joins a round, whether the results may be combined, the release gates, each
+change of a version's status, and what happens to a round that a restart left
+unfinished. Each record names the planner and is stored before the GMA acts on
+the answer. If the record cannot be stored, the GMA does not act.
+
 Two rules always hold, and both have tests:
 
 1. Aggregation produces a **candidate**, never a release. Release needs the gates to pass.
@@ -201,7 +208,7 @@ In the stroke demo, each hospital keeps its records in a store of its own. With
 a database, that is one Postgres schema and one role per hospital; the role owns
 the schema and cannot log in. Without a database, each hospital has its own
 in-memory store. The hospital's LMA reads the store as the hospital's role. The
-coordinator has a separate schema for the GMA's model registry and release
+coordinator has a separate schema for the GMA's model registry and
 audit chain, each hospital's job log and the demo's pilot reports. The GMA has
 no access to any hospital's schema.
 
@@ -216,7 +223,7 @@ flowchart TB
     subgraph CH["Hospital 245, Switzerland"]
         S3[("schema site_ch_245<br/>records, audit chain")] --- L3["LMA and Guard<br/>acting as site_ch_245"]
     end
-    G["<b>GMA</b>, the coordinator<br/>schema coordinator: model registry and release audit chain"]
+    G["<b>GMA</b>, the coordinator<br/>schema coordinator: model registry and audit chain"]
     U["<b>Update store</b> in the GMA<br/>write-only, deleted after the round"]
     L1 -->|"results"| G
     L2 -->|"results"| G

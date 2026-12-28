@@ -393,7 +393,7 @@ training curve, the candidate's metrics next to the current model's, and the
 release gates. When every gate passes, a person must still approve the
 release.
 
-For each hospital's audit chain, and for its own release chain, the pilot
+For each hospital's audit chain, and for the GMA's own chain, the pilot
 report tells the coordinator only whether the chain verifies and how many
 decisions it holds. Each decision stays in the chain it was written to.
 
@@ -556,8 +556,8 @@ same alert threshold (an estimated risk of 0.5).
 | Store | one schema per hospital (`site_uk_134`, `site_it_002`, `site_ch_245`) | one in-memory store per hospital |
 | Who reads it | that hospital's `NOLOGIN` role, which owns the schema; the app and the hospital's LMA both act as it | the app's view of that hospital and its LMA only |
 | Job log | the hospital's LMA writes what it sent in each round to `coordinator.site_contributions`, as the hospital's role; row-level security keeps each hospital to its own rows | in memory, in each LMA |
-| Coordinator | role `dagents_coordinator`, schema `coordinator`: the GMA's model registry (`models`) and release Guard audit chain, and the app's pilot reports; no access to any site schema | in memory, in the GMA and the app |
-| Audit chain | `<schema>.guard_audit`, one chain per hospital, and `coordinator.guard_audit` for releases; each with a `guard_audit_anchor` table where its last check ended | in memory, one chain per hospital and one for releases |
+| Coordinator | role `dagents_coordinator`, schema `coordinator`: the GMA's model registry (`models`) and audit chain, and the app's pilot reports; no access to any site schema | in memory, in the GMA and the app |
+| Audit chain | `<schema>.guard_audit`, one chain per hospital, and `coordinator.guard_audit` for the GMA's decisions about rounds, model versions and releases; each with a `guard_audit_anchor` table where its last check ended | in memory, one chain per hospital and one for the GMA |
 
 Every database operation runs in one transaction that starts with `SET LOCAL
 ROLE` and checks `current_user`. Row-level security is on for every table, and

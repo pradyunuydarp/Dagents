@@ -373,7 +373,7 @@
           "path": "/api/v1/governance/audit",
           "handler": "governance_audit_v1",
           "status_code": null,
-          "summary": "Versioned alias for the guard audit log.",
+          "summary": "Versioned alias for the audit log.",
           "alias_of": {
             "method": "GET",
             "path": "/governance/audit"
@@ -735,7 +735,7 @@
           "path": "/governance/audit",
           "handler": "governance_audit",
           "status_code": null,
-          "summary": "List recent guard decisions and whether the digest chain still verifies.",
+          "summary": "List the coordinator's recent decisions and whether the digest chain still verifies.",
           "alias_of": null
         },
         {

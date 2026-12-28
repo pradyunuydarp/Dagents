@@ -16,7 +16,7 @@ async function build(k) {
     s.addText("Governing analytics and learning across data sources that cannot be pooled", { placeholder: "body" });
     s.addText("Pradyun Devarakonda · Rajanala Dheeraj · IIIT Bangalore · December 2026", { placeholder: "byline" });
     notes(s, `We are proposing Dagents, an open-source framework for studies that run across several organisations. One
-      planner makes the governance decisions, guards at each site carry them out, and what the guards decide is logged. It builds
+      planner makes the governance decisions, guards at each site carry them out, and the decisions go into a log. It builds
       on GRAILS. After the proposal comes a stroke study on real trial records, then how the design compares with
       existing work and where it falls short. The survey detail is in the backup slides. The paper is
       docs/reports/dagents_survey_paper.pdf.`);
@@ -120,7 +120,7 @@ async function build(k) {
     const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "The Dagents design" });
     s.addText("Part 1", { placeholder: "kicker" });
     s.addText("The Dagents proposal", { placeholder: "title" });
-    s.addText("One planner makes every decision. A guard at each site carries it out. If the planner is silent, the answer is no, and what the guards decide is logged.", { placeholder: "body" });
+    s.addText("One planner makes every decision. A guard at each site carries it out. If the planner is silent, the answer is no, and the decision is logged.", { placeholder: "body" });
     notes(s, `Dagents is an open-source framework; the Python package dagents is on PyPI as an alpha, 0.1.0a1. This part
       states its design as ten principles, each tied to code in the repository.`);
   }
@@ -261,17 +261,17 @@ async function build(k) {
       the minimum cohort. The update column is new. The paper's appendix sets the two tables side by side.`);
   }
   {
-    const s = content("The Dagents design", "P5, P6, P10", "No plan means deny, and every guard decision leaves a record");
+    const s = content("The Dagents design", "P5, P6, P10", "No plan means deny, and decisions leave a record");
     card(s, M, 1.95, 5.6, 4.7);
     text(s, "The Guard denies, and records the denial, when the planner", M + 0.22, 2.1, 5.2, 0.7, { fontSize: 16, bold: true });
     const fails = ["cannot be started", "runs past 10 seconds or 16 MiB of input or output", "prints something that is not a plan", "returns a strategy the Guard cannot apply", "gives a plan that fails on the records"];
     let y = 2.95;
     for (const f of fails) { pill(s, "deny", "deny", M + 0.22, y, 0.8, 0.32); text(s, f, M + 1.2, y, 4.2, 0.6, { fontSize: 14 }); y += 0.65; }
     card(s, 6.53, 1.95, 6.2, 4.7);
-    text(s, "One audit record per guard decision", 6.75, 2.1, 5.8, 0.4, { fontSize: 16, bold: true });
+    text(s, "One audit record per decision", 6.75, 2.1, 5.8, 0.4, { fontSize: 16, bold: true });
     table(s, ["Field", "Holds"], [
-      ["request, boundary", "who asked, for what, at which boundary"],
-      ["decision, strategies", "permit, narrow or deny; one strategy per field"],
+      ["request, boundary", "who asked and at which boundary; or which round or model version"],
+      ["decision, reasons", "permit, narrow or deny, and why"],
       ["obligations", "what the Guard must do, such as record accounting"],
       ["planner_version, planner_sha256", "the planner that decided"],
       ["previous_digest, digest", "SHA-256 chain: an edit breaks every later digest"],
@@ -279,7 +279,9 @@ async function build(k) {
     text(s, "Noise is seeded from the request so an auditor can reproduce it. The coordinator can too; see the limits.", 6.75, 5.95, 5.8, 0.5, { fontSize: 13, color: HEX.grey });
     notes(s, `The planner runs as a separate process, dagentsc, with fixed limits; the runner kills it with its process
       group if it exceeds them. An operator can pin the planner binary's SHA-256. Whatever goes wrong, the answer
-      is a recorded denial. The chain is tamper-evident, not tamper-proof: production needs append-only storage
+      is a recorded denial. The coordinator's log also holds what the planner decides about the study: who joins a
+      round, whether results may be combined, the release gates, model status and approvals, and interrupted
+      rounds. Each record is stored before the coordinator acts on the answer. The chain is tamper-evident, not tamper-proof: production needs append-only storage
       and signing.`);
   }
   {

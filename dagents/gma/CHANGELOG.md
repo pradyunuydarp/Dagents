@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The coordinator's audit chain holds the planner's decisions about rounds and
+  model versions, not only its Guard's. `DecisionLog`
+  (`dagents/common/application/decision_log.py`) writes a record for each
+  dispatched round's plan, each aggregation readiness, each release gate
+  decision, each model lifecycle answer (an approval and a refusal included)
+  and each recovery answer. A record names the planner, holds the planner's
+  reasons in `violations`, and carries the new `AuditRecord` fields
+  `input_sha256` and `outcome_sha256`. It is stored before the GMA acts, and
+  the GMA does not act when it cannot be stored. A planner failure is recorded
+  as a `deny`. Previews write no record. `boundary` takes the new values
+  `round_plan`, `aggregation_readiness`, `release_gates`, `model_lifecycle`
+  and `round_recovery`; `granularity` and `filtering_score` are null in those
+  records. The digest leaves out the new fields when they are null, so stored
+  chains still verify. `FederatedRoundController` and `ModelRegistry` take
+  `decisions=`; without it each keeps a log in memory. A round whose readiness
+  could not be checked or recorded after its dispatch closes with a reworded
+  reason (`READINESS_FAILED_REASON`).
 - New settings build the round state stores on the coordinator's one kept
   connection: `GMA_ROUND_TABLE` (`PostgresRoundRepository`),
   `GMA_ENROLMENT_TABLE` (`PostgresEnrolmentStore`), and the opt-in

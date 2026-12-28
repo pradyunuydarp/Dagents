@@ -61,7 +61,7 @@ joined address. The rules are in [`dagents/gma/README.md`](../../dagents/gma/REA
 | LMA | GMA |
 |---|---|
 | Read and profile the source's records; keep a running profile, rebuilt when the source's version changes | Enrol each configured LMA from its own registration (`POST /federation/sites:refresh`) |
-| Apply the Guard at `before_read`, `before_train` and `before_send`, and keep the site's audit chain | Plan each round, check quorum, and keep round records |
+| Apply the Guard at `before_read`, `before_train` and `before_send`, and keep the site's audit chain | Plan each round, check quorum, and keep round records and the coordinator's audit chain, which holds every planner decision about a round or a model version |
 | Report counts, and a label rate only when the site's planner permits it | Report what every site says about itself (`GET /federation/sites/summaries`), never a record |
 | Check each offered job before reading any data, run accepted jobs on the Guard's payload, and log each job | Offer each selected site its job, ask it to run, and record the status of every call |
 | Send a training job's clipped update to the GMA, never into a result | Hold training updates in a write-only store until the round is aggregated or discarded, then delete them |
@@ -175,7 +175,7 @@ string. The full table is in the API reference, under
 | Agent | In Postgres, when configured | In memory |
 |---|---|---|
 | LMA | The audit chain and the job log, written as the site's role | The records it read and the running profile |
-| GMA | The model registry, the release Guard's audit chain, the rounds and the site enrolments, written as the coordinator's role; with `GMA_UPDATE_TABLE`, the pending training updates, written as a separate update role | What its settings put in no table: by default enrolments, rounds and pending training updates. Joined site addresses and runtime classifications always |
+| GMA | The model registry, the coordinator's audit chain, the rounds and the site enrolments, written as the coordinator's role; with `GMA_UPDATE_TABLE`, the pending training updates, written as a separate update role | What its settings put in no table: by default enrolments, rounds and pending training updates. Joined site addresses and runtime classifications always |
 
 With the default stores, a GMA restart during a round loses the round and its
 updates, so the round cannot be aggregated. Model versions, release decisions

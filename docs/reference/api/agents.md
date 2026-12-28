@@ -967,7 +967,7 @@ and the Guard of each federated job. Planning writes none. Each record names
 the planner that decided, in `planner_version` and `planner_sha256`. Each
 record's `digest` is a SHA-256 hash of its other fields, including
 `previous_digest`, the digest of the record before it. The hash leaves out
-`planner_version` and `planner_sha256` when they are `null`, so records written
+`planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are `null`, so records written
 before these fields existed still verify. Editing or removing a record changes
 the hashes from that record on, and `chain_intact` becomes false. The chain is not signed. In memory, it shows
 changes inside one running process only. With `LMA_AUDIT_TABLE` it is kept in
@@ -1523,8 +1523,8 @@ process-wide extension registry, everything in memory and source reads on.
 | `GMA_EXTENSIONS` | none | `module:attribute,...`: the extensions loaded into this GMA's own registry. The condition packs and model kinds come from them. |
 | `GMA_DATABASE_URL`, `GMA_DATABASE_ROLE` | none | The coordinator's database, and the role every coordinator query acts as |
 | `GMA_MODEL_TABLE` | none | `schema.table` for the model registry. In memory without it. |
-| `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the release Guard's audit chain and its anchor. In memory without them. |
-| `GMA_ROUND_TABLE` | none | `schema.table` for the round records. In memory without it. Needs `GMA_MODEL_TABLE` and `GMA_AUDIT_TABLE`, so a round kept across a restart keeps its candidate and the release Guard's chain too. |
+| `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the coordinator's audit chain and its anchor. In memory without them. |
+| `GMA_ROUND_TABLE` | none | `schema.table` for the round records. In memory without it. Needs `GMA_MODEL_TABLE` and `GMA_AUDIT_TABLE`, so a round kept across a restart keeps its candidate and the coordinator's audit chain too. |
 | `GMA_ENROLMENT_TABLE` | none | `schema.table` for the site enrolments. In memory without it. |
 | `GMA_UPDATE_TABLE`, `GMA_UPDATE_ROLE` | none | `schema.table` for the clipped updates of running training rounds, and the role that owns it and that every update read and write acts as. Opt-in. In memory without them. Needs `GMA_ENGINE=http` and `GMA_ROUND_TABLE`, and the role must differ from `GMA_DATABASE_ROLE`. The simulator neither reads nor deletes stored updates. |
 | `GMA_UPDATE_MAX_AGE_SECONDS` | `86400` with `GMA_UPDATE_TABLE`; no limit for updates in memory | How old a round's oldest stored update may be. After a restart and before each dispatch, the planner closes a `collecting` training round with an older one, unless its candidate is registered, and its updates are deleted. A GMA that keeps its updates in memory runs this check only when the setting is set. Needs `GMA_ENGINE=http` and `GMA_UPDATE_TABLE`, or an update store in `GmaDeps`. |
@@ -1610,12 +1610,14 @@ flowchart TB
     Releases --> Governance
     Rounds --> Federation["dagentsc federation"]
     Models --> Federation
+    Rounds --> Audit
+    Models --> Audit
 ```
 
 ### What the GMA stores
 
 The GMA keeps its state in memory, so a restart clears it, except for what
-its settings put in a database table: the model registry, the release Guard's
+its settings put in a database table: the model registry, the coordinator's
 audit chain, the rounds, the site enrolments and the stored updates. An
 application that builds the GMA can also pass its own stores for site
 enrolments, rounds and updates in `GmaDeps`. The
@@ -2326,6 +2328,9 @@ the strategies and the audit chain. What differs at the GMA:
   every LMA's. A classification registered at the GMA is not known to the LMAs.
   With `GMA_AUDIT_TABLE` the audit chain is kept in Postgres, written as
   `GMA_DATABASE_ROLE`.
+- **What its chain holds.** Its Guard's decisions and the planner's other
+  decisions about rounds and model versions, as
+  [read the audit log](#gma-get-api-v1-governance-audit) lists.
 - **When it runs strict.** A GMA whose own registry (handed to it, or loaded
   from `GMA_EXTENSIONS`) has condition packs plans every request against the
   registered classification, as an LMA started for a site does: a request whose
@@ -2459,8 +2464,26 @@ GET /api/v1/governance/audit
 
 Returns the GMA's newest audit records, newest first, and whether the digest
 chain verifies. The Guard writes one record per enforcement, permitted or not,
-and one for the release Guard of each release evaluation in the round flow.
-Planning writes none. `limit` defaults to 50 and has no lower bound: `0`
+and one for the release Guard of each release evaluation in the round flow. The
+planner's other decisions are in the same chain, one record each:
+
+| `boundary` | The decision | `request_id` | `deny` means |
+|---|---|---|---|
+| `round_plan` | Who joins a dispatched round | The round id | The quorum was not met |
+| `aggregation_readiness` | Whether the results may be combined: when an engine that collects the results itself has them, and again before they are combined | The round id | Aggregation is not permitted |
+| `release_gates` | The gates' decision, in both release flows | The candidate version | `reject` or `another_round` |
+| `model_lifecycle` | A model version's status: registration, a new candidate, a release evaluation, an approval | The model version | The change was refused. A `permit` can also mark a version `rejected` |
+| `round_recovery` | Whether an unfinished round is kept or closed | The round id | The round is closed |
+
+`narrow` means the round goes ahead without some sites or results. `violations`
+holds the planner's reasons. `input_sha256` and `outcome_sha256` are the
+SHA-256 of what the planner was given and of its answer, so the same hash of a
+round's stored `plan`, `readiness` or `decision` shows whether it was edited.
+Each record is stored before the GMA acts on the answer, and when the chain
+cannot be written the GMA does not act. When the planner fails, the record is a
+`deny` with no `outcome_sha256`, and the request answers with the planner's
+error. Previews write no record: `rounds:plan`, a round's readiness and
+`restrictions:plan`. `limit` defaults to 50 and has no lower bound: `0`
 returns every record, and a negative number leaves out that many of the oldest.
 Each record names the planner that decided, and the digest covers it as on the
 [LMA's audit log](#lma-get-api-v1-governance-audit). The chain is in memory, or
@@ -2478,8 +2501,8 @@ GET /api/v1/governance/audit:summary
 ```
 
 Returns whether the GMA's audit chain verifies and how many decisions it holds,
-without any record. In the example the chain holds one decision: the release
-Guard's, from the release evaluation. A study's report can show this next to
+without any record. The count covers the Guard's decisions and the planner's
+others. A study's report can show this next to
 each site's [audit summary](#gma-get-api-v1-federation-sites-summaries). It
 calls no planner command and stores nothing.
 
@@ -3172,7 +3195,8 @@ it decides with from the request body, in this order:
    aggregated gives no metrics, so every gate is `not_evaluated` and a blocking
    gate rejects the candidate.
 5. A round that already holds a release decision, or is `closed`, is refused
-   (`409`) before the Guard runs, so a repeated request leaves no audit record.
+   (`409`) before the Guard and the planner run, so a repeated request leaves
+   no audit record.
 6. The `before_release` Guard runs with the pack's classification and approved
    purposes, the requester and purpose from the request, the candidate's
    contributed examples as the cohort, and the model kind's
@@ -3180,20 +3204,23 @@ it decides with from the request body, in this order:
    round started from) as the payload. The decision joins the GMA's audit
    chain.
 7. The planner evaluates the pack's `release_gates`
-   (`dagentsc federation release evaluate`).
+   (`dagentsc federation release evaluate`), and the decision joins the audit
+   chain.
 8. When the registry holds the candidate, the planner's lifecycle rule
    (`dagentsc federation model lifecycle`, event `release_evaluated`) keeps it a
    `candidate` when the action is `release` and the Guard permitted it, and
    otherwise makes it `rejected`. The decision is stored with the version, with
    its `metrics_source` and the `baseline_version`: the version
    `baseline_from_round` measured, or the version released at the time. The
-   event also carries the decision the version already holds, if any.
+   event also carries the decision the version already holds, if any. The
+   rule's answer joins the audit chain too.
 9. The decision is saved on the round, which becomes `closed`.
 
 **A retry after a failed round write.** When step 9 fails, for example on a
 store error (`503`), the version holds the decision and the round does not. A
 retry of the same request runs the Guard again with the same request id, so
-the Guard gives the same answer and the audit chain gains one record. The
+the Guard gives the same answer, and the audit chain gains the retry's three
+records: the Guard, the gates and the lifecycle rule. The
 planner compares the decision it computes again with the one the version
 holds. The same decision for the same round changes nothing on the version,
 and step 9 saves it on the round. This holds for a `release` and for a
@@ -3217,7 +3244,8 @@ candidate stays a candidate, ready for
 [approval](#gma-post-api-v1-model-versions-version-approve). A version that is
 no longer a candidate, and holds no decision for this round, is refused with
 `409` and `refusal: not_candidate`: neither the round nor the registry stores
-anything, and only the Guard's audit record stays.
+anything, and only the audit records of the Guard, the gates and the refusal
+stay.
 
 **The bare flow** (no `condition_id`). The planner evaluates the `gates` in the
 body against the `candidate_metrics` and `baseline_metrics` in the body, as the
@@ -3741,8 +3769,10 @@ service: lma
 example: lma audit-log /response/body/records/1
 ```
 
-One entry in the Guard's audit log, written for every enforcement, permitted or
-denied. The example is the record of the clipped model update: it shows the
+One entry in an agent's audit log. The Guard writes one for every enforcement,
+permitted or denied, and a GMA also writes one for each of the
+[planner's other decisions](#gma-get-api-v1-governance-audit), which have no
+`granularity` or `filtering_score`. The example is the record of the clipped model update: it shows the
 norm before (1.56) and after (1.0) clipping. Records are listed by
 [read the audit log](#lma-get-api-v1-governance-audit).
 

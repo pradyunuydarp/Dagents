@@ -330,7 +330,12 @@ class PilotTests(unittest.TestCase):
             self.assertIs(True, summary["chain_intact"])
             self.assertEqual(rounds * 3, summary["record_count"], "the count is not capped at a page of records")
         self.assertEqual({"chain_intact", "record_count"}, set(self.report["coordinator_audit"]))
-        self.assertEqual(1, self.report["coordinator_audit"]["record_count"], "one release check")
+        # Each round's plan; its readiness when the results are in and again before they are combined
+        # (the analytics round is not aggregated); each training round's candidate; the two models the
+        # app registers; and the release's Guard, gates and verdict.
+        training = len(self.report["rounds"]["training"])
+        expected = rounds + (2 * rounds - 1) + training + 2 + 3
+        self.assertEqual(expected, self.report["coordinator_audit"]["record_count"])
         text = json.dumps(self.report)
         for site_id in SITE_IDS:
             for record in self.demo.hospital(site_id).audit_trail(limit=500)["records"]:
@@ -750,8 +755,9 @@ class RestartTests(DemoCase):
         report = demo.pilot.run_pilot("restart-audit", training_rounds=1)
         restarted = self.demo(coordinator_store=demo.coordinator_store)
         audit = restarted.agents.gma().request("GET", "/api/v1/governance/audit", params={"limit": 50}).body
-        self.assertEqual(["before_release"], [record["boundary"] for record in audit["records"]])
-        self.assertEqual(report["release"]["guard"]["audit_id"], audit["records"][0]["audit_id"])
+        checks = [record for record in audit["records"] if record["boundary"] == "before_release"]
+        self.assertEqual([report["release"]["guard"]["audit_id"]], [record["audit_id"] for record in checks])
+        self.assertEqual(report["coordinator_audit"]["record_count"], len(audit["records"]))
         self.assertTrue(audit["chain_intact"])
 
 

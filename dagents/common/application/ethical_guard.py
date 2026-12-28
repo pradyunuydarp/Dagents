@@ -136,7 +136,7 @@ def _not_a_plan(error: ValidationError) -> str:
 #: it was stored with. A record that has a value is hashed with it, so removing
 #: or changing the value breaks the chain like any other edit. A field added to
 #: ``AuditRecord`` later belongs here too, or every stored chain stops verifying.
-DIGEST_FIELDS_LEFT_OUT_WHEN_NULL = ("planner_version", "planner_sha256")
+DIGEST_FIELDS_LEFT_OUT_WHEN_NULL = ("planner_version", "planner_sha256", "input_sha256", "outcome_sha256")
 
 
 def audit_digest(record: AuditRecord) -> str:

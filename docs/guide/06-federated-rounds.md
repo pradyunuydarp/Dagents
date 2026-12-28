@@ -315,9 +315,12 @@ class Coordinator:
         # a simulator for tests and examples; a deployment plugs in a federated
         # runtime behind the same FederationEngine interface.
         self.engine = InProcessFederationEngine()
-        self.controller = FederatedRoundController(engine=self.engine)
         # The coordinator's own Guard, for the before_release boundary.
         self.governance = GovernanceService()
+        # The planner's decisions about rounds go into the same audit chain.
+        self.controller = FederatedRoundController(
+            engine=self.engine, decisions=DecisionLog(self.governance.guard.audit)
+        )
         for site in sites:
             self.controller.register_site(site.registration())
 
@@ -1063,8 +1066,9 @@ with a `condition_id` runs the round flow:
 | `release_requester`, `declared_purpose` | Who asks and why, for the `before_release` Guard |
 | `rollback_version` | The version to keep using if the candidate is not released |
 
-The GMA runs the `before_release` Guard (its decision joins the GMA's audit
-chain), then the planner's gates, then the planner's model lifecycle rule. The
+The GMA runs the `before_release` Guard, then the planner's gates, then the
+planner's model lifecycle rule. Each of the three answers joins the GMA's audit
+chain. The
 candidate stays a `candidate` when the gates decided `release` and the Guard
 permitted it, and becomes `rejected` otherwise. The decision is stored with
 the version, with its `metrics_source` and the version the baseline round
@@ -1077,7 +1081,7 @@ caller, so it is `request`, and an approval is refused.
 A round takes one release decision. A second evaluation of the same round
 answers `409` before the Guard runs. When the lifecycle rule refuses the
 decision (`409`, `not_candidate`), neither the round nor the version stores
-anything; only the Guard's audit record stays.
+anything; only the three audit records stay.
 
 The version's decision and the round's decision are two writes. If the round's
 write fails, for example because its store does not answer (`503`), send the

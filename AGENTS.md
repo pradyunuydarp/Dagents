@@ -429,6 +429,9 @@ another hash the runner starts nothing. Each of these raises `PlannerUnavailable
 denies the request and records the denial. Every audit record names its planner in
 `planner_version` (the `dagents` version) and `planner_sha256` (the binary's SHA-256); the digest
 leaves out either field when it is null, so chains stored before the fields existed still verify.
+The GMA's planner decisions about rounds, release gates, model status and recovery go through
+`DecisionLog` (`dagents/common/application/decision_log.py`) into the same chain, before the GMA acts
+on them. A new planner call that changes stored state goes through it too; a preview does not.
 
 ## Working Assumptions for Contributors and Coding Agents
 

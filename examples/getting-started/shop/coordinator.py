@@ -6,6 +6,7 @@ This is the role the GMA (global agent) plays. It sees what the stores report
 
 from __future__ import annotations
 
+from dagents.common.application.decision_log import DecisionLog
 from dagents.common.application.federation import FederatedRoundController, InProcessFederationEngine
 from dagents.common.application.governance_service import GovernanceService
 from dagents.common.domain.federation import (
@@ -46,9 +47,12 @@ class Coordinator:
         # a simulator for tests and examples; a deployment plugs in a federated
         # runtime behind the same FederationEngine interface.
         self.engine = InProcessFederationEngine()
-        self.controller = FederatedRoundController(engine=self.engine)
         # The coordinator's own Guard, for the before_release boundary.
         self.governance = GovernanceService()
+        # The planner's decisions about rounds go into the same audit chain.
+        self.controller = FederatedRoundController(
+            engine=self.engine, decisions=DecisionLog(self.governance.guard.audit)
+        )
         for site in sites:
             self.controller.register_site(site.registration())
 

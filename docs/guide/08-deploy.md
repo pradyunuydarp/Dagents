@@ -164,7 +164,7 @@ it short. In a deployment:
 | Runs at each source | Runs at the coordinator |
 |---|---|
 | The source's store and database login | The round controller and its round records |
-| The source's LMA: its Guard and audit chain, its running profile, its job log | The GMA: the release Guard and its audit chain, the model registry |
+| The source's LMA: its Guard and audit chain, its running profile, its job log | The GMA: the release Guard, the coordinator's audit chain, the model registry |
 | The worker and the model kind that run the source's part of a round | The engine that sends jobs to the sources, and the store that holds their clipped updates until aggregation |
 | `dagentsc` | `dagentsc` |
 
@@ -366,7 +366,7 @@ queries on `GMA_UPDATE_TABLE`, which run as `GMA_UPDATE_ROLE`:
 | Agent | Kept in Postgres with | In memory |
 |---|---|---|
 | LMA | The audit chain (`LMA_AUDIT_TABLE`, `LMA_AUDIT_ANCHOR_TABLE`) and the job log (`LMA_JOB_LOG_TABLE`), with `LMA_DATABASE_URL` and `LMA_SITE_ROLE` | The records it read and the running profile, which it rebuilds from the site's source |
-| GMA | The model registry (`GMA_MODEL_TABLE`), the release Guard's audit chain (`GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE`), the rounds (`GMA_ROUND_TABLE`) and the site enrolments (`GMA_ENROLMENT_TABLE`), with `GMA_DATABASE_URL` and `GMA_DATABASE_ROLE`; opt-in, the clipped updates of rounds still running (`GMA_UPDATE_TABLE`, owned by `GMA_UPDATE_ROLE`) | What no table setting names. The addresses of sites that joined at run time and runtime classifications always |
+| GMA | The model registry (`GMA_MODEL_TABLE`), the coordinator's audit chain (`GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE`), the rounds (`GMA_ROUND_TABLE`) and the site enrolments (`GMA_ENROLMENT_TABLE`), with `GMA_DATABASE_URL` and `GMA_DATABASE_ROLE`; opt-in, the clipped updates of rounds still running (`GMA_UPDATE_TABLE`, owned by `GMA_UPDATE_ROLE`) | What no table setting names. The addresses of sites that joined at run time and runtime classifications always |
 
 The agents do not create these tables, and the `dagents` package has no
 migrations. Create each table before you start the agent, as the "Postgres

@@ -4,16 +4,14 @@
 We have proposed that a study across organisations should make its governance decisions
 in one place and enforce them in many. Dagents does this with a planner that is a total
 function, a guard at each point where data or a model changes hands, a refusal whenever
-the planner is silent, and a log of what the guards did and which version of the planner
-told them to. GRAILS supplied the
+the planner is silent, and a log of what was decided and by which version of the planner. GRAILS supplied the
 split between the two halves. We carried it from one application to several sites, and
 from query results to model updates and releases.
 
 On three hospitals' stroke records this cost almost nothing in accuracy, and it stopped a
 model whose advantage was too small to trust. That is one study. The next steps are the
 ones \cref{sec:limitations} points to. The noise needs a secret and the updates need a
-privacy budget. Approvals need names, logs need signatures, and the planner's other decisions belong
-in the log as well. After that the framework
+privacy budget. Approvals need names and logs need signatures. After that the framework
 needs to be used by people who did not write it, on data we have not seen, and compared
 with the same study built from existing parts. Only that comparison can show whether the
 arrangement is worth its trouble.

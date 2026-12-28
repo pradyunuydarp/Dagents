@@ -190,10 +190,12 @@ class ReleaseEvaluationTests(unittest.TestCase):
         before = self.gma.audit_summary()
         evaluation = self.evaluate()
         after = self.gma.audit_summary()
-        self.assertEqual(after.record_count, before.record_count + 1)
+        self.assertEqual(after.record_count, before.record_count + 3)
         self.assertTrue(after.chain_intact)
+        records = self.client.get("/api/v1/governance/audit", params={"limit": 3}).json()["records"]
+        self.assertEqual(["model_lifecycle", "release_gates", "before_release"], [item["boundary"] for item in records])
         self.assertTrue(evaluation.guard.permitted, evaluation.guard.message)
-        newest = self.client.get("/api/v1/governance/audit", params={"limit": 1}).json()["records"][0]
+        newest = records[-1]
         self.assertEqual(newest["audit_id"], evaluation.guard.audit_id)
         self.assertEqual(newest["boundary"], "before_release")
         self.assertEqual(newest["requester_id"], COMMITTEE.requester_id)
@@ -203,7 +205,8 @@ class ReleaseEvaluationTests(unittest.TestCase):
         """The answer carries the Guard's whole decision, so a caller never rebuilds it from the plan."""
         evaluation = self.evaluate()
         guard = evaluation.guard
-        newest = self.client.get("/api/v1/governance/audit", params={"limit": 1}).json()["records"][0]
+        records = self.client.get("/api/v1/governance/audit", params={"limit": 3}).json()["records"]
+        newest = next(item for item in records if item["boundary"] == "before_release")
         self.assertEqual("before_release", guard.boundary)
         self.assertEqual(newest["request_id"], guard.request_id)
         self.assertEqual(newest["withheld_fields"], guard.withheld_fields)
@@ -497,7 +500,12 @@ class BareFlowTests(unittest.TestCase):
         self.assertIsNone(body["candidate_status"])
         self.assertIsNone(body["baseline_version"])
         self.assertEqual(body["metrics_source"], "request")
-        self.assertEqual(self.client.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 0})
+        # No Guard record, but the gates' decision is in the chain, with the round's own decisions.
+        audit = self.client.get("/api/v1/governance/audit").json()
+        self.assertTrue(audit["chain_intact"])
+        self.assertEqual(
+            ["release_gates", "aggregation_readiness", "round_plan"], [item["boundary"] for item in audit["records"]]
+        )
 
     def test_the_bare_flow_still_checks_the_stored_candidate(self) -> None:
         response = self.client.post(
@@ -755,7 +763,7 @@ class GmaPostgresWiringTests(unittest.TestCase):
             json=enforce_body(TOY_CLASSIFICATION.model_dump(mode="json")),
         )
         self.assertEqual(decision.status_code, 200, decision.text)
-        self.assertEqual(first.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 1})
+        self.assertEqual(first.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 2})
 
         second = self.gma()
         released = second.get("/api/v1/model-versions:released")
@@ -766,7 +774,8 @@ class GmaPostgresWiringTests(unittest.TestCase):
             json={"kind": "toy_threshold", "params": {"threshold": 0.0}, "requested_status": "released"},
         )
         self.assertEqual(again.status_code, 200, again.text)
-        self.assertEqual(second.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 1})
+        # The registration and the Guard's decision; registering the same content again decides nothing.
+        self.assertEqual(second.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 2})
         # The connection string is never in an answer.
         for response in (registered, decision, released, again):
             self.assertNotIn(self.db.dsn, response.text)

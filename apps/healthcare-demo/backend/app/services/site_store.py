@@ -905,7 +905,7 @@ def _check_pilot_report(pilot_id: str, report: Mapping[str, Any]) -> dict[str, A
 
 
 class CoordinatorStore(Protocol):
-    """What the coordinator keeps itself: pilot reports and the release Guard's audit chain."""
+    """What the coordinator keeps itself: pilot reports and the coordinator's audit chain."""
 
     kind: str
     location: dict[str, str]

@@ -23,7 +23,7 @@ application runs in its own process.
 | `GMA_DATABASE_URL` | none | The coordinator database. Never shown in a log or a response |
 | `GMA_DATABASE_ROLE` | none | The role every coordinator query runs as. Needed with `GMA_DATABASE_URL` |
 | `GMA_MODEL_TABLE` | none | `schema.table` for the model registry; in memory without it |
-| `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the release Guard's audit chain and its anchor; in memory without them |
+| `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the coordinator's audit chain and its anchor; in memory without them |
 | `GMA_ROUND_TABLE` | none | `schema.table` for the round records; in memory without it. Needs `GMA_MODEL_TABLE` and `GMA_AUDIT_TABLE`, or their stores in `GmaDeps` |
 | `GMA_ENROLMENT_TABLE` | none | `schema.table` for the site enrolments; in memory without it |
 | `GMA_UPDATE_TABLE` | none | `schema.table` for the clipped updates of running training rounds; in memory without it. Needs `GMA_ENGINE=http`, `GMA_UPDATE_ROLE`, and `GMA_ROUND_TABLE` or a round store in `GmaDeps` that survives a restart |

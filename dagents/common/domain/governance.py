@@ -44,6 +44,15 @@ Granularity = Literal["cell", "row", "column", "table", "model_update"]
 #: is released.
 GuardBoundary = Literal["before_read", "before_train", "before_send", "before_release"]
 
+#: The planner's decisions that are not about a Guard request. The coordinator
+#: records each one in the same audit log as its Guard's decisions.
+CoordinationKind = Literal[
+    "round_plan", "aggregation_readiness", "release_gates", "model_lifecycle", "round_recovery"
+]
+
+#: What an audit record can be about.
+AuditBoundary = Literal[GuardBoundary, CoordinationKind]
+
 #: Who is asking. Named rather than inlined on `Requester`, so a consumer's API
 #: can declare its own request bodies with the same closed set instead of taking
 #: a `str` and discovering the mismatch when the domain model rejects it.
@@ -321,7 +330,14 @@ class GuardDecision(DagentsModel):
 
 
 class AuditRecord(DagentsModel):
-    """One entry in the Guard's audit log, linked to the entry before it by a digest.
+    """One entry in an agent's audit log, linked to the entry before it by a digest.
+
+    An entry is a Guard decision at one of the four boundaries or, at the
+    coordinator, one of the planner's other decisions: which sites join a
+    round, whether results may be combined, the release gates, a model
+    version's status, or what happens to an unfinished round. Those entries
+    have no ``granularity`` and no ``filtering_score``, and they carry
+    ``input_sha256`` and ``outcome_sha256``.
 
     ``previous_digest`` and ``digest`` chain entries together, so removing or
     editing an entry breaks every digest after it. This is a deterministic
@@ -345,16 +361,41 @@ class AuditRecord(DagentsModel):
 
     audit_id: str = Field(description="A random id for the record: a UUID4 in hex, without hyphens.")
     recorded_at: int = Field(description="When the decision was recorded, in Unix seconds.")
-    boundary: GuardBoundary = Field(description="The boundary from the request.")
-    request_id: str = Field(description="The id from the request.")
-    requester_id: str = Field(description="The requester's id from the request.")
-    decision: PlanDecision = Field(description="The plan's decision: `permit`, `narrow` or `deny`.")
-    permitted: bool = Field(description="Whether the Guard let the request go ahead.")
-    granularity: Granularity = Field(description="The granularity from the request.")
-    filtering_score: float = Field(description="The plan's filtering score, from 0 to 1.")
+    boundary: AuditBoundary = Field(
+        description=(
+            "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a "
+            "round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` "
+            "(a model version's status, including an approval) or `round_recovery`."
+        )
+    )
+    request_id: str = Field(
+        description="The id from the request. For a coordination decision, the round id or the model version."
+    )
+    requester_id: str = Field(
+        description="The requester's id from the request. `coordinator` for a coordination decision."
+    )
+    decision: PlanDecision = Field(
+        description=(
+            "The plan's decision: `permit`, `narrow` or `deny`. A coordination decision is `narrow` when the round "
+            "goes ahead without some sites or results."
+        )
+    )
+    permitted: bool = Field(description="Whether the request, or the coordination step, may go ahead.")
+    granularity: Granularity | None = Field(
+        default=None, description="The granularity from the request. Null for a coordination decision."
+    )
+    filtering_score: float | None = Field(
+        default=None, description="The plan's filtering score, from 0 to 1. Null for a coordination decision."
+    )
     withheld_fields: list[str] = Field(default_factory=list, description="The fields the Guard removed.")
     obligations: list[str] = Field(default_factory=list, description="The plan's obligations.")
-    violations: list[str] = Field(default_factory=list, description="The plan's violations.")
+    violations: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The plan's violations. For a coordination decision, the planner's reasons, such as each excluded site "
+            "or failed gate."
+        ),
+    )
     correlation_id: str | None = Field(
         default=None, description="The correlation id sent with the enforcement request, such as a round or run id."
     )
@@ -388,6 +429,21 @@ class AuditRecord(DagentsModel):
             "when the Guard's planner is not `dagentsc`."
         ),
     )
+    input_sha256: str | None = Field(
+        default=None,
+        description=(
+            "For a coordination decision, the SHA-256 of what the planner was given, as JSON with sorted keys. "
+            "Null for a Guard decision."
+        ),
+    )
+    outcome_sha256: str | None = Field(
+        default=None,
+        description=(
+            "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same "
+            "digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a "
+            "Guard decision and when the planner failed."
+        ),
+    )
     previous_digest: str = Field(
         default="", description="The `digest` of the record before this one. Empty for the first record."
     )
@@ -395,7 +451,7 @@ class AuditRecord(DagentsModel):
         default="",
         description=(
             "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out "
-            "`planner_version` and `planner_sha256` when they are null. Editing or removing a record breaks the "
+            "`planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the "
             "chain from that record on."
         ),
     )

@@ -699,6 +699,7 @@ class ReleaseCrashWindowTests(StudyTestCase):
 
     def retry_after_a_failed_decided_write(self, pilot: Pilot, **overrides: Any):  # noqa: ANN201
         round_id = pilot.last_training_id
+        # Each attempt records the Guard, the gates and the lifecycle verdict.
         audit_before = self.gma.audit_summary().record_count
         self.stores.rounds.fail_next(became_decided)
         self.assert_agent_error(lambda: self.evaluate(pilot, **overrides), 503, "store_unavailable")
@@ -709,7 +710,7 @@ class ReleaseCrashWindowTests(StudyTestCase):
         self.assertEqual(round_id, after_failure.release_decision.round_id)
         stored = self.gma.get_round(round_id)
         self.assertEqual(("aggregated", None), (stored.status, stored.decision))
-        self.assertEqual(audit_before + 1, self.gma.audit_summary().record_count)
+        self.assertEqual(audit_before + 3, self.gma.audit_summary().record_count)
 
         evaluation = self.evaluate(pilot, **overrides)
         # One decision on the round, the one the planner computed again.
@@ -729,14 +730,14 @@ class ReleaseCrashWindowTests(StudyTestCase):
                 evaluation.metrics_source,
             ),
         )
-        # The retry ran the Guard again: one more record, and the chain verifies.
+        # The retry ran the Guard again: the same three decisions, and the chain verifies.
         summary = self.gma.audit_summary()
-        self.assertEqual(audit_before + 2, summary.record_count)
+        self.assertEqual(audit_before + 6, summary.record_count)
         self.assertTrue(summary.chain_intact)
         self.assertTrue(self.study.state.governance.audit_chain_intact())
         # The round is decided now, so a third request is refused before the Guard.
         self.assert_agent_error(lambda: self.evaluate(pilot, **overrides), 409, "conflict")
-        self.assertEqual(audit_before + 2, self.gma.audit_summary().record_count)
+        self.assertEqual(audit_before + 6, self.gma.audit_summary().record_count)
         return evaluation
 
     def test_a_release_retried_after_a_failed_round_write_is_saved_once(self) -> None:
@@ -783,9 +784,12 @@ class ReleaseCrashWindowTests(StudyTestCase):
         # Nothing changed: the round has no decision and the model keeps the first one.
         self.assertIsNone(self.gma.get_round(first.last_training_id).decision)
         self.assertEqual(kept, self.gma.get_model_version(first.candidate_version))
-        # The Guard ran before the planner refused the retry, so its record stays and the chain verifies.
+        # The Guard's record, the gates' and the refusal stay, and the chain verifies.
         summary = self.gma.audit_summary()
-        self.assertEqual(audit_before + 1, summary.record_count)
+        self.assertEqual(audit_before + 3, summary.record_count)
+        newest = self.study.state.governance.recent_audit(limit=1)[0]
+        self.assertEqual(("model_lifecycle", "deny", "decision_differs"),
+                         (newest.boundary, newest.decision, newest.violations[0]))
         self.assertTrue(summary.chain_intact)
 
 

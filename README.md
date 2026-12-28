@@ -142,7 +142,8 @@ These are the two parts an application would otherwise build itself:
   adding a sensitivity level or a strategy does not compile until every
   combination is handled. If the planner cannot be reached or does not answer
   within its time limit, the Guard denies the request and records the denial.
-  Each audit record names the planner that decided.
+  Each audit record names the planner that decided. The coordinator's log also
+  holds the planner's decisions about rounds, release gates and model versions.
 - **Federated rounds.** Round manifests with a digest, site eligibility, quorum,
   aggregation readiness and release gates. Dagents decides who may take part and
   whether a result may be released. The training protocol itself belongs to a

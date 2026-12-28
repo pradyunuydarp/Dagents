@@ -131,7 +131,7 @@ flowchart TB
     LMA -->|"StoreSiteSource, as the hospital's role"| SiteStores
     GMA -->|"job runs"| LMA
     LMA -->|"clipped update"| GMA
-    GMA --> Registry[("coordinator store: model registry, release audit chain")]
+    GMA --> Registry[("coordinator store: model registry, audit chain")]
     LMA -->|"governance restrict, federation round digest"| Planner["dagentsc"]
     GMA -->|"round plan, aggregate readiness, release evaluate, model lifecycle"| Planner
 ```
@@ -1017,7 +1017,10 @@ Before it accepts a job, each LMA checks the round: the round digest
 parameters match the digest the manifest names, and that the code digest is
 the code its model kind runs. Each job passes the hospital's Guard three times
 (`before_train`, `before_read`, `before_send`), so a pilot adds 24 records to
-each hospital's audit chain and 1 to the GMA's.
+each hospital's audit chain. It adds 31 to the GMA's: 8 round plans, 15
+readiness checks (two for each round that is aggregated, one for the analytics
+round), 5 new candidates, and the release's Guard, gates and lifecycle verdict.
+The first pilot also finds the 2 records of the models the app registers.
 
 The pilot as GMA calls:
 
@@ -1100,7 +1103,7 @@ It stores:
 
 - at the GMA: one candidate model version per training round, each round's
   starting version marked `superseded`, the release decision with the final
-  candidate, and one record in the GMA's audit chain;
+  candidate, and 31 records in the GMA's audit chain;
 - at each LMA: its job log entries and its audit records;
 - in the coordinator store: the report itself, so the pilot charts survive a
   restart.

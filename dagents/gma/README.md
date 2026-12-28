@@ -95,7 +95,7 @@ environment.
 | `GMA_EXTENSIONS` | none | `module:attribute,...`: extensions for this GMA's own registry. Without it the GMA reads the default registry |
 | `GMA_DATABASE_URL`, `GMA_DATABASE_ROLE` | none | The coordinator database and the role every query runs as. The address is never shown in a log or a response |
 | `GMA_MODEL_TABLE` | none | `schema.table` for the model registry; in memory without it |
-| `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the release Guard's audit chain and its anchor; in memory without them |
+| `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the coordinator's audit chain and its anchor; in memory without them |
 | `GMA_ROUND_TABLE` | none | `schema.table` for the round records; in memory without it |
 | `GMA_ENROLMENT_TABLE` | none | `schema.table` for the site enrolments; in memory without it |
 | `GMA_UPDATE_TABLE` | none | `schema.table` for the clipped updates of running training rounds; in memory without it. Needs `GMA_ENGINE=http` |
@@ -540,7 +540,7 @@ or a connection string.
 | Part | Where |
 |---|---|
 | Model versions, their status and latest release decision | `InMemoryModelStore`, or `PostgresModelStore` with `GMA_MODEL_TABLE` |
-| The release Guard's audit chain | Memory, or `PostgresAuditSink` with `GMA_AUDIT_TABLE` |
+| The coordinator's audit chain: the release Guard's decisions and the planner's about rounds and model versions | Memory, or `PostgresAuditSink` with `GMA_AUDIT_TABLE` |
 | Enrolments and rounds | Memory, `PostgresEnrolmentStore` with `GMA_ENROLMENT_TABLE` and `PostgresRoundRepository` with `GMA_ROUND_TABLE`, or the stores in `GmaDeps.enrolments` and `GmaDeps.rounds` ([Round state tables](#round-state-tables)) |
 | Addresses of joined sites | Memory, in the agent network |
 | Clipped training updates | Memory, `PostgresUpdateStore` with `GMA_UPDATE_TABLE`, or the store in `GmaDeps.updates`, until aggregation, discard, recovery or the age limit. The age limit leaves the updates of a `collecting` training round whose candidate is registered until its aggregate is retried or it is discarded |

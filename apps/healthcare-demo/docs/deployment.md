@@ -90,7 +90,8 @@ continues where it ended.
 ### What the coordinator sees of the audit chains
 
 Each hospital's LMA writes its Guard's decisions to that hospital's own
-`guard_audit` table. The GMA's release Guard writes to
+`guard_audit` table. The GMA writes its release Guard's
+decisions, and the planner's decisions about rounds and model versions, to
 `coordinator.guard_audit`. A pilot report tells the coordinator, for each
 chain, only whether it verifies and how many decisions it holds
 (`site_audits` and `coordinator_audit`, which the app reads through the GMA).

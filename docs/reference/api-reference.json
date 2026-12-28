@@ -3172,7 +3172,7 @@
      "id": "gma-get-api-v1-governance-audit",
      "method": "GET",
      "path": "/api/v1/governance/audit",
-     "summary": "Versioned alias for the guard audit log.",
+     "summary": "Versioned alias for the audit log.",
      "description": null,
      "status_code": 200,
      "deprecated": false,
@@ -5410,7 +5410,7 @@
      "method": "POST",
      "path": "/federation/rounds/{round_id}:evaluate-release",
      "summary": "Evaluate a round's candidate against the release gates and record the verdict.",
-     "description": "With a `condition_id` (the round flow), the GMA reads the gates from the\ncondition pack, the candidate's metrics from `metrics_from_round` and the\nbaseline from `baseline_from_round`, runs the `before_release` Guard (its\ndecision joins the GMA's audit chain), runs the planner's gates\n(`dagentsc federation release evaluate`) and its lifecycle rule\n(`dagentsc federation model lifecycle`), and stores the decision with the\nmodel version. Without a `condition_id` (the bare flow), it evaluates the\ngates and metrics in the body, runs no Guard and changes no model version.\nEither way the decision is saved in the round, which becomes `closed`.\n\nIn the round flow the lifecycle rule also reads the decision the version\nalready holds. When an earlier request stored it for this round and then\nfailed to save it on the round, a retry that computes the same decision\nchanges nothing on the version and saves the decision on the round; a\nretry that computes a different one answers 409 with\n`refusal: decision_differs`.",
+     "description": "With a `condition_id` (the round flow), the GMA reads the gates from the\ncondition pack, the candidate's metrics from `metrics_from_round` and the\nbaseline from `baseline_from_round`, runs the `before_release` Guard (its\ndecision joins the GMA's audit chain, as the gates' and the lifecycle\nrule's do), runs the planner's gates\n(`dagentsc federation release evaluate`) and its lifecycle rule\n(`dagentsc federation model lifecycle`), and stores the decision with the\nmodel version. Without a `condition_id` (the bare flow), it evaluates the\ngates and metrics in the body, runs no Guard and changes no model version.\nEither way the decision is saved in the round, which becomes `closed`.\n\nIn the round flow the lifecycle rule also reads the decision the version\nalready holds. When an earlier request stored it for this round and then\nfailed to save it on the round, a retry that computes the same decision\nchanges nothing on the version and saves the decision on the round; a\nretry that computes a different one answers 409 with\n`refusal: decision_differs`.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -5969,8 +5969,8 @@
      "id": "gma-get-governance-audit",
      "method": "GET",
      "path": "/governance/audit",
-     "summary": "List recent guard decisions and whether the digest chain still verifies.",
-     "description": null,
+     "summary": "List the coordinator's recent decisions and whether the digest chain still verifies.",
+     "description": "The chain holds the Guard's decisions and the planner's decisions about\nrounds, release gates, model versions and round recovery.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -6034,7 +6034,7 @@
      "method": "GET",
      "path": "/governance/audit:summary",
      "summary": "Report whether the GMA's audit chain verifies and how many decisions it holds, without its records.",
-     "description": "The release Guard's decisions are in this chain.",
+     "description": "The chain holds the Guard's decisions and the planner's about rounds and model versions.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -7645,20 +7645,25 @@
         "before_read",
         "before_train",
         "before_send",
-        "before_release"
+        "before_release",
+        "round_plan",
+        "aggregation_readiness",
+        "release_gates",
+        "model_lifecycle",
+        "round_recovery"
        ],
        "title": "Boundary",
-       "description": "The boundary from the request."
+       "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`."
       },
       "request_id": {
        "type": "string",
        "title": "Request Id",
-       "description": "The id from the request."
+       "description": "The id from the request. For a coordination decision, the round id or the model version."
       },
       "requester_id": {
        "type": "string",
        "title": "Requester Id",
-       "description": "The requester's id from the request."
+       "description": "The requester's id from the request. `coordinator` for a coordination decision."
       },
       "decision": {
        "type": "string",
@@ -7668,29 +7673,43 @@
         "deny"
        ],
        "title": "Decision",
-       "description": "The plan's decision: `permit`, `narrow` or `deny`."
+       "description": "The plan's decision: `permit`, `narrow` or `deny`. A coordination decision is `narrow` when the round goes ahead without some sites or results."
       },
       "permitted": {
        "type": "boolean",
        "title": "Permitted",
-       "description": "Whether the Guard let the request go ahead."
+       "description": "Whether the request, or the coordination step, may go ahead."
       },
       "granularity": {
-       "type": "string",
-       "enum": [
-        "cell",
-        "row",
-        "column",
-        "table",
-        "model_update"
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "cell",
+          "row",
+          "column",
+          "table",
+          "model_update"
+         ]
+        },
+        {
+         "type": "null"
+        }
        ],
        "title": "Granularity",
-       "description": "The granularity from the request."
+       "description": "The granularity from the request. Null for a coordination decision."
       },
       "filtering_score": {
-       "type": "number",
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
        "title": "Filtering Score",
-       "description": "The plan's filtering score, from 0 to 1."
+       "description": "The plan's filtering score, from 0 to 1. Null for a coordination decision."
       },
       "withheld_fields": {
        "items": {
@@ -7714,7 +7733,7 @@
        },
        "type": "array",
        "title": "Violations",
-       "description": "The plan's violations."
+       "description": "The plan's violations. For a coordination decision, the planner's reasons, such as each excluded site or failed gate."
       },
       "correlation_id": {
        "anyOf": [
@@ -7784,6 +7803,30 @@
        "title": "Planner Sha256",
        "description": "The SHA-256, in hex, of the planner binary the runner started, or tried to start, for this decision. It names the binary exactly; each GitHub Release lists its planners' hashes in `SHA256SUMS`. Empty when there was no binary to read, in records written before audit records named their planner, and when the Guard's planner is not `dagentsc`."
       },
+      "input_sha256": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Input Sha256",
+       "description": "For a coordination decision, the SHA-256 of what the planner was given, as JSON with sorted keys. Null for a Guard decision."
+      },
+      "outcome_sha256": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Outcome Sha256",
+       "description": "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a Guard decision and when the planner failed."
+      },
       "previous_digest": {
        "type": "string",
        "title": "Previous Digest",
@@ -7793,7 +7836,7 @@
       "digest": {
        "type": "string",
        "title": "Digest",
-       "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version` and `planner_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
+       "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
        "default": ""
       }
      },
@@ -7805,12 +7848,10 @@
       "request_id",
       "requester_id",
       "decision",
-      "permitted",
-      "granularity",
-      "filtering_score"
+      "permitted"
      ],
      "title": "AuditRecord",
-     "description": "One entry in the Guard's audit log, linked to the entry before it by a digest.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
+     "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
     },
     "AuditSummary": {
      "properties": {
@@ -19304,20 +19345,25 @@
         "before_read",
         "before_train",
         "before_send",
-        "before_release"
+        "before_release",
+        "round_plan",
+        "aggregation_readiness",
+        "release_gates",
+        "model_lifecycle",
+        "round_recovery"
        ],
        "title": "Boundary",
-       "description": "The boundary from the request."
+       "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`."
       },
       "request_id": {
        "type": "string",
        "title": "Request Id",
-       "description": "The id from the request."
+       "description": "The id from the request. For a coordination decision, the round id or the model version."
       },
       "requester_id": {
        "type": "string",
        "title": "Requester Id",
-       "description": "The requester's id from the request."
+       "description": "The requester's id from the request. `coordinator` for a coordination decision."
       },
       "decision": {
        "type": "string",
@@ -19327,29 +19373,43 @@
         "deny"
        ],
        "title": "Decision",
-       "description": "The plan's decision: `permit`, `narrow` or `deny`."
+       "description": "The plan's decision: `permit`, `narrow` or `deny`. A coordination decision is `narrow` when the round goes ahead without some sites or results."
       },
       "permitted": {
        "type": "boolean",
        "title": "Permitted",
-       "description": "Whether the Guard let the request go ahead."
+       "description": "Whether the request, or the coordination step, may go ahead."
       },
       "granularity": {
-       "type": "string",
-       "enum": [
-        "cell",
-        "row",
-        "column",
-        "table",
-        "model_update"
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "cell",
+          "row",
+          "column",
+          "table",
+          "model_update"
+         ]
+        },
+        {
+         "type": "null"
+        }
        ],
        "title": "Granularity",
-       "description": "The granularity from the request."
+       "description": "The granularity from the request. Null for a coordination decision."
       },
       "filtering_score": {
-       "type": "number",
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
        "title": "Filtering Score",
-       "description": "The plan's filtering score, from 0 to 1."
+       "description": "The plan's filtering score, from 0 to 1. Null for a coordination decision."
       },
       "withheld_fields": {
        "items": {
@@ -19373,7 +19433,7 @@
        },
        "type": "array",
        "title": "Violations",
-       "description": "The plan's violations."
+       "description": "The plan's violations. For a coordination decision, the planner's reasons, such as each excluded site or failed gate."
       },
       "correlation_id": {
        "anyOf": [
@@ -19443,6 +19503,30 @@
        "title": "Planner Sha256",
        "description": "The SHA-256, in hex, of the planner binary the runner started, or tried to start, for this decision. It names the binary exactly; each GitHub Release lists its planners' hashes in `SHA256SUMS`. Empty when there was no binary to read, in records written before audit records named their planner, and when the Guard's planner is not `dagentsc`."
       },
+      "input_sha256": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Input Sha256",
+       "description": "For a coordination decision, the SHA-256 of what the planner was given, as JSON with sorted keys. Null for a Guard decision."
+      },
+      "outcome_sha256": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Outcome Sha256",
+       "description": "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a Guard decision and when the planner failed."
+      },
       "previous_digest": {
        "type": "string",
        "title": "Previous Digest",
@@ -19452,7 +19536,7 @@
       "digest": {
        "type": "string",
        "title": "Digest",
-       "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version` and `planner_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
+       "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
        "default": ""
       }
      },
@@ -19464,12 +19548,10 @@
       "request_id",
       "requester_id",
       "decision",
-      "permitted",
-      "granularity",
-      "filtering_score"
+      "permitted"
      ],
      "title": "AuditRecord",
-     "description": "One entry in the Guard's audit log, linked to the entry before it by a digest.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
+     "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
     },
     "AuditSummary": {
      "properties": {
@@ -31664,10 +31746,10 @@
    "name": "AuditRecord",
    "module": "dagents.common.domain.governance",
    "file": "dagents/common/domain/governance.py",
-   "summary": "One entry in the Guard's audit log, linked to the entry before it by a digest.",
-   "description": "``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
+   "summary": "One entry in an agent's audit log, linked to the entry before it by a digest.",
+   "description": "An entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
    "schema": {
-    "description": "One entry in the Guard's audit log, linked to the entry before it by a digest.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
+    "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
     "properties": {
      "audit_id": {
       "description": "A random id for the record: a UUID4 in hex, without hyphens.",
@@ -31680,28 +31762,33 @@
       "type": "integer"
      },
      "boundary": {
-      "description": "The boundary from the request.",
+      "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`.",
       "enum": [
        "before_read",
        "before_train",
        "before_send",
-       "before_release"
+       "before_release",
+       "round_plan",
+       "aggregation_readiness",
+       "release_gates",
+       "model_lifecycle",
+       "round_recovery"
       ],
       "title": "Boundary",
       "type": "string"
      },
      "request_id": {
-      "description": "The id from the request.",
+      "description": "The id from the request. For a coordination decision, the round id or the model version.",
       "title": "Request Id",
       "type": "string"
      },
      "requester_id": {
-      "description": "The requester's id from the request.",
+      "description": "The requester's id from the request. `coordinator` for a coordination decision.",
       "title": "Requester Id",
       "type": "string"
      },
      "decision": {
-      "description": "The plan's decision: `permit`, `narrow` or `deny`.",
+      "description": "The plan's decision: `permit`, `narrow` or `deny`. A coordination decision is `narrow` when the round goes ahead without some sites or results.",
       "enum": [
        "permit",
        "narrow",
@@ -31711,26 +31798,42 @@
       "type": "string"
      },
      "permitted": {
-      "description": "Whether the Guard let the request go ahead.",
+      "description": "Whether the request, or the coordination step, may go ahead.",
       "title": "Permitted",
       "type": "boolean"
      },
      "granularity": {
-      "description": "The granularity from the request.",
-      "enum": [
-       "cell",
-       "row",
-       "column",
-       "table",
-       "model_update"
+      "anyOf": [
+       {
+        "enum": [
+         "cell",
+         "row",
+         "column",
+         "table",
+         "model_update"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
       ],
-      "title": "Granularity",
-      "type": "string"
+      "default": null,
+      "description": "The granularity from the request. Null for a coordination decision.",
+      "title": "Granularity"
      },
      "filtering_score": {
-      "description": "The plan's filtering score, from 0 to 1.",
-      "title": "Filtering Score",
-      "type": "number"
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The plan's filtering score, from 0 to 1. Null for a coordination decision.",
+      "title": "Filtering Score"
      },
      "withheld_fields": {
       "description": "The fields the Guard removed.",
@@ -31749,7 +31852,7 @@
       "type": "array"
      },
      "violations": {
-      "description": "The plan's violations.",
+      "description": "The plan's violations. For a coordination decision, the planner's reasons, such as each excluded site or failed gate.",
       "items": {
        "type": "string"
       },
@@ -31829,6 +31932,32 @@
       "description": "The SHA-256, in hex, of the planner binary the runner started, or tried to start, for this decision. It names the binary exactly; each GitHub Release lists its planners' hashes in `SHA256SUMS`. Empty when there was no binary to read, in records written before audit records named their planner, and when the Guard's planner is not `dagentsc`.",
       "title": "Planner Sha256"
      },
+     "input_sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "For a coordination decision, the SHA-256 of what the planner was given, as JSON with sorted keys. Null for a Guard decision.",
+      "title": "Input Sha256"
+     },
+     "outcome_sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a Guard decision and when the planner failed.",
+      "title": "Outcome Sha256"
+     },
      "previous_digest": {
       "default": "",
       "description": "The `digest` of the record before this one. Empty for the first record.",
@@ -31837,7 +31966,7 @@
      },
      "digest": {
       "default": "",
-      "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version` and `planner_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
+      "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
       "title": "Digest",
       "type": "string"
      }
@@ -31849,9 +31978,7 @@
      "request_id",
      "requester_id",
      "decision",
-     "permitted",
-     "granularity",
-     "filtering_score"
+     "permitted"
     ],
     "title": "AuditRecord",
     "type": "object"

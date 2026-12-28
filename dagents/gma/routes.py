@@ -837,7 +837,11 @@ def enforce_restriction_v1(payload: GuardEnforcementRequest, governance: Governa
 
 @router.get("/governance/audit", responses={200: {"model": GuardAuditLog}}, dependencies=ADMIN)
 def governance_audit(governance: GovernanceDep, limit: Annotated[int, Query(description=_LIMIT_HELP)] = 50):
-    """List recent guard decisions and whether the digest chain still verifies."""
+    """List the coordinator's recent decisions and whether the digest chain still verifies.
+
+    The chain holds the Guard's decisions and the planner's decisions about
+    rounds, release gates, model versions and round recovery.
+    """
     return {
         "chain_intact": governance.audit_chain_intact(),
         "records": governance.recent_audit(limit=limit),
@@ -846,7 +850,7 @@ def governance_audit(governance: GovernanceDep, limit: Annotated[int, Query(desc
 
 @router.get("/api/v1/governance/audit", responses={200: {"model": GuardAuditLog}}, dependencies=ADMIN)
 def governance_audit_v1(governance: GovernanceDep, limit: Annotated[int, Query(description=_LIMIT_HELP)] = 50):
-    """Versioned alias for the guard audit log."""
+    """Versioned alias for the audit log."""
     return governance_audit(governance, limit=limit)
 
 
@@ -854,7 +858,7 @@ def governance_audit_v1(governance: GovernanceDep, limit: Annotated[int, Query(d
 def governance_audit_summary(governance: GovernanceDep) -> AuditSummary:
     """Report whether the GMA's audit chain verifies and how many decisions it holds, without its records.
 
-    The release Guard's decisions are in this chain.
+    The chain holds the Guard's decisions and the planner's about rounds and model versions.
     """
     return AuditSummary(chain_intact=governance.audit_chain_intact(), record_count=governance.audit_record_count())
 
@@ -1447,7 +1451,8 @@ def evaluate_release(round_id: Annotated[str, _ROUND_ID], payload: ReleaseEvalua
     With a `condition_id` (the round flow), the GMA reads the gates from the
     condition pack, the candidate's metrics from `metrics_from_round` and the
     baseline from `baseline_from_round`, runs the `before_release` Guard (its
-    decision joins the GMA's audit chain), runs the planner's gates
+    decision joins the GMA's audit chain, as the gates' and the lifecycle
+    rule's do), runs the planner's gates
     (`dagentsc federation release evaluate`) and its lifecycle rule
     (`dagentsc federation model lifecycle`), and stores the decision with the
     model version. Without a `condition_id` (the bare flow), it evaluates the

@@ -49,6 +49,8 @@ from typing import Any, Callable, Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import ValidationError
 
+from dagents.common.application.decision_log import DecisionLog
+from dagents.common.application.ethical_guard import InMemoryAuditLog
 from dagents.common.domain.errors import AggregationRefused, InvalidRoundRecord, NotSelected, RoundConflict
 from dagents.common.domain.federation import (
     PHASE_TASKS,
@@ -69,6 +71,7 @@ from dagents.common.domain.federation import (
     SiteRegistration,
     SiteResult,
 )
+from dagents.common.domain.governance import PlanDecision
 from dagents.common.infrastructure.dagents_runner import (
     PlannerUnavailableError,
     compile_round_plan,
@@ -85,8 +88,8 @@ _Parsed = TypeVar("_Parsed")
 #: The reason stored on a round whose engine raised while it dispatched it.
 ENGINE_FAILED_REASON = "the engine failed while it dispatched the round"
 
-#: The ``abandoned_reason`` of a round whose readiness the planner could not check after its dispatch.
-READINESS_FAILED_REASON = "the planner could not check the round's readiness after its dispatch"
+#: The ``abandoned_reason`` of a round whose readiness could not be checked, or not recorded, after its dispatch.
+READINESS_FAILED_REASON = "the round's readiness could not be checked and recorded after its dispatch"
 
 #: Statuses in which a round takes no more results.
 _FINISHED = ("aggregated", "closed")
@@ -116,6 +119,31 @@ def _planner_output(what: str, parse: Callable[[], _Parsed]) -> _Parsed:
 def _recovery_verdict(payload: object) -> RoundRecoveryVerdict:
     """Parse the planner's recovery answer, or raise :class:`PlannerUnavailableError`."""
     return _planner_output("round recovery", lambda: RoundRecoveryVerdict.model_validate(payload))
+
+
+def _plan_summary(plan: RoundPlan) -> tuple[PlanDecision, list[str]]:
+    """A round plan in the audit log's terms: who was left out, and why the round stops."""
+    reasons = [f"{site.site_id}: {site.reason}" for site in plan.excluded_sites]
+    if not plan.quorum_met:
+        return "deny", [str(plan.stop_reason or "quorum_not_met"), *reasons]
+    return ("narrow" if reasons else "permit"), reasons
+
+
+def _readiness_summary(readiness: AggregationReadiness) -> tuple[PlanDecision, list[str]]:
+    reasons = [f"{item.site_id}: {item.reason}" for item in readiness.rejected_contributions]
+    if not readiness.aggregation_permitted:
+        return "deny", [str(readiness.stop_reason or "quorum_not_met"), *reasons]
+    return ("narrow" if reasons else "permit"), reasons
+
+
+def _gates_summary(decision: ReleaseDecision) -> tuple[PlanDecision, list[str]]:
+    if decision.action == "release":
+        return "permit", []
+    return "deny", [decision.action, *decision.blocking_failures]
+
+
+def _recovery_summary(verdict: RoundRecoveryVerdict) -> tuple[PlanDecision, list[str]]:
+    return ("permit" if verdict.verdict == "keep" else "deny"), [verdict.reason] if verdict.reason else []
 
 
 def _by_site(item: SiteResult | JobAcceptance) -> str:
@@ -593,6 +621,11 @@ class FederatedRoundController:
     Every deterministic decision is delegated to the OCaml planner. This class
     owns registration state, round lineage, and the calls into the engine; it
     does not decide eligibility, quorum, or release in Python.
+
+    Each planner decision that changes a round is recorded in the audit chain
+    of ``decisions`` before the controller acts on it. A preview
+    (:meth:`plan_round`, and :meth:`evaluate_readiness` with ``save=False``)
+    changes nothing and leaves no record.
     """
 
     def __init__(
@@ -602,6 +635,7 @@ class FederatedRoundController:
         rounds: RoundRepository | None = None,
         *,
         update_max_age_seconds: float | None = None,
+        decisions: DecisionLog | None = None,
     ) -> None:
         """Params:
 
@@ -610,6 +644,8 @@ class FederatedRoundController:
           stores when ``None``.
         - `update_max_age_seconds`: when set, :meth:`dispatch_round` first runs
           :meth:`expire_updates` with this limit. ``None`` runs no age check.
+        - `decisions`: where the planner's decisions are recorded; a log in
+          memory when ``None``.
 
         Raises ``ValueError`` for a limit that is not a finite number of
         seconds above 0.
@@ -619,11 +655,17 @@ class FederatedRoundController:
         self._engine = engine
         self._sites = sites if sites is not None else InMemorySiteRegistry()
         self._rounds = rounds if rounds is not None else InMemoryRoundRepository()
+        self._decisions = decisions if decisions is not None else DecisionLog(InMemoryAuditLog())
         self._update_max_age_seconds = None if update_max_age_seconds is None else float(update_max_age_seconds)
         # The rounds this controller is dispatching now. Their jobs still run,
         # so the age check leaves them alone.
         self._dispatching: set[str] = set()
         self._dispatching_lock = threading.Lock()
+
+    @property
+    def decisions(self) -> DecisionLog:
+        """Where the planner's decisions about rounds are recorded."""
+        return self._decisions
 
     @property
     def engine_name(self) -> str:
@@ -657,11 +699,18 @@ class FederatedRoundController:
         return _planner_output("round digest", lambda: str(payload["round_digest"]))
 
     def plan_round(self, manifest: RoundManifest) -> RoundPlan:
-        """Select the sites eligible for this round."""
-        payload = compile_round_plan(
+        """Preview which sites would join this round. Stores and records nothing."""
+        return self._ask_for_plan(*self._plan_inputs(manifest))
+
+    def _plan_inputs(self, manifest: RoundManifest) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return (
             manifest.model_dump(mode="json"),
             [registration.model_dump(mode="json") for registration in self._sites.list()],
         )
+
+    @staticmethod
+    def _ask_for_plan(manifest: dict[str, Any], registrations: list[dict[str, Any]]) -> RoundPlan:
+        payload = compile_round_plan(manifest, registrations)
         return _planner_output("round plan", lambda: RoundPlan.model_validate(payload))
 
     def dispatch_round(self, manifest: RoundManifest) -> RoundRecord:
@@ -701,7 +750,15 @@ class FederatedRoundController:
             self.expire_updates(now=time.time(), update_max_age_seconds=self._update_max_age_seconds)
         if self._rounds.get(round_id) is not None:
             raise RoundConflict(f"round {round_id} already exists; a new round needs a new round id")
-        plan = self.plan_round(manifest)
+        given, registrations = self._plan_inputs(manifest)
+        plan = self._decisions.decide(
+            "round_plan",
+            round_id,
+            {"manifest": given, "registrations": registrations},
+            lambda: self._ask_for_plan(given, registrations),
+            _plan_summary,
+            correlation_id=round_id,
+        )
         with self._dispatching_lock:
             if round_id in self._dispatching:
                 raise RoundConflict(f"round {round_id} is being dispatched; a new round needs a new round id")
@@ -839,21 +896,33 @@ class FederatedRoundController:
         this round" and counts toward neither quorum nor weights.
 
         Params:
-        - `save`: store the answer in the round's ``readiness`` field. The
-          GMA's readiness route passes ``False``, so a read changes nothing.
+        - `save`: record the decision and store the answer in the round's
+          ``readiness`` field. The GMA's readiness route passes ``False``, so
+          a read changes nothing.
         """
         record = self._require(round_id)
-        payload = evaluate_aggregation_readiness(
-            record.manifest.model_dump(mode="json"),
-            [result.model_dump(mode="json") for result in record.results],
-            selected_sites=record.plan.selected_sites,
+        manifest = record.manifest.model_dump(mode="json")
+        results = [result.model_dump(mode="json") for result in record.results]
+        selected = record.plan.selected_sites
+
+        def ask() -> AggregationReadiness:
+            payload = evaluate_aggregation_readiness(manifest, results, selected_sites=selected)
+            return _planner_output("aggregation readiness", lambda: AggregationReadiness.model_validate(payload))
+
+        if not save:
+            return ask()
+        readiness = self._decisions.decide(
+            "aggregation_readiness",
+            round_id,
+            {"manifest": manifest, "results": results, "selected_sites": selected},
+            ask,
+            _readiness_summary,
+            correlation_id=round_id,
         )
-        readiness = _planner_output("aggregation readiness", lambda: AggregationReadiness.model_validate(payload))
-        if save:
-            self._rounds.update(
-                round_id,
-                lambda current: current.model_copy(update={"readiness": readiness, "updated_at": int(time.time())}),
-            )
+        self._rounds.update(
+            round_id,
+            lambda current: current.model_copy(update={"readiness": readiness, "updated_at": int(time.time())}),
+        )
         return readiness
 
     def aggregate(self, round_id: str) -> CandidateModel:
@@ -1090,16 +1159,22 @@ class FederatedRoundController:
         candidate_registered = getattr(self._engine, "candidate_registered", None)
         if summary.readable and callable(candidate_registered):
             registered = bool(candidate_registered(self._require(summary.round_id).manifest))
-        verdict = _recovery_verdict(
-            round_recovery(
-                status=summary.status,
-                phase=summary.phase,
-                readable=summary.readable,
-                updates_kept=updates_kept,
-                candidate_registered=registered,
-                oldest_update_age_seconds=oldest_update_age_seconds,
-                update_max_age_seconds=update_max_age_seconds,
-            )
+        question: dict[str, Any] = {
+            "status": summary.status,
+            "phase": summary.phase,
+            "readable": summary.readable,
+            "updates_kept": updates_kept,
+            "candidate_registered": registered,
+            "oldest_update_age_seconds": oldest_update_age_seconds,
+            "update_max_age_seconds": update_max_age_seconds,
+        }
+        verdict = self._decisions.decide(
+            "round_recovery",
+            summary.round_id,
+            question,
+            lambda: _recovery_verdict(round_recovery(**question)),
+            _recovery_summary,
+            correlation_id=summary.round_id,
         )
         if verdict.verdict == "close":
             self._close_unfinished(summary, verdict.message, closed_by)
@@ -1168,22 +1243,29 @@ class FederatedRoundController:
         baseline_metrics: dict[str, float] | None = None,
         rollback_version: str | None = None,
     ) -> ReleaseDecision:
-        """Ask the planner for the release decision, without saving it.
+        """Ask the planner for the release decision and record it, without saving it on the round.
 
         The GMA saves the decision with :meth:`save_release_decision` only
         after the model registry accepted it, so a refused request leaves the
         round as it was. Raises like :meth:`require_undecided`.
         """
         self.require_undecided(round_id)
-        payload = evaluate_release(
-            [gate.model_dump(mode="json") for gate in gates],
-            candidate.metrics,
-            baseline_metrics or {},
-            candidate.candidate_version,
-            rollback_version or candidate.parent_version,
-            round_id,
+        question: dict[str, Any] = {
+            "gates": [gate.model_dump(mode="json") for gate in gates],
+            "candidate_metrics": candidate.metrics,
+            "baseline_metrics": baseline_metrics or {},
+            "candidate_version": candidate.candidate_version,
+            "rollback_version": rollback_version or candidate.parent_version,
+            "round_id": round_id,
+        }
+
+        def ask() -> ReleaseDecision:
+            payload = evaluate_release(*question.values())
+            return _planner_output("release decision", lambda: ReleaseDecision.model_validate(payload))
+
+        return self._decisions.decide(
+            "release_gates", candidate.candidate_version, question, ask, _gates_summary, correlation_id=round_id
         )
-        return _planner_output("release decision", lambda: ReleaseDecision.model_validate(payload))
 
     def save_release_decision(self, round_id: str, decision: ReleaseDecision) -> RoundRecord:
         """Store a decision on the round, which becomes ``closed``.

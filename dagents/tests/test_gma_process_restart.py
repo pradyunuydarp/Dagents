@@ -166,9 +166,9 @@ class GmaProcessRestartTests(DurableTables, unittest.TestCase):
             with self.subTest(part=part):
                 self.assertEqual(expected[part], actual[part])
 
-    def assert_chain(self) -> None:
-        """The coordinator's audit chain verifies in full and holds the reference's record count."""
-        self.assertEqual((True, reference()["coordinator_audit"][1]), self.audit_chain())
+    def assert_chain(self, extra_records: int) -> None:
+        """The coordinator's audit chain verifies in full and holds the reference's records and ``extra_records`` more."""
+        self.assertEqual((True, reference()["coordinator_audit"][1] + extra_records), self.audit_chain())
 
     def round_rows(self, round_id: str, status: str) -> int:
         return self.count_rows(self.role, "rounds", "round_id = %s AND status = %s", (round_id, status))
@@ -193,8 +193,10 @@ class GmaProcessRestartTests(DurableTables, unittest.TestCase):
         outcome = run_study(agents.network, PREFIX, before=before)
         self.assertEqual([f"aggregate {round_id}"], restarts)
         self.assertEqual(2, len(agents.gma_launch.started))
-        self.assert_matches(outcome, reference())
-        self.assert_chain()
+        # One more record: recovery asked the planner about the round, which kept it.
+        records = reference()["coordinator_audit"][1] + 1
+        self.assert_matches(outcome, {**reference(), "coordinator_audit": (True, records)})
+        self.assert_chain(1)
         # Every stored update was deleted once its round was aggregated or discarded.
         self.assertEqual(0, self.count_rows(self.update_role, "updates", "site_id <> ''"))
 
@@ -282,8 +284,10 @@ class GmaProcessRestartTests(DurableTables, unittest.TestCase):
         expected["directory"] = [
             (site, reachable, status, count + GUARD_RECORDS_PER_JOB) for site, reachable, status, count in expected["directory"]
         ]
+        # The cut round's plan, and recovery's answer that closed it.
+        expected["coordinator_audit"] = (True, reference()["coordinator_audit"][1] + 2)
         self.assert_matches(outcome, expected)
-        self.assert_chain()
+        self.assert_chain(2)
         self.assertEqual(0, self.count_rows(self.update_role, "updates", "site_id <> ''"))
 
     def hold_file(self) -> Path:

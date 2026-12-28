@@ -272,6 +272,10 @@ class DurableTables:
         finally:
             lease.close()
 
+    def guard_records(self) -> int:
+        """How many of the coordinator's audit records are its Guard's decisions."""
+        return self.count_rows(self.role, "audit", "boundary = %s", ("before_release",))
+
 
 class Restartable:
     """An ASGI app that hands each request to the GMA app it holds now.
@@ -469,33 +473,31 @@ class RestartTestCase(DurableTables, unittest.TestCase):
         outcome: Outcome,
         *,
         failed_calls: dict[int, tuple[Any, ...]] | None = None,
-        audit_records: int | None = None,
+        extra_records: int = 0,
     ) -> None:
         """``comparable(outcome)`` equals the reference's, part by part.
 
         - `failed_calls`: calls this run made that the reference did not, by
           their index in this run's call log: the failed attempts of a crash
           window.
-        - `audit_records`: the coordinator chain's record count, when it
-          differs from the reference's.
+        - `extra_records`: how many records more than the reference's the
+          coordinator chain holds.
         """
         expected = dict(reference())
         calls = list(expected["calls"])
         for index, call in sorted((failed_calls or {}).items()):
             calls.insert(index, call)
         expected["calls"] = calls
-        if audit_records is not None:
-            expected["coordinator_audit"] = (True, audit_records)
+        expected["coordinator_audit"] = (True, reference()["coordinator_audit"][1] + extra_records)
         actual = comparable(outcome)
         self.assertEqual(sorted(expected), sorted(actual))
         for part in expected:
             with self.subTest(part=part):
                 self.assertEqual(expected[part], actual[part])
 
-    def assert_chain(self, records: int | None = None) -> None:
-        """The coordinator's audit chain verifies in full and holds ``records`` records (the reference's by default)."""
-        expected = reference()["coordinator_audit"][1] if records is None else records
-        self.assertEqual((True, expected), self.audit_chain())
+    def assert_chain(self, extra_records: int = 0) -> None:
+        """The coordinator's audit chain verifies in full and holds the reference's records and ``extra_records`` more."""
+        self.assertEqual((True, reference()["coordinator_audit"][1] + extra_records), self.audit_chain())
 
     def assert_recovered_on_one_connection(self, gma: RestartableGma) -> None:
         state = gma.state
@@ -512,23 +514,29 @@ class RestartTestCase(DurableTables, unittest.TestCase):
 class StudyRestartTests(RestartTestCase):
     """A restart at each point of the study gives the same study as a run that nothing interrupts."""
 
-    def run_with_restart(self, step: str, *, updates: bool, then: Callable[[GmaState], None] | None = None) -> None:
+    def run_with_restart(
+        self, step: str, *, updates: bool, then: Callable[[GmaState], None] | None = None, unfinished: int = 0
+    ) -> None:
+        """``unfinished`` rounds are open at the restart; recovery asks the planner about each and records its answer."""
         gma = self.start(updates=updates)
         outcome = run_study(gma.network, PREFIX, before=self.restart_before(gma, step, then))
         self.assertEqual(1, len(gma.restarts), f"the GMA did not restart before {step}")
-        self.assert_matches_reference(outcome)
-        self.assert_chain()
+        self.assert_matches_reference(outcome, extra_records=unfinished)
+        self.assert_chain(unfinished)
+        self.assertEqual(unfinished, self.count_rows(self.role, "audit", "boundary = %s", ("round_recovery",)))
         self.assert_recovered_on_one_connection(gma)
         if updates:
             # Every stored update was deleted once its round was aggregated or discarded.
             self.assertEqual(0, self.count_rows(self.update_role, "updates", "site_id <> ''"))
 
-    def check_restart_point(self, step: str, *, then: Callable[[GmaState], None] | None = None) -> None:
+    def check_restart_point(
+        self, step: str, *, then: Callable[[GmaState], None] | None = None, unfinished: int = 0
+    ) -> None:
         """The study with a restart before ``step``, without ``GMA_UPDATE_TABLE`` and with every table."""
         for updates in (False, True):
             with self.subTest(update_table=updates):
                 self.empty_tables()
-                self.run_with_restart(step, updates=updates, then=then)
+                self.run_with_restart(step, updates=updates, then=then, unfinished=unfinished)
 
     def test_the_study_on_postgres_without_a_restart_equals_the_reference(self) -> None:
         for updates in (False, True):
@@ -560,7 +568,7 @@ class StudyRestartTests(RestartTestCase):
             self.assertEqual("collecting", state.round_store.get(round_id).status)
             self.assertEqual(3, self.update_rows(round_id))
 
-        self.run_with_restart(f"aggregate {round_id}", updates=True, then=updates_kept)
+        self.run_with_restart(f"aggregate {round_id}", updates=True, then=updates_kept, unfinished=1)
 
     def test_a_restart_before_the_candidate_validation_aggregate(self) -> None:
         round_id = f"{PREFIX}-candidate-validation"
@@ -570,14 +578,14 @@ class StudyRestartTests(RestartTestCase):
             record = state.round_store.get(round_id)
             self.assertEqual(("collecting", len(SITES)), (record.status, len(record.results)))
 
-        self.check_restart_point(f"aggregate {round_id}", then=collecting)
+        self.check_restart_point(f"aggregate {round_id}", then=collecting, unfinished=1)
 
     def test_a_restart_before_the_release_evaluation(self) -> None:
         def aggregated(state: GmaState) -> None:
             record = state.round_store.get(f"{PREFIX}-training-3")
             self.assertEqual("aggregated", record.status)
             self.assertIsNone(record.decision)
-            self.assertEqual(0, self.audit_chain()[1])
+            self.assertEqual(0, self.guard_records())
 
         self.check_restart_point("evaluate-release", then=aggregated)
 
@@ -702,8 +710,9 @@ class CrashWindowRestartTests(RestartTestCase):
         self.assertEqual(1, len(gma.restarts))
         self.assertEqual(1, len(failed_calls))
         # The retry gave the candidate of an uninterrupted run, so every later round and decision is the same.
-        self.assert_matches_reference(outcome, failed_calls=failed_calls)
-        self.assert_chain()
+        # Two more records: recovery kept the round, and the retry checked its readiness again.
+        self.assert_matches_reference(outcome, failed_calls=failed_calls, extra_records=2)
+        self.assert_chain(2)
         self.assert_recovered_on_one_connection(gma)
         self.assertEqual(0, self.count_rows(self.update_role, "updates", "site_id <> ''"))
 
@@ -737,16 +746,16 @@ class CrashWindowRestartTests(RestartTestCase):
             self.assertEqual((round_id, "release"), (model.release_decision.round_id, model.release_decision.action))
             record = gma.state.round_store.get(round_id)
             self.assertEqual(("aggregated", None), (record.status, record.decision))
-            self.assertEqual((True, 1), self.audit_chain())
+            self.assertEqual(1, self.guard_records())
             kept["model"] = model
             self.restart(gma)
 
         outcome = run_study(gma.network, PREFIX, before=before)
         self.assertEqual(1, len(gma.restarts))
-        # The retry ran the Guard again: exactly one more record than the reference, and the chain verifies.
-        reference_records = reference()["coordinator_audit"][1]
-        self.assert_matches_reference(outcome, failed_calls=failed_calls, audit_records=reference_records + 1)
-        self.assert_chain(reference_records + 1)
+        # The retry asked again: the Guard, the gates and the lifecycle verdict, and the chain verifies.
+        self.assert_matches_reference(outcome, failed_calls=failed_calls, extra_records=3)
+        self.assert_chain(3)
+        self.assertEqual(2, self.guard_records())
         self.assert_recovered_on_one_connection(gma)
         # One decision on the round, the one the retry returned; the model kept the decision the first attempt stored.
         last = outcome.training_ids[-1]
@@ -766,7 +775,7 @@ class CrashWindowRestartTests(RestartTestCase):
             model = gma.state.models.get(request.candidate_version)
             self.assertEqual(("rejected", "reject"), (model.status, model.release_decision.action))
             self.assertIsNone(gma.state.round_store.get(round_id).decision)
-            self.assertEqual((True, 1), self.audit_chain())
+            self.assertEqual(1, self.guard_records())
             kept.update(model=model, round_id=round_id, request=request)
             self.restart(gma)
 
@@ -775,7 +784,9 @@ class CrashWindowRestartTests(RestartTestCase):
         self.assertEqual(reject_reference(), evaluation_parts(evaluation))
         self.assertEqual(("reject", "rejected"), (evaluation.decision.action, evaluation.candidate_status))
         # Exactly one more Guard record, and the chain verifies.
-        self.assert_chain(2)
+        self.assertEqual(2, self.guard_records())
+        verified, records = self.audit_chain()
+        self.assertTrue(verified)
         state = gma.state
         self.assertTrue(state.recovered)
         record = state.round_store.get(kept["round_id"])
@@ -785,7 +796,7 @@ class CrashWindowRestartTests(RestartTestCase):
         with self.assertRaises(AgentError) as caught:
             gma.client().evaluate_release(kept["round_id"], kept["request"])
         self.assertEqual((409, "conflict"), (caught.exception.status, caught.exception.code))
-        self.assert_chain(2)
+        self.assertEqual((True, records), self.audit_chain())
 
 
 # --------------------------------------------------------------------------- #

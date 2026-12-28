@@ -164,7 +164,7 @@ async function discussion(k) {
       "Noise is seeded from the request id, which the coordinator knows for an update, so it can remove the noise",
       "Approval records no named approver; decisions are made one request at a time, with exact-count thresholds",
       "Trust is computed from attributes the caller supplies",
-      "Only guard decisions enter the chained log; who joins, the gates and approvals are stored outside it, without the planner's version",
+      "Refusals made before the planner is asked, and a site's outcome-rate check, are not logged",
       "The chain detects tampering; records are not signed",
     ], M + 0.22, 2.6, 5.6, 4.0, { fontSize: 14 });
     card(s, 6.73, 1.95, 6.0, 4.75);

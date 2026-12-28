@@ -764,6 +764,14 @@ chains stored before the fields existed still verify; a field added to
 between builds, so no committed file or test pins one: the captured API
 examples list both fields as volatile.
 
+A GMA's planner decisions that are not a Guard request (a round's plan,
+aggregation readiness, release gates, a model version's status and round
+recovery) go through `DecisionLog` (`dagents/common/application/decision_log.py`)
+into the same audit chain as its Guard's. The record is stored before anything
+acts on the answer, a planner failure is recorded as a denial, and a log that
+cannot be written stops the step. A new planner call that changes stored state
+goes through `DecisionLog.decide`; a preview that changes nothing does not.
+
 An image whose service calls the planner builds it in an `ocaml/opam` stage and
 copies it to `/usr/local/bin/dagentsc`. Copy that stage from
 `services/core-service/Dockerfile`. `tests/test_planner_in_images.py` fails if

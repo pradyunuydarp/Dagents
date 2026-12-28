@@ -76,7 +76,7 @@ Ports come from `env/`; never hardcode them — each service has distinct
 | DELETE | `/api/v1/federation/sites/{site_id}/address` | `remove_site_address_v1` | versioned alias of `DELETE /federation/sites/{site_id}/address`; returns `204`; Versioned alias for removing a joined site's address |
 | PUT | `/api/v1/federation/sites/{site_id}/address` | `register_site_address_v1` | versioned alias of `PUT /federation/sites/{site_id}/address`; Versioned alias for giving the GMA a joinable site's address |
 | POST | `/api/v1/federation/sites:refresh` | `refresh_sites_v1` | versioned alias of `POST /federation/sites:refresh`; Versioned alias for refreshing the enrolments from the LMAs |
-| GET | `/api/v1/governance/audit` | `governance_audit_v1` | versioned alias of `GET /governance/audit`; Versioned alias for the guard audit log |
+| GET | `/api/v1/governance/audit` | `governance_audit_v1` | versioned alias of `GET /governance/audit`; Versioned alias for the audit log |
 | GET | `/api/v1/governance/audit:summary` | `governance_audit_summary_v1` | versioned alias of `GET /governance/audit:summary`; Versioned alias for the audit chain summary |
 | GET | `/api/v1/governance/classifications` | `list_classifications_v1` | versioned alias of `GET /governance/classifications`; Versioned alias for listing data classifications |
 | PUT | `/api/v1/governance/classifications/{classification_id}` | `register_classification_v1` | versioned alias of `PUT /governance/classifications/{classification_id}`; Versioned alias for registering a data classification |
@@ -116,7 +116,7 @@ Ports come from `env/`; never hardcode them — each service has distinct
 | DELETE | `/federation/sites/{site_id}/address` | `remove_site_address` | returns `204`; Remove a joined site's address from the GMA's agent network |
 | PUT | `/federation/sites/{site_id}/address` | `register_site_address` | Give the GMA the address of a joinable site's LMA, while it runs |
 | POST | `/federation/sites:refresh` | `refresh_sites` | Enrol each configured LMA from its own registration |
-| GET | `/governance/audit` | `governance_audit` | List recent guard decisions and whether the digest chain still verifies |
+| GET | `/governance/audit` | `governance_audit` | List the coordinator's recent decisions and whether the digest chain still verifies |
 | GET | `/governance/audit:summary` | `governance_audit_summary` | Report whether the GMA's audit chain verifies and how many decisions it holds, without its records |
 | GET | `/governance/classifications` | `list_classifications` | List the data classifications this agent can enforce against |
 | PUT | `/governance/classifications/{classification_id}` | `register_classification` | Register or replace one runtime data classification |
