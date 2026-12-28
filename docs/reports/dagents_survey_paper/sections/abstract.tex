@@ -3,13 +3,14 @@ that none of them may hand over. Something then has to decide what each request
 may see, what may leave each site, which sites take part, and when a newly
 trained model is good enough to use. In many of the systems we surveyed, these
 decisions are spread over application code, configuration files and committees.
-We propose Dagents, an open-source framework that puts them in one place. Its
-planner is a set of pure OCaml functions over algebraic data types, run as a
-separate process. A guard at each site applies the planner's answer before the
+We propose Dagents, a design and an open-source framework that puts them in one
+place. Its planner is a pure, total function in the style of a declarative or
+functional language, and it runs apart from everything that touches data. A guard at
+each site applies the planner's answer before the
 site accepts a job, before it reads records and before it sends anything, and a
 fourth check stands in front of model release. When the planner gives no usable
-answer, the request is denied. Each decision is logged with the hash of the
-planner binary that made it. The design extends GRAILS, which separates ethical
+answer, the request is denied. What the guards decide is logged together with the
+exact version of the planner that decided it. The design extends GRAILS, which separates ethical
 restrictions from the code of a single application, to studies that span several
 organisations, and it treats the model update as data to be governed in its own
 right. On 1,014 patient records from three hospitals in the International Stroke
@@ -17,4 +18,5 @@ Trial, training on guarded instead of exact values lowered the AUC by 0.0005,
 and the release gates turned down a candidate that beat the current model by
 less than the agreed margin. We set the design against a survey of
 \SurveyWorks{} papers, products and regulations, and we report where it falls
-short, including a weakness in the way it seeds noise.
+short. That includes the places where, checking the code against the design, we
+found that the two do not yet agree.

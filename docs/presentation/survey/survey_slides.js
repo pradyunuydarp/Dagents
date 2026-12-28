@@ -164,13 +164,14 @@ async function discussion(k) {
       "Noise is seeded from the request id, which the coordinator knows for an update, so it can remove the noise",
       "Approval records no named approver; decisions are made one request at a time, with exact-count thresholds",
       "Trust is computed from attributes the caller supplies",
-      "Digests and the hash chain detect tampering; they are not signatures or an append-only store",
+      "Only guard decisions enter the chained log; who joins, the gates and approvals are stored outside it, without the planner's version",
+      "The chain detects tampering; records are not signed",
     ], M + 0.22, 2.6, 5.6, 4.0, { fontSize: 14 });
     card(s, 6.73, 1.95, 6.0, 4.75);
     text(s, "Limits of the evidence", 6.95, 2.1, 5.6, 0.4, { fontSize: 16, bold: true });
     bullets(s, [
       "One study, one model, one dataset, run by the authors; records from 1991 to 1996",
-      "No measurement yet of planner latency at scale or of adoption effort",
+      "Planner timed at about 2 ms a call on one machine, not under load; adoption effort not measured",
       "No independent deployment; the comparison is an analysis of designs",
       "The survey is a narrative review by the authors of one of the systems it compares",
     ], 6.95, 2.6, 5.6, 4.0, { fontSize: 14 });

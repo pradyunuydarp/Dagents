@@ -6,8 +6,10 @@ across Data Sources That Cannot Be Pooled*. The built paper is
 [`docs/presentation/survey/`](../../presentation/survey/) follows the same order,
 with the survey's detail in a backup section.
 
-The paper proposes the Dagents design as ten principles tied to code, starting
-from GRAILS (Kulkarni and Ramanathan, AIES 2025). It tests the design on the
+The paper starts from GRAILS (Kulkarni and Ramanathan, AIES 2025). `design.tex`
+states the Dagents model and its ten principles without reference to a language or
+product. `architecture.tex` describes the implementation and compares it with the
+model, principle by principle (Table 2). The paper then tests the design on the
 stroke demo, then compares it with 290 papers, products and regulations and
 states its limits.
 

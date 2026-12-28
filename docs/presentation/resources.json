@@ -54,13 +54,13 @@
           "previewSlide": 12,
           "facts": {
             "updated": "2026-12-28",
-            "bytes": 193758,
-            "sha256": "9d32e819f8d729362447f5009d3303803d59fcd876c09294daa558a8f585ba7a",
+            "bytes": 193870,
+            "sha256": "32a9cdfce55dc2ea91a3c3c4f019315bacd20b14375d865c41d1592c1b370400",
             "slides": 38,
             "pdf": {
               "path": "docs/presentation/exports/survey-deck.pdf",
-              "bytes": 419248,
-              "sha256": "ad7182eb6eda5fa0cd62318f20f2a1c71802be3c4a733882e8aa09311ed2039b",
+              "bytes": 419777,
+              "sha256": "5c8d3b455c2acd42d2e3e6cae4577f740910c2e4ae1f81a32be637d9b4fcbcfe",
               "pages": 38,
               "settings": "319627d34f00b00b"
             },
@@ -78,15 +78,15 @@
           "id": "survey-paper",
           "kind": "pdf",
           "title": "Dagents: the proposal paper",
-          "description": "Proposes the Dagents design as ten principles tied to code, tests it on the stroke demo, and compares it with a survey of related papers, products and regulations. It also lists the design's limits. Every reference was checked against Crossref, arXiv or the publisher's page.",
+          "description": "Proposes the Dagents model as ten principles, describes the implementation and where it falls short of the model, tests it on the stroke demo, and compares it with a survey of related papers, products and regulations. It also lists the design's limits. Every reference was checked against Crossref, arXiv or the publisher's page.",
           "audience": "Researchers and reviewers",
           "note": "A draft. The venue is still to be decided.",
           "source": "docs/reports/dagents_survey_paper.pdf",
           "facts": {
             "updated": "2026-12-28",
-            "bytes": 730496,
-            "sha256": "1bb31ce792dcc62b72cdeba18f15b43e0acdee76ce4b0a266b20f3de22867ac9",
-            "pages": 28
+            "bytes": 771528,
+            "sha256": "6adbed2c00b3feecba309feedddd2d10817a206f4327e34e51aafce16d44441a",
+            "pages": 30
           }
         }
       ]

@@ -29,8 +29,8 @@ Dagents that implements it~\citep{dagents2026repo}. All of these decisions are
 made by one planner, a program that takes a description of the request and
 returns a plan. It never sees a record. The plan is carried out by a guard that
 sits next to the data, one per site, and by one more guard at the coordinator.
-If the planner cannot answer, the guard refuses. Every answer is written to a log
-that names the exact planner binary behind it.
+If the planner cannot answer, the guard refuses. What each guard decides is written to
+a log that names the exact version of the planner behind it.
 
 The starting point is GRAILS~\citep{kulkarni2025grails}, which split ethical
 restrictions away from application code in this way for one application with one
@@ -43,8 +43,9 @@ we replace the parts of GRAILS that rely on learned models with declared data an
 fixed rules, so that a plan can be recomputed from its request.
 
 \Cref{sec:grails} describes GRAILS and what changes when there is more than one
-site. \Cref{sec:design} is the proposal: ten design principles, each with the
-code that carries it out. \Cref{sec:case-study} runs it on 1,014 records from
+site. \Cref{sec:design} is the proposal, a model and ten principles stated without
+reference to any language or product. \Cref{sec:architecture} describes the system we
+built from it and compares the two. \Cref{sec:case-study} runs it on 1,014 records from
 three hospitals in the International Stroke Trial and measures what the guard
 costs in accuracy. To find out how much of this already existed, we surveyed
 \SurveyWorks{} papers, products and regulations; \cref{sec:survey} reports what

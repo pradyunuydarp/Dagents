@@ -1,218 +1,127 @@
-\section{The Dagents proposal}
+\section{The Dagents model}
 \label{sec:design}
 
-\subsection{Overview}
+This section describes the idea without reference to any language or product.
+\Cref{sec:architecture} describes the system we built from it.
 
-Each data source, be it a hospital, a database or a tenant, runs a \emph{local
-monitoring agent} (LMA). It profiles the local data, runs jobs on it and guards
-what goes in and out. A \emph{global monitoring agent} (GMA) enrols the LMAs,
-plans the rounds of a study, sends out jobs and combines what comes back. The
-agents are ordinary services that talk over HTTP with scoped bearer tokens; none
-of them is a language model. Behind both sits \code{dagentsc}, the planner.
-\Cref{fig:dagents} shows who asks whom.
+\subsection{Four roles}
 
-\begin{figure*}[t]
+A study has several \emph{sites}, each holding data it will not hand over, and a
+\emph{coordinator} that organises the work. At every site there is a \emph{guard},
+through which anything touching the data has to pass, and the coordinator has one
+too. All the guards consult a \emph{planner}. The planner answers questions and does
+nothing else. It cannot open a file or send a message, and it is shown a description
+of a request and never the data the request is about. The guards do the reverse. They
+handle data, and they have no opinions about policy (\cref{fig:model}).
+
+\begin{figure}[t]
 \centering
-\begin{adjustbox}{max width=\textwidth}
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tikzpicture}[
-  node distance=3mm and 4mm,
-  box/.style={draw=dgInk, rounded corners=2pt, align=center, font=\footnotesize, inner sep=3pt, minimum height=7mm},
-  store/.style={draw=dgInk, cylinder, shape border rotate=90, aspect=0.18, align=center, font=\scriptsize, minimum height=9mm, minimum width=12mm},
-  gate/.style={draw=dgInk, fill=dgSoft, font=\scriptsize\ttfamily, inner sep=2pt},
-  part/.style={draw=dgRule, rounded corners=3pt, inner sep=4pt},
-  arr/.style={-{Stealth[length=1.8mm]}, draw=dgInk},
-  ask/.style={-{Stealth[length=1.6mm]}, draw=dgRule, dashed},
-  lbl/.style={font=\scriptsize\itshape, text=dgInk}
-]
-% one site
-\node[store] (st) {site\\records};
-\node[gate, right=4mm of st] (read) {before\_read};
-\node[box, right=4mm of read] (job) {local job on\\guarded data};
-\node[gate, above=3mm of job] (train) {before\_train};
-\node[gate, right=4mm of job] (send) {before\_send};
-\node[part, fit=(st)(read)(job)(train)(send), label={[lbl]below:Site \(i\): its LMA and Guard (one per source)}] (site) {};
-% coordinator
-\node[box, right=14mm of send] (gma) {GMA: round plan,\\readiness, registry};
-\node[gate, below=3mm of gma] (rel) {before\_release};
-\node[box, below=3mm of rel] (cand) {candidate \(\rightarrow\) gates\\\(\rightarrow\) person approves};
-\node[part, fit=(gma)(rel)(cand), label={[lbl]below:Coordinator (GMA)}] (coord) {};
-% planner
-\node[box, below=20mm of job, minimum width=60mm, fill=dgSoft] (plan) {\code{dagentsc}: pure OCaml planners (governance, federation)};
-\draw[arr] (st) -- (read);
-\draw[arr] (read) -- (job);
-\draw[arr] (train) -- (job);
-\draw[arr] (job) -- (send);
-\draw[arr] (send) -- node[lbl, above] {counts,} node[lbl, below] {metrics} (gma.west);
-\draw[arr] (gma.north) to[bend right=30] node[lbl, above] {job + manifest digest} (train.north);
-\draw[arr] (rel) -- (cand);
-\draw[ask] (read.south) -- (read.south |- plan.north);
-\draw[ask] (send.south) -- (send.south |- plan.north);
-\draw[ask] (rel.west) -| ($(plan.north east)+(-3mm,0)$);
-\node[lbl, below=1mm of plan] {dashed: the Guard asks for a plan (JSON on standard input); no plan means deny};
+  box/.style={draw=dgInk, rounded corners=2pt, align=center, font=\footnotesize, inner sep=5pt, minimum height=9mm},
+  arr/.style={-{Stealth[length=2mm]}, draw=dgInk},
+  lbl/.style={font=\scriptsize\itshape, text=dgInk, align=center}]
+\node[box, fill=dgSoft] (pl) at (0,2.3) {\textbf{Planner}\\pure function};
+\node[box] (gd) at (0,0) {\textbf{Guard}\\side effects};
+\node[box] (rq) at (-3.3,0) {Requester\\or job};
+\node[box] (da) at (3.3,0) {Data, update\\or model};
+\node[box] (lg) at (3.3,2.3) {Log};
+\node[box] (po) at (-3.3,2.3) {Declared\\policy};
+\draw[arr] (rq.10) -- node[lbl,above] {request} (gd.170);
+\draw[arr] (gd.190) -- node[lbl,below] {what the\\plan allows} (rq.350);
+\draw[arr] (gd.110) -- node[lbl,left] {description} (pl.250);
+\draw[arr] (pl.290) -- node[lbl,right] {plan, or\\silence} (gd.70);
+\draw[arr] (da) -- (gd);
+\draw[arr] (gd.25) -- node[lbl,pos=0.72,right=1mm] {decision} (lg.south);
+\draw[arr] (po) -- (pl);
 \end{tikzpicture}
 \end{adjustbox}
-\caption{Where Dagents decides and where it enforces. The LMA at each site
-enforces three boundaries, the GMA enforces the fourth, and every Guard asks the
-same planner. The clipped model update goes from \code{before\_send} to a
-write-only update store in the GMA, which is not drawn.}
-\label{fig:dagents}
-\end{figure*}
+\caption{The model. The planner sees descriptions and policy, the guard sees data.
+Silence from the planner is treated as a refusal.}
+\label{fig:model}
+\end{figure}
 
-The code is divided by one rule. Anything that decides is written in OCaml, and
-anything that has a side effect is written in Python or Java
-(\cref{tab:layers}). The framework began as code shared between other products
-and has been released to PyPI as an alpha, version 0.1.0a1. We describe it below
-as ten principles, P1 to P10, and name the code behind each, because a principle
-that no code enforces is easy to claim.
+\subsection{A decision as a function}
 
-\begin{table*}[t]
-\centering
-\small
-\begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
-\toprule
-Layer & Language & Does & Does not \\
-\midrule
-Planners & OCaml & Validate, plan, route and render: governance, federated
-  rounds, pipeline order, model families, Kubernetes and Compose files &
-  Open connections, train models, serve HTTP \\
-Agents and services & Python & The local agent (LMA) at each source, the
-  global agent (GMA), the core, pipeline and model services; data access,
-  training, state & Contain decision rules \\
-Orchestration & Java & Control and core APIs for JVM consumers & Machine
-  learning \\
-\bottomrule
-\end{tabularx}
-\caption{The three layers of Dagents and what each one owns.}
-\label{tab:layers}
-\end{table*}
+Write \(q\) for a request and \(c\) for the policy that applies to it. The planner is a
+function \(\pi\) that returns a plan \(\pi(q, c)\). For each requested field \(f\) the
+plan contains one treatment
+\begin{equation}
+  \sigma(s_f, t, g),
+\end{equation}
+where \(s_f\) is the sensitivity that the policy gives the field, \(t\) is the trust
+placed in the requester and \(g\) is the granularity of the request. A treatment may
+return the field, coarsen it, reduce it to an aggregate, bound it, blur it or withhold
+it. The guard \(E\) turns a plan and some data \(D\) into what is let through:
+\begin{equation}
+  \mathrm{out}(q, D) =
+  \begin{cases}
+    E(\pi(q, c), D) & \text{if the planner answers,}\\
+    \varnothing & \text{otherwise.}
+  \end{cases}
+\end{equation}
 
-\subsection{Where the work happens}
+We ask four things of this arrangement. The function \(\sigma\) must be \emph{total}:
+every combination of its inputs has an answer that somebody chose. It must be
+\emph{deterministic}, depending on its arguments and on nothing hidden, so that a
+decision can be recomputed from a stored request. It must be \emph{monotone}. If
+\(w\) measures how much a treatment removes, then raising the trust may lower \(w\) or
+leave it, and raising the sensitivity may raise it or leave it. An outcome in which a
+less trusted person sees more would be a mistake whatever the table says. Finally, the
+second case above has to hold for every way in which the planner can fail to answer.
 
-\paragraph{P1. Compute at the source.} A site keeps its records in its own store
-and its own LMA reads them. In our case study every hospital has a PostgreSQL
-schema owned by a role that cannot log in. Each database operation is one
-transaction, which begins by switching to that role and checking that the switch
-took effect. A query for one hospital cannot see another's rows, and the
-coordinator's role has no rights on any hospital's schema. \Cref{tab:crosses}
-lists what the coordinator does get.
+These are ordinary properties in functional programming, and that is where the design
+takes its shape. In a declarative or functional language with algebraic data types,
+such as OCaml, Haskell or F\#, levels of trust and sensitivity are types and not
+strings, \(\sigma\) is a definition by cases, and the compiler can report a case that
+was forgotten. The first two properties then follow from how the program is written.
+The other two have to be tested. Nothing in the model depends on the choice of
+language. One without these features could implement it, with more left to tests and
+care.
 
-\paragraph{P2. Leave the learning protocol to others.} Dagents is not a federated
-optimiser. The GMA talks to a \code{FederationEngine} interface, behind which a
-runtime such as Flower or NVIDIA FLARE could sit. We ship an in-process simulator
-for tests and an HTTP engine that carries jobs to the LMAs and holds their updates
-until they are combined. How to combine them is up to the application, which
-supplies a \emph{model kind}. What Dagents keeps for itself is the question of
-who takes part and whether the result may be used.
+\subsection{Ten principles}
 
-\subsection{How a decision is made}
+Around that core we put ten principles. The first two say where work happens, the
+next five how a decision is made, and the last three what is decided and what is kept.
 
-\paragraph{P3. Separate deciding from doing.} This is GRAILS's idea and we keep
-it whole. The planner picks a strategy for each requested field without seeing a
-record. The guard applies the strategies, drops any field nobody asked for and
-writes the log entry. Tightening the policy on blood pressure means editing a
-classification. The code that reads blood pressure stays as it was.
+\paragraph{P1. Compute at the source.} Code goes to the data, and results come back.
+The coordinator learns what sites report and has no route to their records.
 
-\paragraph{P4. Make the decision a total function.} Sensitivity, trust and
-granularity are algebraic data types, and so are the strategies. The core of the
-planner is a single \code{match} over the three inputs: 27 arms covering all 45
-combinations, with no catch-all (\cref{lst:select}). Suppose someone adds a
-fourth level of sensitivity. The match stops being exhaustive, and the
-development build that our continuous integration runs on every change treats
-that warning as an error, so the change cannot be merged until each new case has
-been given an answer. A release build would only warn.
+\paragraph{P2. Leave the learning protocol to others.} How to train across sites is a
+field of its own. The model treats a training method as a replaceable part and keeps
+only the questions of who takes part and whether the result may be used.
 
-The planner does no input or output of its own, has no clock and draws no random
-numbers. When a decision depends on time, as when an old update should be thrown
-away, the caller passes in the age. The same request therefore yields the same
-plan next year, provided the binary is the same. Tests check that raising a
-requester's trust never makes the protection stricter, that a model update is
-never let through untouched, and that sensitive data is refused to an untrusted
-requester at every granularity. Protection also never weakens as sensitivity
-rises. We confirmed that on a copy of the table, but the repository does not yet
-test it.
+\paragraph{P3. Separate deciding from doing.} This is GRAILS's idea and we keep it
+whole. Changing the policy on a field leaves the code that reads the field as it was.
 
-\begin{lstlisting}[language=OCaml, float=*t, caption={Part of the strategy table in the governance planner. The full match has 27 arms and no wildcard.}, label={lst:select}]
-let select_strategy sensitivity trust granularity minimum_cohort =
-  match (sensitivity, trust, granularity) with
-  | HighSensitivity, LowTrust, (CellGrain | RowGrain | ColumnGrain
-                                | TableGrain | ModelUpdateGrain) -> Refuse
-  | HighSensitivity, ModerateTrust, (CellGrain | RowGrain) -> Redact
-  | HighSensitivity, ModerateTrust, (ColumnGrain | TableGrain) ->
-      AggregateOnly minimum_cohort
-  | HighSensitivity, ModerateTrust, ModelUpdateGrain -> AddNoise noise_scale
-  (* ... 22 more arms ... *)
-  (* An update is never released unprotected, because it is derived
-     from records rather than being one. *)
-  | LowSensitivity, HighTrust, ModelUpdateGrain -> ClipContribution clip_bound
-\end{lstlisting}
+\paragraph{P4. Make the decision a total function.} A new level of sensitivity or a new
+kind of request should be impossible to add without saying what happens in each case it
+creates.
 
-\paragraph{P5. Run the planner as its own process.} A service calls
-\code{dagentsc} with JSON on standard input and reads a plan from standard
-output. A call gets ten seconds and 16~MiB in each direction by default; a planner
-that goes over is killed along with its process group. An operator can pin the
-SHA-256 of the binary, and any other binary will not be started. We chose a
-process over a library binding so that a crash stays on its own side and either
-half can be upgraded alone. It costs a process start for every decision, and we
-have not measured what that adds up to under load.
+\paragraph{P5. Isolate the planner.} It runs apart from the code it governs, behind a
+narrow interface of plain messages, with limits on time and size. A fault in one half
+does not take down the other. A different planner that speaks the same messages could
+take its place.
 
-\paragraph{P6. No plan, no data.} The planner may be missing, too slow or
-killed. It may print something that is not a plan, or name a strategy the guard
-has never heard of. The plan may be fine and still fail on the records. In each of
-these cases the guard denies the request and logs the denial. There is no setting
-that turns this off.
+\paragraph{P6. No plan, no data.} A planner may be absent, late or wrong. In each case
+the answer is a refusal, and the refusal is recorded.
 
-\paragraph{P7. Policy is data that the application declares.} How sensitive each
-field is, which purposes are approved and how small a group may be reported all
-live in a \emph{data classification}. The application registers it. A later
-registration cannot overwrite it (the API answers \code{409}), and an agent that
-serves a site turns away a request carrying a different one, so callers cannot
-bring their own rules. The framework knows nothing about any domain. The word
-``stroke'' does not appear in it, and the stroke application registers
-itself through one file of 136 lines.
+\paragraph{P7. Policy is data that the application declares.} The mechanism knows
+nothing about medicine or banking. How sensitive a field is, which purposes are
+approved and how small a group may be reported come from the application, and a
+requester cannot bring a policy along.
 
-\subsection{What gets decided, and what is left behind}
+\paragraph{P8. Guard every place where data crosses.} There are four: when a site is
+offered work, when the work reads records, when a result leaves the site, and when a
+finished model is about to be used. The work at a site is given the guarded copy of the
+records even though it runs inside the site, because somebody else wrote it. A model
+update is treated as a granularity in its own right. It is neither a row nor a column,
+but it is computed from people's records and carries something of them, so it is
+never let through untreated, however trusted the receiver.
 
-\paragraph{P8. Guard every place where data crosses.} The guard stands at four
-points:
-\begin{itemize}
-  \item \code{before\_train}, when a site is offered a job: may it train on these
-        fields at all?
-  \item \code{before\_read}: which records and fields does the job get, and in
-        what form? The job runs on the guarded copy even though it never leaves
-        the site, because the coordinator wrote the code.
-  \item \code{before\_send}: may this result, with its counts, metrics and
-        update, leave the site?
-  \item \code{before\_release}, at the coordinator: may the finished model be
-        used?
-\end{itemize}
-Three of these ask about rows and columns, as GRAILS does. An outgoing model
-update is neither, yet it is computed from patients' records and carries
-something of them. We made it a fifth granularity. Its strategies are to clip it
-to a fixed norm or to add noise, and it never passes unprotected, however trusted
-the receiver. The clipped vector goes to a store at the coordinator that can be
-written but not read back through the API. The site's visible result holds only
-the update's size and its digest.
+\paragraph{P9. A candidate is not a release.} Training produces a candidate. Using it
+takes a separate decision with its own conditions, and a condition that could not be
+evaluated counts as failed. A person has the last word.
 
-Two checks come before any of this. The stated purpose has to be on the approved
-list, and a request about a group has to cover at least the minimum number of
-people. If either fails, every field is refused.
-
-\paragraph{P9. A candidate is not a release.} Combining updates gives a
-candidate model and nothing more. To be released it must pass its gates, and a
-gate whose metric is missing counts against it. The guard has to agree, the metrics
-must come from the study's own rounds, the model it was compared with must still
-be the one in use, and a person has to approve. A model version is a candidate,
-released, rejected or superseded, only one version is released at a time, and
-the planner decides every move between these states. The registry stores the
-answer. The coordinator also refuses to reuse a round's identifier, to accept
-results from a site that was not selected, or to combine the same round twice.
-
-\paragraph{P10. Leave a trail.} Permits and denials are both logged. A log
-record includes a SHA-256 digest of its own contents and of the record before it,
-so changing or deleting one breaks every digest that follows. An early version
-listed the hashed fields by hand and left one out, the guard's obligations, which
-could then be altered without breaking the chain; the digest is now taken over the
-whole record. A record also names the planner's version and the hash of its
-binary. Sites left out of a round are listed with the reason. Noise is derived
-from the request, which lets an auditor recompute it. That last choice has a price,
-which we come to in \cref{sec:limitations}.
+\paragraph{P10. Leave a trail.} Permits and refusals are both recorded. Each record is
+tied to the one before it and names the exact version of the logic that decided.

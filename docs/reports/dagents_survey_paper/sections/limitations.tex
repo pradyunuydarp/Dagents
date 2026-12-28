@@ -34,6 +34,15 @@ administrator's token. It does not record who gave the approval or notice if tha
 also asked for the release. An unusual request cannot be passed to a human reviewer, and
 after release nobody is watching (\cref{sec:survey-reg}).
 
+\subsection{Where the code lags the design}
+
+\Cref{sec:conformance} compares the two. The gap that matters most is in the record. Only
+what the guards decide goes into the chained log with the planner's version. The planner also
+decides who joins a round, whether results may be combined, whether the gates are passed and
+whether an approval stands, and those answers are kept with the round or the model. They can be
+looked up, but an edit to them would not be noticed and they do not say which planner gave them.
+P10 asks for more than that. Putting them in the same log is the obvious repair.
+
 \subsection{Engineering}
 
 A tampered log can be detected but not prevented, since the records are neither signed nor
@@ -48,8 +57,8 @@ premises and audits.
 \subsection{Evidence}
 
 We tested one model on one dataset from the 1990s, on the hospitals that trained it. The
-cost of 0.0005 in \cref{sec:cost} should not be carried over to anything else. We have not
-measured how fast the planner is under load, what it takes to run an agent at every site,
+cost of 0.0005 in \cref{sec:cost} should not be carried over to anything else. We have
+timed the planner on one machine and not under load. We do not know what it takes to run an agent at every site
 or how long a new team needs to adopt the framework. Nobody outside the project has
 deployed it. The survey was done by the people whose system it leads up to, and
 \cref{sec:comparison} compares designs, not measured performance.

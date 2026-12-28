@@ -5,8 +5,7 @@
 
 \Cref{tab:grails-dagents} puts the two side by side, and \cref{app:rules} compares
 their rule tables case by case. We kept the split and the three inputs. The largest
-change is the removal of learned components. Trust is a fixed formula, 0.7 times the
-weighted share of verified attributes plus 0.3 times the compliance record, and
+change is the removal of learned components. Trust is a fixed formula and
 sensitivity is whatever the application declares. Something is lost by this. A fuzzy
 or learned model can weigh evidence that our formula ignores, and a language model can
 read a new regulation while we wait for a person to update a file. We gave that up
@@ -30,13 +29,13 @@ Trust & fuzzy inference over user attributes & 0.7 \(\times\) weighted share of
 Protection profile & a language model fine-tuned on regulations & a
   classification the application declares; a caller cannot replace it \\
 Where the data is & one Privacy Vault & each source's own store \\
-Boundaries & the response to a request & \code{before\_train},
-  \code{before\_read}, \code{before\_send}, \code{before\_release} \\
-Planner & Java, in process, design patterns & OCaml, separate process, one
-  total match \\
+Checkpoints & the response to a request & offering work, reading records, sending a
+  result, releasing a model \\
+Planner & object-oriented component inside the application & pure, total function in a
+  separate process \\
 When the planner fails & not stated & deny, and record the denial \\
 Evidence & Filtering Score; plan stored in a rule base & filtering score;
-  hash-chained record naming the planner \\
+  chained record naming the planner's version \\
 Evaluation & open government data; Filtering Score & 1,014 trial records; AUC
   cost and release gates \\
 \bottomrule
@@ -113,13 +112,14 @@ and recording which logic decided. That in-between part is what we are proposing
 Dagents leaves room for the others behind its interfaces. A team that already runs them,
 and has people to join them up, may be better off doing so than adopting an alpha.
 
-\subsection{Why OCaml and not a policy language}
+\subsection{Why a general-purpose functional language}
 
 A policy language such as Cedar or Rego would have been the obvious choice for yes-or-no
 questions, and Cedar comes with proofs. Our planner has to return more than that. A plan
 gives a strategy and a reason for each field and the duties that go with them, and the
 same program also plans rounds, explains why a site was left out, moves models between
 states and writes deployment files. One typed language let us check all of it in the
-same way. The drawback is that a compliance officer who wants to read the rules has to
-read OCaml. Checking the strategy table with a solver, or generating it from a form that
+same way. That argues for a functional language with a strict compiler more than for the
+one we happened to use, which was OCaml. The drawback is that a compliance officer who
+wants to read the rules has to read a program. Checking the strategy table with a solver, or generating it from a form that
 others can edit, would help, and we have done neither.
