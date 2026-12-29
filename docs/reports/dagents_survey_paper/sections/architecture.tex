@@ -64,6 +64,8 @@ language model. The planner is a command-line program, \code{dagentsc}, and
 \begin{table*}[t]
 \centering
 \small
+\caption{The three layers of Dagents and what each one owns.}
+\label{tab:layers}
 \begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
 \toprule
 Layer & Language & Does & Does not \\
@@ -78,8 +80,6 @@ Orchestration & Java & Control and core APIs for JVM consumers & Machine
   learning \\
 \bottomrule
 \end{tabularx}
-\caption{The three layers of Dagents and what each one owns.}
-\label{tab:layers}
 \end{table*}
 
 The languages follow the split between deciding and doing (\cref{tab:layers}). The
@@ -130,6 +130,73 @@ binary, and any other binary will not be started. Starting a process for every d
 sounds expensive. On a four-core virtual machine 500 consecutive calls took a median of
 2.0~ms each and never more than 3.1~ms, which is small next to a training round. We have
 not measured it under concurrent load.
+
+\subsection{Deployment files as plans}
+\label{sec:manifests}
+
+The same split covers how a study is deployed. The operator does not write deployment
+files. They declare the components they want (an image, a kind, ports, resource limits,
+what each one waits for) and the planner compiles that declaration into Kubernetes
+objects or a Docker Compose file. This is the declarative approach of Terraform,
+Kubernetes and Nix~\citep{hashicorp_terraform_plan,kubernetes_controllers,dolstra2004nix}:
+state the result, compute a plan, and leave the applying to something else. The input is
+a typed value, the kinds of workload and the two targets are variants, and the same
+declaration always gives the same text. Rendering starts nothing.
+
+\Cref{fig:manifest} shows a new site joining a running study. For Compose the planner
+checks the whole declaration first and returns either a file or a list of reasons, never
+both. It catches, among other things, a repeated name, a port used twice, a circular
+dependency and a service that waits for something outside its project. The Kubernetes
+side renders without a check of this kind. In the stroke demo this is how a fourth
+hospital can join while the system runs: the planner renders the file for its LMA, a
+separate component starts the one service in it, and the planner decides again whether the
+new site may take part in the next round.
+
+One difference from the guard matters. The service that renders these files keeps a copy
+of the rendering rules in Python and uses it when the planner is missing (for Kubernetes,
+when it fails in any way), whereas the guard has no substitute and refuses. The tests run
+the same checks against both versions. The copy decides nothing about data.
+
+\begin{figure*}[t]
+\begin{minipage}[t]{0.50\linewidth}
+\begin{lstlisting}[frame=single, basicstyle=\ttfamily\scriptsize, title={Declaration (input)}]
+{ "planId": "add-north",
+  "target": { "kind": "compose", "placement": "merge",
+    "network": "study", "existingServices": ["gma"] },
+  "components": [ {
+    "name": "lma-north", "kind": "Deployment",
+    "image": "dagents/lma:0.1.0",
+    "ports": [ { "name": "http", "containerPort": 8010 } ],
+    "dependsOn": [ { "service": "gma",
+                     "condition": "service_healthy" } ] } ] }
+\end{lstlisting}
+\begin{lstlisting}[frame=single, basicstyle=\ttfamily\scriptsize, title={Output when \texttt{placement} is \texttt{own} instead of \texttt{merge}}]
+# No Compose file: the spec has issues.
+# lma-north: dependency_outside_project gma
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.46\linewidth}
+\begin{lstlisting}[frame=single, basicstyle=\ttfamily\scriptsize, title={Compiled Compose file (output)}]
+services:
+  "lma-north":
+    image: "dagents/lma:0.1.0"
+    expose:
+      - "8010"
+    depends_on:
+      "gma":
+        condition: service_healthy
+    networks:
+      - "study"
+    restart: unless-stopped
+networks:
+  "study": {}
+\end{lstlisting}
+\end{minipage}
+\caption{Compiling a deployment. The declaration on the left gives the file on the right,
+or, if the new site is declared as a project of its own, the reason there is no file. The
+text is what \code{dagentsc manifest compile} reads and prints.}
+\label{fig:manifest}
+\end{figure*}
 
 \subsection{Sites and stores}
 
@@ -187,6 +254,8 @@ which lets an auditor recompute it. That choice has a price, which we come to in
 \begin{table*}[t]
 \centering
 \footnotesize
+\caption{The ten principles against the test suites.}
+\label{tab:conformance}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth} Y Y@{}}
 \toprule
 Principle & What the tests exercise & Where the code falls short of the model \\
@@ -203,8 +272,6 @@ P9 Candidate and release & Each reason for refusing an approval, and a missing m
 P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind of decision in one chain; a round that does not start when its plan cannot be recorded; recovery after the coordinator is killed & Refusals made in service code are not logged, nor is the check that lets a site report its outcome rate. Records are not signed \\
 \bottomrule
 \end{tabularx}
-\caption{The ten principles against the test suites.}
-\label{tab:conformance}
 \end{table*}
 
 We went through the principles one at a time and compared them with the code and its tests

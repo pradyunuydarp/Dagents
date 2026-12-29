@@ -13,25 +13,25 @@ rows.
 \centering
 \footnotesize
 \setlength{\tabcolsep}{3pt}
+\caption{Where each family decides and enforces across the stages of a
+multi-source study. ``--'' means the family does not usually address the stage.}
+\label{tab:matrix}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth} Y Y Y Y Y >{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
 \toprule
 Family & Decision made by & Read & Train or compute & Send a result & Release a model & Planner fails \\
 \midrule
-Responsible-AI practice & people; classifiers for LLM text & LLM input and output only & design time, by people & -- & audit and documentation, by people & often open (Guardrails AI: \code{noop}) \\
-Policy engines & policy language or engine; some analysable & permit or deny; transformations inside one warehouse & IFC in a runtime & egress checks in IFC systems & -- & varies by product \\
-Privacy techniques & a person sets \(\varepsilon\); software derives the mechanism & mechanism at output, central & DP training & local DP on devices & budget management & budget spent: refuse \\
-Federated learning & code, site files, people, ledgers, XACML & site filters (FLARE) & mechanisms in the protocol & site filters; secure aggregation & organisational, by people & rarely stated (FLA3: closed) \\
-Code to data & function libraries, checkers, vendor engines, compilers & function library at each site & site review of code & thresholds; output checkers & separate, later (GRAIMatter) & some closed (DataSHIELD) \\
-Architecture & planners and declarative specifications & mediators; sidecars & -- & -- & deployment, not models & varies (Envoy closed, Gatekeeper open) \\
-Release and regulation & pipeline steps, people, law & law states principles & -- & -- & gates in pipelines; people approve & not stated \\
+Responsible-AI practice & people; classifiers for LLM text & LLM input and output only & design time, by people & -- & audit and documentation, by people & often open (Guardrails AI~\citep{guardrailsai2026onfail}: \code{noop}) \\
+Policy engines & policy language or engine~\citep{oasis2013xacml}; some analysable~\citep{cutler2024cedar} & permit or deny; transformations inside one warehouse~\citep{snowflake2026masking,databricks2026filters} & information-flow control in a runtime~\citep{yang2012language,giffin2012hails} & egress checks in the same systems & -- & varies by product~\citep{envoy2026extauthz,gatekeeper2026failing} \\
+Privacy techniques & a person sets \(\varepsilon\); software derives the mechanism~\citep{zhang2018ektelo} & mechanism at output, central~\citep{mcsherry2009privacy} & DP training~\citep{mcmahan2018learning} & local DP on devices~\citep{erlingsson2014rappor} & budget management~\citep{luo2021privacy} & budget spent: refuse~\citep{rogers2021linkedin} \\
+Federated learning & code, site files, people, ledgers, XACML & site filters (FLARE~\citep{nvidia2026flareprivacy}) & mechanisms in the protocol & site filters; secure aggregation~\citep{bonawitz2017practical} & organisational, by people & rarely stated (FLA3~\citep{zhang2026building}: closed) \\
+Code to data & function libraries, checkers, vendor engines, compilers & function library at each site & site review of code & thresholds; output checkers & separate, later (GRAIMatter~\citep{jefferson2022graimatter}) & some closed (DataSHIELD~\citep{datashield2026disclosure}) \\
+Architecture & planners and declarative specifications & mediators~\citep{wiederhold1992mediators}; sidecars~\citep{wider2023decentralized} & -- & -- & deployment, not models & varies (Envoy~\citep{envoy2026extauthz} closed, Gatekeeper~\citep{gatekeeper2026failing} open) \\
+Release and regulation & pipeline steps, people, law & law states principles~\citep{eu2016gdpr} & -- & -- & gates in pipelines~\citep{baylor2017tfx}; people approve~\citep{mlflow2026registry} & not stated \\
 \midrule
-GRAILS & a planner over three inputs & per item, one vault & -- & -- & -- & not stated \\
+GRAILS~\citep{kulkarni2025grails} & a planner over three inputs & per item, one vault & -- & -- & -- & not stated \\
 Dagents & a total, typed planner & per field, at each site & checked when offered; guarded copy & clipped or noised & gates; guard; a person & closed, recorded \\
 \bottomrule
 \end{tabularx}
-\caption{Where each family decides and enforces across the stages of a
-multi-source study. ``--'' means the family does not usually address the stage.}
-\label{tab:matrix}
 \end{table*}
 
 \subsection{Responsible-AI practice}
@@ -205,29 +205,29 @@ table~\citep{aws2026analysisrules,aws2026minagg,aws2026dp,snowflake2026policies,
 \begin{table*}[t]
 \centering
 \small
+\caption{Five ways that code-to-data systems decide what may leave a site.}
+\label{tab:fa-styles}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth} Y Y Y@{}}
 \toprule
 Style & Examples & Who decides, in what form & Where enforced \\
 \midrule
-Function library with custodian thresholds & DataSHIELD, i2b2/SHRINE, TriNetX &
+Function library with custodian thresholds & DataSHIELD~\citep{gaye2014datashield}, i2b2/SHRINE~\citep{murphy2010serving,weber2009shared}, TriNetX~\citep{palchuk2023global} &
   Library authors write non-disclosive functions; the custodian sets thresholds
-  such as \code{nfilter.subset} & Inside each function, at each site \\
-Distributed program with site review & FDA Sentinel, PCORnet, OHDSI, Personal
-  Health Train, vantage6 & Site staff approve code and sometimes results;
-  study packages set parameters such as \code{minCellCount} & At each site \\
-Trusted research environment with output checking & Five Safes, OpenSAFELY,
-  ACRO/SACRO, GRAIMatter, EHDS & Trained output checkers, written SDC rules,
+  such as \code{nfilter.subset}~\citep{datashield2026disclosure} & Inside each function, at each site \\
+Distributed program with site review & FDA Sentinel~\citep{platt2018fda}, PCORnet~\citep{fleurence2014launching}, OHDSI~\citep{hripcsak2015observational}, Personal
+  Health Train~\citep{beyan2020distributed}, vantage6~\citep{moncadatorres2021vantage6} & Site staff approve code and sometimes results;
+  study packages set parameters such as \code{minCellCount}~\citep{ohdsi2026network} & At each site \\
+Trusted research environment with output checking & Five Safes~\citep{desai2016five}, OpenSAFELY~\citep{williamson2020factors},
+  ACRO/SACRO~\citep{preen2025multi}, GRAIMatter~\citep{jefferson2022graimatter}, EHDS~\citep{eu2025ehds} & Trained output checkers, written SDC rules,
   permits & At egress from the environment \\
-Platform analysis rules & AWS Clean Rooms, Snowflake clean rooms, Ads Data Hub
+Platform analysis rules & AWS Clean Rooms~\citep{aws2026analysisrules}, Snowflake clean rooms~\citep{snowflake2026policies}, Ads Data Hub~\citep{google2026adh}
   & The data owner configures per-table rules; the vendor's engine applies them
   & In the vendor's engine \\
-Compiler or cryptography & SMCQL, Shrinkwrap, Conclave, Senate, Confidential
-  Federated Computations & Schema annotations or a data access policy; a
+Compiler or cryptography & SMCQL~\citep{bater2017smcql}, Shrinkwrap~\citep{bater2018shrinkwrap}, Conclave~\citep{volgushev2019conclave}, Senate~\citep{poddar2021senate}, Confidential
+  Federated Computations~\citep{eichner2024confidential} & Schema annotations or a data access policy; a
   compiler derives the plan & In MPC protocols or trusted hardware \\
 \bottomrule
 \end{tabularx}
-\caption{Five ways that code-to-data systems decide what may leave a site.}
-\label{tab:fa-styles}
 \end{table*}
 
 Two compilers deserve a mention because they plan, as we do. SMCQL lets the owner
@@ -310,34 +310,34 @@ is allowed a small loss, the losses add up~\citep{feng2021approval}.
 \begin{table*}[t]
 \centering
 \small
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth} >{\raggedright\arraybackslash}p{0.24\linewidth} >{\raggedright\arraybackslash}p{0.12\linewidth} Y@{}}
-\toprule
-Obligation & Provisions & Automatic? & What a program can check \\
-\midrule
-Purpose limitation & GDPR 5(1)(b); EHDS permits; DPDP s.5 & Partly & The
-  request names an approved purpose; the data asked for is in the permit \\
-Minimum necessary & GDPR 5(1)(c), 25(2); HIPAA 164.502(b), 164.514(d) & Partly &
-  Only the fields of the approved protocol leave; unrequested fields are dropped \\
-De-identified output & HIPAA 164.514(b); EHDS & Partly & Small-cell suppression,
-  minimum cohort, noise or clipping with stated parameters \\
-Automatic logs & AI Act 12; HIPAA 164.312(b) & Yes & A record for every decision,
-  with its inputs, plan and outcome, and tamper evidence \\
-Version of the deciding logic & AI Act 12(2)(a) and Annex IV (supports) & Yes &
-  The hash or version of the code that decided, in each record \\
-Testing against fixed thresholds & AI Act 9(8); FDA PCCP & Yes, once set & Each
-  metric is present and meets its threshold; a missing metric blocks \\
-Controlled model change & AI Act 43(4); FD\&C Act 515C; FDA PCCP & Partly & The
-  candidate stays inside the authorised envelope; every status change is recorded \\
-Human oversight & AI Act 14; GDPR 22(3) & Partly & An approval exists; the approver
-  is named and is not the requester \\
-Fail-safe behaviour & AI Act 15(4) & Partly & Deny when a dependency fails \\
-Impact assessment & GDPR 35; AI Act 27 & No & Only that one is on file \\
-\bottomrule
-\end{tabularx}
 \caption{Obligations, where they are written, and what a program can check per
 request or per release. ``Partly'' means a program can enforce a decision a
 person made in advance.}
 \label{tab:obligations}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth} >{\raggedright\arraybackslash}p{0.24\linewidth} >{\raggedright\arraybackslash}p{0.12\linewidth} Y@{}}
+\toprule
+Obligation & Provisions & Automatic? & What a program can check \\
+\midrule
+Purpose limitation & GDPR 5(1)(b)~\citep{eu2016gdpr}; EHDS permits~\citep{eu2025ehds}; DPDP s.5~\citep{india2023dpdp} & Partly & The
+  request names an approved purpose; the data asked for is in the permit \\
+Minimum necessary & GDPR 5(1)(c), 25(2)~\citep{eu2016gdpr}; HIPAA 164.502(b), 164.514(d)~\citep{ecfr2026part164,hhs2026minimum} & Partly &
+  Only the fields of the approved protocol leave; unrequested fields are dropped \\
+De-identified output & HIPAA 164.514(b)~\citep{ecfr2026part164,hhs2012deidentification}; EHDS~\citep{eu2025ehds} & Partly & Small-cell suppression,
+  minimum cohort, noise or clipping with stated parameters \\
+Automatic logs & AI Act 12~\citep{eu2024aiact}; HIPAA 164.312(b)~\citep{ecfr2026part164} & Yes & A record for every decision,
+  with its inputs, plan and outcome, and tamper evidence \\
+Version of the deciding logic & AI Act 12(2)(a) and Annex IV (supports)~\citep{eu2024aiact} & Yes &
+  The hash or version of the code that decided, in each record \\
+Testing against fixed thresholds & AI Act 9(8)~\citep{eu2024aiact}; FDA PCCP~\citep{fda2024pccp} & Yes, once set & Each
+  metric is present and meets its threshold; a missing metric blocks \\
+Controlled model change & AI Act 43(4)~\citep{eu2024aiact}; FD\&C Act 515C~\citep{usc2022pccp}; FDA PCCP~\citep{fda2024pccp} & Partly & The
+  candidate stays inside the authorised envelope; every status change is recorded \\
+Human oversight & AI Act 14~\citep{eu2024aiact}; GDPR 22(3)~\citep{eu2016gdpr} & Partly & An approval exists; the approver
+  is named and is not the requester \\
+Fail-safe behaviour & AI Act 15(4)~\citep{eu2024aiact} & Partly & Deny when a dependency fails \\
+Impact assessment & GDPR 35~\citep{eu2016gdpr}; AI Act 27~\citep{eu2024aiact} & No & Only that one is on file \\
+\bottomrule
+\end{tabularx}
 \end{table*}
 
 \Cref{tab:obligations} goes through what the law asks for and how much of it a program

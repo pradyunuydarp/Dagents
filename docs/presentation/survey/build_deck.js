@@ -15,6 +15,8 @@ const React = require("react");
 const ReactDOMServer = require("react-dom/server");
 const sharp = require("sharp");
 const Lu = require("react-icons/lu");
+const refs = require("./refs.js");
+const { cite } = refs;
 
 const OUT = process.argv[2] || "dagents-survey-and-design.pptx";
 
@@ -127,14 +129,14 @@ function card(slide, x, y, w, h, opts = {}) {
 }
 
 function text(slide, str, x, y, w, h, opts = {}) {
-  slide.addText(str, { x, y, w, h, fontFace: "Calibri", fontSize: 14, color: HEX.ink, valign: "top", margin: 0, isTextBox: true, ...opts });
+  slide.addText(cite(str), { x, y, w, h, fontFace: "Calibri", fontSize: 14, color: HEX.ink, valign: "top", margin: 0, isTextBox: true, ...opts });
 }
 
 function bullets(slide, items, x, y, w, h, opts = {}) {
   const runs = items.map((it, i) => {
     const t = typeof it === "string" ? [{ text: it }] : it;
     return t.map((r, j) => ({
-      text: r.text,
+      text: cite(r.text),
       options: { bullet: j === 0 ? { indent: 14 } : undefined, breakLine: j === t.length - 1 && i < items.length - 1, bold: r.bold, color: r.color, paraSpaceAfter: 6 },
     }));
   }).flat();
@@ -159,8 +161,8 @@ async function iconRow(slide, iconName, head, body, x, y, w, opts = {}) {
 
 function table(slide, header, rows, x, y, w, colW, opts = {}) {
   const fs = opts.fontSize || 12;
-  const head = header.map((h) => ({ text: h, options: { bold: true, color: HEX.ink, fill: { color: HEX.soft }, fontSize: fs } }));
-  const body = rows.map((r) => r.map((c) => (typeof c === "object" && c !== null && c.text !== undefined ? c : { text: String(c), options: { fontSize: fs } })));
+  const head = header.map((h) => ({ text: cite(h), options: { bold: true, color: HEX.ink, fill: { color: HEX.soft }, fontSize: fs } }));
+  const body = rows.map((r) => r.map((c) => (typeof c === "object" && c !== null && c.text !== undefined ? { ...c, text: cite(c.text) } : { text: cite(c), options: { fontSize: fs } })));
   slide.addTable([head, ...body], {
     x, y, w, colW, fontFace: "Calibri", fontSize: fs, color: HEX.ink, valign: "middle",
     border: { type: "solid", pt: 0.75, color: HEX.hair }, fill: { color: HEX.white },
@@ -168,11 +170,21 @@ function table(slide, header, rows, x, y, w, colW, opts = {}) {
   });
 }
 
+// Numbered captions, "Table 3. ..." and "Figure 2. ...", placed above what they name.
+const counters = { Table: 0, Figure: 0 };
+function caption(slide, kind, str, opts = {}) {
+  counters[kind] += 1;
+  slide.addText([{ text: `${kind} ${counters[kind]}. `, options: { bold: true } }, { text: cite(str) }], {
+    x: opts.x ?? M, y: opts.y ?? 1.52, w: opts.w ?? W - 2 * M, h: opts.h ?? 0.3, fontFace: "Calibri", fontSize: opts.fontSize ?? 13,
+    color: HEX.ink, valign: "top", margin: 0, isTextBox: true, objectName: "caption",
+  });
+}
+
 function notes(slide, str) {
   slide.addNotes(str.replace(/\s+/g, " ").trim());
 }
 
-module.exports = { pres, THEME, HEX, C, W, M, icon, chip, content, card, text, bullets, pill, iconRow, table, notes, OUT };
+module.exports = { pres, THEME, HEX, C, W, M, icon, chip, content, card, text, bullets, pill, iconRow, table, caption, cite, refs, notes, OUT };
 
 // Slides are added in slides.js, so this file stays the place for the frame.
 if (require.main === module) {

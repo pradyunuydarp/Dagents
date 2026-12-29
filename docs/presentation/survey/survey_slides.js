@@ -4,15 +4,16 @@
 const FAMILIES = require("./families.js");
 
 async function rules(k) {
-  const { content, table, text, notes, M, W, HEX } = k;
+  const { content, table, text, notes, caption, M, W, HEX } = k;
   const s = content("The question", "The rules", "The rules behind the answers apply per request or per release");
+  caption(s, "Table", "Legal requirements that a governance layer has to turn into checks.");
   table(s, ["Requirement", "Where it is written", "When it is checked"], [
-    ["Purpose limitation and data minimisation", "GDPR, Article 5(1)(b) and (c)", "each use of personal data"],
-    ["Minimum necessary use and disclosure", "HIPAA Privacy Rule, 45 CFR 164.502(b) and 164.514(d)", "each use or disclosure"],
-    ["Data protection by design and by default", "GDPR, Article 25", "design, and each processing default"],
-    ["Automatic logs of a high-risk AI system", "EU AI Act, Article 12", "over the system's lifetime"],
-    ["Human oversight of a high-risk AI system", "EU AI Act, Article 14", "each use the system supports"],
-    ["Planned, controlled changes to a learning device", "FDA guidance on Predetermined Change Control Plans (December 2024)", "each model change"],
+    ["Purpose limitation and data minimisation", "GDPR, Article 5(1)(b) and (c) {{eu2016gdpr}}", "each use of personal data"],
+    ["Minimum necessary use and disclosure", "HIPAA Privacy Rule, 45 CFR 164.502(b) and 164.514(d) {{ecfr2026part164}}", "each use or disclosure"],
+    ["Data protection by design and by default", "GDPR, Article 25 {{eu2016gdpr}}", "design, and each processing default"],
+    ["Automatic logs of a high-risk AI system", "EU AI Act, Article 12 {{eu2024aiact}}", "over the system's lifetime"],
+    ["Human oversight of a high-risk AI system", "EU AI Act, Article 14 {{eu2024aiact}}", "each use the system supports"],
+    ["Planned, controlled changes to a learning device", "FDA guidance on Predetermined Change Control Plans, December 2024 {{fda2024pccp}}", "each model change"],
   ], M, 1.95, W - 2 * M, [4.1, 5.0, W - 2 * M - 9.1], { fontSize: 13, rowH: 0.55 });
   text(s, "Design-time methods and audits help, but a rule checked per request needs a decision made per request, and a record of it.", M, 5.95, W - 2 * M, 0.6, { fontSize: 14, color: HEX.grey });
   notes(s, `Exact provisions are in the paper's references. These are the requirements a governance layer has to turn
@@ -20,9 +21,10 @@ async function rules(k) {
 }
 
 async function caseStudy(k) {
-  const { pres, content, card, text, bullets, notes, table, pill, M, W, HEX, C } = k;
+  const { pres, content, card, text, bullets, notes, table, caption, pill, M, W, HEX, C } = k;
   {
     const s = content("Case study and demo", "Release", "The release gates stopped a model with too small a gain");
+    caption(s, "Table", "The five release gates and the candidate's results {{dagents2026repo}}.");
     const gates = [
       ["discrimination", "AUC 0.786", "at least 0.7", "pass"],
       ["improves on the model in use", "AUC 0.786", "at least 0.777 + 0.02", "fail"],
@@ -42,6 +44,7 @@ async function caseStudy(k) {
   }
   {
     const s = content("Case study and demo", "Cost", "In this study the Guard cost 0.0005 AUC");
+    caption(s, "Figure", "AUC of one candidate on each hospital's exact and guarded records {{dagents2026repo}}. The axis starts at 0.70.");
     s.addChart(pres.charts.BAR, [
       { name: "Scored on exact records", labels: ["United Kingdom (524)", "Italy (292)", "Switzerland (198)"], values: [0.7594, 0.8117, 0.8185] },
       { name: "Scored on guarded records", labels: ["United Kingdom (524)", "Italy (292)", "Switzerland (198)"], values: [0.7593, 0.8115, 0.8184] },
@@ -52,7 +55,7 @@ async function caseStudy(k) {
       valAxisMinVal: 0.7, valAxisMaxVal: 0.85, valAxisLabelFormatCode: "0.00", valAxisLabelFontSize: 11, catAxisLabelFontSize: 12,
       valAxisLabelFontFace: "+mn-lt", catAxisLabelFontFace: "+mn-lt", catAxisLabelColor: HEX.grey, valAxisLabelColor: HEX.grey,
       valGridLine: { color: "D5D9DD", size: 0.5 }, catGridLine: { style: "none" },
-      showTitle: true, title: "The same candidate at each hospital", titleFontSize: 14, titleFontFace: "+mn-lt", titleColor: HEX.ink,
+      showTitle: false,
     });
     card(s, 8.6, 1.95, 4.13, 2.3);
     text(s, "0.7864 → 0.7859", 8.82, 2.1, 3.7, 0.8, { fontSize: 28, fontFace: "Cambria", bold: true, valign: "middle" });
@@ -87,7 +90,7 @@ async function caseStudy(k) {
 }
 
 async function related(k) {
-  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
+  const { pres, content, card, text, bullets, notes, table, caption, M, W, HEX } = k;
   pres.addSection({ title: "Related work" });
   {
     const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Related work" });
@@ -99,9 +102,10 @@ async function related(k) {
   }
   {
     const s = content("Related work", "Overview", "Where each field decides and enforces");
+    caption(s, "Table", "The usual practice in each field, at each stage of a study.");
     const stages = ["Read", "Compute or train", "Send a result", "Release a model", "Leaves evidence"];
     const rows = FAMILIES.matrix.map((r) => [
-      { text: r[0], options: { bold: r[0] === "Dagents" || r[0] === "GRAILS" } },
+      { text: r[0], options: { bold: /^(Dagents|GRAILS)/.test(r[0]) } },
       ...r.slice(1).map((c) => ({ text: c, options: { align: "center", fontSize: 12, color: c === "—" ? HEX.grey : HEX.ink } })),
     ]);
     table(s, ["Field", ...stages], rows, M, 1.9, W - 2 * M, [3.4, ...stages.map(() => (W - 2 * M - 3.4) / stages.length)], { fontSize: 12, rowH: 0.42 });
@@ -110,6 +114,7 @@ async function related(k) {
   }
   {
     const s = content("Related work", "Closest work", "Six systems that already do part of this");
+    caption(s, "Table", "The systems nearest to Dagents.");
     table(s, ["System", "What it already does", "What it leaves out"], FAMILIES.nearest, M, 1.95, W - 2 * M, [3.0, 4.9, W - 2 * M - 7.9], { fontSize: 13, rowH: 0.62 });
     notes(s, `If you only need to control who takes part in federated training, look at FLA3 first. If you need yes-or-no access
       decisions with proofs, use Cedar. We borrowed ideas from most of the systems on this slide.`);
@@ -128,11 +133,12 @@ async function related(k) {
 }
 
 async function discussion(k) {
-  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
+  const { pres, content, card, text, bullets, notes, table, caption, M, W, HEX } = k;
   pres.addSection({ title: "Discussion" });
   {
     const s = content("Discussion", "GRAILS", "Dagents next to GRAILS");
-    table(s, ["", "GRAILS", "Dagents"], [
+    caption(s, "Table", "GRAILS and Dagents compared.");
+    table(s, ["", "GRAILS {{kulkarni2025grails}}", "Dagents {{dagents2026repo}}"], [
       ["Inputs", "sensitivity × trust × granularity", "the same, plus approved purpose and minimum cohort as request-level checks"],
       ["Granularities", "cell, row, column, table", "the same, plus model update"],
       ["Strategies", "one or more SDC techniques per case", "exactly one of seven strategies per case"],
@@ -151,6 +157,7 @@ async function discussion(k) {
   }
   {
     const s = content("Discussion", "Debts", "What we borrowed, and where the source is better");
+    caption(s, "Table", "What Dagents takes from each field, how it differs, and where the field is stronger.");
     table(s, ["Field", "Dagents takes", "Dagents differs", "The field is stronger at"], FAMILIES.compare, M, 1.85, W - 2 * M, [2.6, 3.3, 3.3, W - 2 * M - 9.2], { fontSize: 11, rowH: 0.6 });
     notes(s, FAMILIES.compareNotes);
   }
@@ -194,7 +201,7 @@ async function discussion(k) {
 }
 
 async function backup(k) {
-  const { pres, content, card, text, bullets, notes, table, M, W, HEX } = k;
+  const { pres, content, card, text, bullets, notes, table, caption, M, W, HEX } = k;
   pres.addSection({ title: "Backup" });
   {
     const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Backup" });
@@ -255,4 +262,25 @@ async function backup(k) {
   }
 }
 
-module.exports = { rules, caseStudy, related, discussion, backup };
+// The reference list, in the order the slides cite. Runs last, when every slide has cited.
+function references(k) {
+  const { pres, content, M, W, HEX, refs } = k;
+  const all = refs.list();
+  const perColumn = 10;
+  const pages = Math.ceil(all.length / (2 * perColumn));
+  const cw = (W - 2 * M - 0.4) / 2;
+  pres.addSection({ title: "References" });
+  for (let p = 0; p < pages; p++) {
+    const s = content("References", "References", `References (${p + 1} of ${pages})`);
+    for (let c = 0; c < 2; c++) {
+      const start = (2 * p + c) * perColumn;
+      const items = all.slice(start, start + perColumn);
+      if (!items.length) continue;
+      s.addText(items.map((r, i) => ({ text: `[${r.n}] ${r.text}`, options: { breakLine: i < items.length - 1, paraSpaceAfter: 4 } })), {
+        x: M + c * (cw + 0.4), y: 1.55, w: cw, h: 5.35, fontFace: "Calibri", fontSize: 10, color: HEX.ink, valign: "top", margin: 0, isTextBox: true,
+      });
+    }
+  }
+}
+
+module.exports = { references, rules, caseStudy, related, discussion, backup };

@@ -32,6 +32,10 @@ low-sensitivity field.
 \begin{table*}[t]
 \centering
 \small
+\caption{Decisions of the Guard at one hospital, from the demo's governance
+endpoint. The table request for 5 subjects is denied because 5 is below the
+minimum cohort of 20.}
+\label{tab:probe}
 \begin{tabularx}{\linewidth}{@{}Y l l l l@{}}
 \toprule
 Request & \code{systolic\_bp} (high) & \code{age\_band} (medium) & \code{onset\_on\_waking} (low) & Decision \\
@@ -43,10 +47,6 @@ Verified, table, 5 subjects & refuse & refuse & refuse & deny \\
 Verified, model update & clip\_contribution:1 & clip\_contribution:1 & clip\_contribution:1 & narrow \\
 \bottomrule
 \end{tabularx}
-\caption{Decisions of the Guard at one hospital, from the demo's governance
-endpoint. The table request for 5 subjects is denied because 5 is below the
-minimum cohort of 20.}
-\label{tab:probe}
 \end{table*}
 
 \subsection{The study}
@@ -77,6 +77,8 @@ published data.
 \begin{table}[t]
 \centering
 \footnotesize
+\caption{What crosses from a hospital to the coordinator in the demo.}
+\label{tab:crosses}
 \begin{tabularx}{\linewidth}{@{}Y Y@{}}
 \toprule
 Crosses to the coordinator & Stays at the hospital \\
@@ -92,8 +94,6 @@ Whether the audit chain verifies, and how many decisions it holds & The
 decisions in that chain \\
 \bottomrule
 \end{tabularx}
-\caption{What crosses from a hospital to the coordinator in the demo.}
-\label{tab:crosses}
 \end{table}
 
 \Cref{tab:crosses} separates what reaches the coordinator from what does not.

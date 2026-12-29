@@ -31,7 +31,11 @@
 \usepackage{adjustbox}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
-\usepackage[authoryear,round]{natbib}
+% Numbered citations through BibTeX, as \cite gives in the authors' template.
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{caption}
+\captionsetup[table]{position=top}
+\renewcommand{\arraystretch}{1.12}
 \usepackage{xurl}
 % --- end of additions ---
 \usepackage{hyperref}
@@ -70,7 +74,7 @@
 \setlength{\emergencystretch}{3em}
 \raggedbottom
 \renewcommand{\bibfont}{\small}
-\newcommand{\SurveyWorks}{291}
+\newcommand{\SurveyWorks}{294}
 
 \begin{document}
 
@@ -105,7 +109,7 @@ enforcement, typed planning
 \input{sections/limitations}
 \input{sections/conclusion}
 
-\bibliographystyle{plainnat}
+\bibliographystyle{unsrtnat}
 % Loose spacing in the narrow columns keeps long names and URLs inside them.
 \begingroup\sloppy
 \bibliography{dagents_survey_paper}

@@ -15,9 +15,11 @@ back.
 \begin{table*}[t]
 \centering
 \small
+\caption{GRAILS and Dagents compared.}
+\label{tab:grails-dagents}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth} Y Y@{}}
 \toprule
- & GRAILS & Dagents \\
+ & GRAILS~\citep{kulkarni2025grails} & Dagents~\citep{dagents2026repo} \\
 \midrule
 Inputs & sensitivity \(\times\) trust \(\times\) granularity & the same, with
   approved purpose and minimum cohort as request-level checks \\
@@ -40,8 +42,6 @@ Evaluation & open government data; Filtering Score & 1,014 trial records; AUC
   cost and release gates \\
 \bottomrule
 \end{tabularx}
-\caption{GRAILS and Dagents compared.}
-\label{tab:grails-dagents}
 \end{table*}
 
 \subsection{What we borrowed, and from whom}
@@ -49,41 +49,41 @@ Evaluation & open government data; Filtering Score & 1,014 trial records; AUC
 \begin{table*}[t]
 \centering
 \footnotesize
+\caption{What Dagents takes from each family, how it differs, and where the
+family is stronger.}
+\label{tab:families}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.13\linewidth} Y Y Y@{}}
 \toprule
 Family & Dagents takes & Dagents differs & The family is stronger at \\
 \midrule
-Responsible AI & GRAILS's table; deterministic allow or deny with a reason
-  (CaMeL, AgentSpec); append-only evidence & enforces per request on typed data
+Responsible AI & GRAILS's table~\citep{kulkarni2025grails}; deterministic allow or deny with a reason
+  (CaMeL~\citep{debenedetti2026defeating}, AgentSpec~\citep{wang2026agentspec}); append-only evidence & enforces per request on typed data
   at each source & fairness measurement, documentation, external review, free
   text \\
-Policy engines & the PDP/PEP split; a deny-biased enforcement point; purpose
-  binding & decides a per-field transformation outside the store; enforces at
-  independent sources & formal analysis (Cedar), staged roll-out of rules,
-  tamper-proof logs \\
-Privacy techniques & generalisation, suppression, minimum-frequency rules,
-  clipping, noise & chooses the strategy from trust, purpose and granularity &
-  provable bounds, privacy accounting, unpredictable noise \\
-Federated learning & rounds, quorum, clipping; delegates the protocol &
-  one typed planner for fields, participation and release & secure aggregation,
-  robust aggregation, attestation, scale \\
-Code to data & site enforcement (DataSHIELD); typed planning (SMCQL,
-  Conclave); minimum counts & one rule set for reads, updates and release &
-  output checking by people, model attack tests, cross-query budgets, MPC and
+Policy engines & the split between decision and enforcement points~\citep{yavatkar2000framework}; a deny-biased enforcement point~\citep{oasis2013xacml}; purpose
+  binding~\citep{agrawal2002hippocratic} & decides a per-field transformation outside the store; enforces at
+  independent sources & formal analysis (Cedar~\citep{cutler2024cedar}), staged roll-out of rules~\citep{meta2024purpose},
+  provable logs~\citep{crosby2009efficient} \\
+Privacy techniques & generalisation, suppression, minimum-frequency rules~\citep{hundepool2012statistical},
+  clipping, noise~\citep{dwork2006calibrating} & chooses the strategy from trust, purpose and granularity &
+  provable bounds~\citep{dwork2014algorithmic}, privacy accounting~\citep{rogers2021linkedin}, unpredictable noise \\
+Federated learning & rounds, quorum, clipping~\citep{mcmahan2017communication,bonawitz2019towards,mcmahan2018learning}; delegates the protocol &
+  one typed planner for fields, participation and release & secure aggregation~\citep{bonawitz2017practical},
+  robust aggregation~\citep{blanchard2017machine}, attestation~\citep{eichner2024confidential}, scale \\
+Code to data & site enforcement (DataSHIELD~\citep{gaye2014datashield}); typed planning (SMCQL~\citep{bater2017smcql},
+  Conclave~\citep{volgushev2019conclave}); minimum counts & one rule set for reads, updates and release &
+  output checking by people~\citep{opensafely2026release}, model attack tests~\citep{jefferson2022graimatter}, cross-query budgets, MPC and
   trusted hardware, permits \\
-Architecture & code to data; plan before acting; functional core;
-  out-of-process engines & applies them to disclosure and release across
-  organisations & formal semantics (NetKAT), reproducible builds (Nix),
-  reconciliation (Kubernetes) \\
-Release and regulation & gates against fixed thresholds; a missing metric
+Architecture & code to data~\citep{dean2008mapreduce}; plan before acting~\citep{selinger1979access}; functional core~\citep{bernhardt2012boundaries};
+  out-of-process engines~\citep{opa_deploy} & applies them to disclosure and release across
+  organisations & formal semantics (NetKAT~\citep{anderson2014netkat}), reproducible builds (Nix~\citep{dolstra2004nix}),
+  reconciliation (Kubernetes~\citep{kubernetes_controllers}) \\
+Release and regulation & gates against fixed thresholds~\citep{baylor2017tfx}; a missing metric
   blocks; logs & the planner decides every status change and names itself in
-  each record & monitoring after release, staged deployment, drift control,
-  separation of duties \\
+  each record & monitoring after release, staged deployment~\citep{aws2026sagemakershadow}, drift control~\citep{feng2021approval},
+  separation of duties~\citep{fed2011sr117} \\
 \bottomrule
 \end{tabularx}
-\caption{What Dagents takes from each family, how it differs, and where the
-family is stronger.}
-\label{tab:families}
 \end{table*}
 
 \Cref{tab:families} lists the debts. Its last column matters more than the others to

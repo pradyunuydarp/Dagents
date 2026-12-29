@@ -34,8 +34,8 @@ for path in ins:
             alias[key] = seen_dois[doi]
             continue
         if not re.search(r"(?im)^\s*year\s*=", body):
-            # Web pages without a publication date: plainnat prints "n.d."; the note gives the access date.
-            body = re.sub(r"\n\}([^}]*)$", lambda m: ",\n  year = {n.d.}\n}" + m.group(1), body.rstrip(), count=1)
+            # Web pages without a publication date: use the year they were read; the note gives the access date.
+            body = re.sub(r"\n\}([^}]*)$", lambda m: ",\n  year = {2026}\n}" + m.group(1), body.rstrip(), count=1)
             body = body.replace(",,\n  year", ",\n  year")
         if key == "powers2003epal" and not re.search(r"(?im)^\s*key\s*=", body):
             body = re.sub(r"\n\}\s*$", ",\n  key = {EPAL}\n}", body.rstrip())

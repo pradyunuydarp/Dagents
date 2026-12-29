@@ -5,7 +5,7 @@
 const survey = require("./survey_slides.js");
 
 async function build(k) {
-  const { pres, HEX, M, W, chip, content, card, text, bullets, pill, iconRow, table, notes } = k;
+  const { pres, HEX, M, W, chip, content, card, text, bullets, pill, iconRow, table, caption, cite, notes } = k;
 
   // ------------------------------------------------------------ opening
   pres.addSection({ title: "The question" });
@@ -44,6 +44,7 @@ async function build(k) {
   pres.addSection({ title: "GRAILS" });
   {
     const s = content("GRAILS", "Starting point", "GRAILS separates deciding from enforcing");
+    caption(s, "Figure", "The two parts of GRAILS, simplified from Figure 1 of {{kulkarni2025grails}}.");
     // Guard
     card(s, M, 2.0, 5.2, 3.9, { fill: HEX.white });
     text(s, "Ethical Guard (runtime): enforces", M + 0.25, 2.15, 4.8, 0.4, { fontSize: 15, bold: true });
@@ -60,7 +61,7 @@ async function build(k) {
     text(s, "request", 6.0, 3.0, 1.3, 0.3, { fontSize: 12, color: HEX.grey, align: "center" });
     s.addShape(pres.shapes.LINE, { x: 5.9, y: 4.4, w: 1.5, h: 0, line: { color: HEX.ink, width: 1.25, beginArrowType: "triangle" } });
     text(s, "restriction plan", 5.85, 4.5, 1.6, 0.3, { fontSize: 12, color: HEX.grey, align: "center" });
-    text(s, "Kulkarni and Ramanathan, AIES 2025. Proof of concept in Java on the Karnataka At a Glance open government dataset: 30 districts, 17 domains, more than 1,200 attributes.", M, 6.2, W - 2 * M, 0.6, { fontSize: 13, color: HEX.grey });
+    text(s, "Kulkarni and Ramanathan, AIES 2025 {{kulkarni2025grails}}. Proof of concept in Java on the Karnataka At a Glance open government dataset: 30 districts, 17 domains, more than 1,200 attributes.", M, 6.2, W - 2 * M, 0.6, { fontSize: 13, color: HEX.grey });
     notes(s, `GRAILS, by Apurva Kulkarni and Chandrashekar Ramanathan at IIIT Bangalore, AIES 2025. Its main move is to
       keep ethical constraints out of the application's functional code. The Rails decide; the Guard enforces.
       The paper compares the Restriction Planner to a database query planner. This split is the starting point
@@ -77,7 +78,7 @@ async function build(k) {
       text(s, b, x + 0.2, 3.05, 3.3, 0.5, { fontSize: 13, color: HEX.grey });
       x += 4.05;
     }
-    text(s, "3 × 3 × 4 = 36 combinations, each mapped to statistical disclosure control techniques:", M, 4.05, W - 2 * M, 0.4, { fontSize: 16, bold: true });
+    text(s, "3 × 3 × 4 = 36 combinations, each mapped to statistical disclosure control techniques {{kulkarni2025grails,hundepool2012statistical}}:", M, 4.05, W - 2 * M, 0.4, { fontSize: 16, bold: true });
     const techs = ["cell suppression", "top and bottom coding", "microaggregation", "generalisation", "binning", "full and partial masking", "noise injection", "differential privacy"];
     x = M; let y = 4.6;
     for (const t of techs) {
@@ -126,6 +127,7 @@ async function build(k) {
   }
   {
     const s = content("The Dagents design", "Architecture", "A local agent at each source, one coordinator, one planner");
+    caption(s, "Figure", "Where Dagents decides and where it enforces, in the stroke demo {{dagents2026repo}}.");
     const sites = [["United Kingdom", "524 records"], ["Italy", "292 records"], ["Switzerland", "198 records"]];
     let y = 1.95;
     for (const [n, c] of sites) {
@@ -175,6 +177,7 @@ async function build(k) {
   }
   {
     const s = content("The Dagents design", "P8", "Four boundaries, one decision model");
+    caption(s, "Figure", "The steps of a study, the boundary each one crosses and the agent that guards it.");
     const steps = [["Accept the job", "before_train", "LMA"], ["Read local data", "before_read", "LMA"], ["Train or compute", "", ""], ["Send the result", "before_send", "LMA"], ["Release a candidate", "before_release", "GMA"]];
     const bw = 2.2; const gap = (W - 2 * M - 5 * bw) / 4;
     steps.forEach(([h, gname, who], i) => {
@@ -199,6 +202,7 @@ async function build(k) {
   }
   {
     const s = content("The Dagents design", "P4", "The rule table is a total function");
+    caption(s, "Figure", "Part of the strategy table in the governance planner {{dagents2026repo}}.");
     const code = [
       "let select_strategy sensitivity trust granularity minimum_cohort =",
       "  match (sensitivity, trust, granularity) with",
@@ -230,6 +234,7 @@ async function build(k) {
   }
   {
     const s = content("The Dagents design", "P4 and P8", "The whole table: one strategy per case");
+    caption(s, "Table", "Dagents's strategy for each sensitivity, trust and granularity. The inputs are GRAILS's {{kulkarni2025grails}}, plus the model update.", { y: 1.45 });
     const sens = [["High", "H"], ["Medium", "M"], ["Low", "L"]];
     const trusts = [["Low", "L"], ["Moderate", "M"], ["High", "H"]];
     const grains = ["cell", "row", "column", "table", "update"];
@@ -251,7 +256,8 @@ async function build(k) {
         });
       });
     });
-    text(s, "Rows: sensitivity of the field. Colour is the decision class only: green returns the field unchanged, amber narrows it, red withholds it.", M, 3.85, W - 2 * M, 0.5, { fontSize: 13, color: HEX.grey });
+    text(s, "Rows: sensitivity of the field. Colour is the decision class only: green returns the field unchanged, amber narrows it, red withholds it.", M, 3.7, W - 2 * M, 0.3, { fontSize: 13, color: HEX.grey });
+    caption(s, "Table", "What each strategy does.", { y: 4.1 });
     table(s, ["Strategy", "Effect"], [
       ["allow", "returns the field unchanged"], ["gen", "generalises it (level 1 rounds a number to the nearest 10)"], ["redact", "removes the field"],
       ["agg", "returns only aggregates over at least the minimum cohort"], ["clip / noise", "bounds an update's norm to 1.0 / adds Gaussian noise of scale 0.5"], ["refuse", "withholds the field"],
@@ -268,7 +274,7 @@ async function build(k) {
     let y = 2.95;
     for (const f of fails) { pill(s, "deny", "deny", M + 0.22, y, 0.8, 0.32); text(s, f, M + 1.2, y, 4.2, 0.6, { fontSize: 14 }); y += 0.65; }
     card(s, 6.53, 1.95, 6.2, 4.7);
-    text(s, "One audit record per decision", 6.75, 2.1, 5.8, 0.4, { fontSize: 16, bold: true });
+    caption(s, "Table", "One audit record per decision.", { x: 6.75, y: 2.1, w: 5.8, h: 0.4, fontSize: 16 });
     table(s, ["Field", "Holds"], [
       ["request, boundary", "who asked and at which boundary; or which round or model version"],
       ["decision, reasons", "permit, narrow or deny, and why"],
@@ -286,6 +292,7 @@ async function build(k) {
   }
   {
     const s = content("The Dagents design", "P9", "A candidate is not a release");
+    caption(s, "Figure", "The states of a model version. The planner decides every move.");
     const st = [["candidate", "narrow"], ["released", "permit"], ["rejected", "deny"], ["superseded", null]];
     const sx = [M, 4.9, 4.9, 9.2];
     const sy = [2.6, 2.0, 3.6, 2.0];
@@ -306,6 +313,43 @@ async function build(k) {
       controller also refuses a reused round id, a result from a site the plan did not select, and a second
       aggregation of the same round.`);
   }
+  {
+    const s = content("The Dagents design", "Beyond governance", "Deployment files are plans too");
+    caption(s, "Figure", "Compiling a deployment: what dagentsc manifest compile reads and prints {{dagents2026repo}}.");
+    const mono = { fontFace: "Courier New", fontSize: 11, color: HEX.ink, fill: { color: HEX.white }, line: { color: HEX.hair, width: 0.75 }, valign: "top", margin: 8, isTextBox: true };
+    const declared = [
+      '{ "planId": "add-north",',
+      '  "target": { "kind": "compose", "placement": "merge",',
+      '    "network": "study", "existingServices": ["gma"] },',
+      '  "components": [ {',
+      '    "name": "lma-north", "kind": "Deployment",',
+      '    "image": "dagents/lma:0.1.0",',
+      '    "ports": [ { "name": "http", "containerPort": 8010 } ],',
+      '    "dependsOn": [ { "service": "gma",',
+      '                     "condition": "service_healthy" } ] } ] }',
+    ].join("\n");
+    const compiled = [
+      "services:", '  "lma-north":', '    image: "dagents/lma:0.1.0"', "    expose:", '      - "8010"', "    depends_on:", '      "gma":',
+      "        condition: service_healthy", "    networks:", '      - "study"', "    restart: unless-stopped", "networks:", '  "study": {}',
+    ].join("\n");
+    const refused = "# No Compose file: the spec has issues.\n# lma-north: dependency_outside_project gma";
+    text(s, "The operator declares a new site", M, 1.95, 6.4, 0.3, { fontSize: 14, bold: true });
+    s.addText(declared, { x: M, y: 2.3, w: 6.4, h: 1.95, ...mono });
+    text(s, "Declared as its own project instead, it gets reasons and no file", M, 4.4, 6.4, 0.3, { fontSize: 14, bold: true });
+    s.addText(refused, { x: M, y: 4.75, w: 6.4, h: 0.6, ...mono });
+    text(s, "The planner compiles the file", 7.4, 1.95, 5.3, 0.3, { fontSize: 14, bold: true });
+    s.addText(compiled, { x: 7.4, y: 2.3, w: 5.33, h: 3.05, ...mono });
+    bullets(s, [
+      "State the result, compute a plan, and let something else apply it, as in Terraform, Kubernetes and Nix {{hashicorp_terraform_plan,kubernetes_controllers,dolstra2004nix}}",
+      "The same declaration always gives the same text, for Kubernetes or Docker Compose. Rendering starts nothing",
+      "Only the Compose side checks the whole declaration first",
+    ], M, 5.6, W - 2 * M, 1.3, { fontSize: 14 });
+    notes(s, `The split between deciding and doing also covers deployment. The operator does not write deployment files. They
+      declare components, and the planner compiles the declaration. In the stroke demo this is how a fourth hospital can join
+      while the system runs: the planner renders the file for its local agent, a separate component starts that one service, and
+      the planner decides again whether the new site may take part in the next round. The service that renders the files keeps a
+      Python copy of the rendering rules for when the planner is missing. The Guard has no such substitute and refuses.`);
+  }
 
   // ------------------------------------------------------------ case study
   pres.addSection({ title: "Case study and demo" });
@@ -313,13 +357,14 @@ async function build(k) {
     const s = pres.addSlide({ masterName: "SECTION_DARK", sectionTitle: "Case study and demo" });
     s.addText("Part 2", { placeholder: "kicker" });
     s.addText("Stroke triage across three hospitals", { placeholder: "title" });
-    s.addText("Real, de-identified records from the International Stroke Trial, one store per hospital, one LMA per hospital and one GMA. The models are demonstrations, not validated clinical models.", { placeholder: "body" });
+    s.addText(cite("Real, de-identified records from the International Stroke Trial {{ist1997lancet,sandercock2011istdata}}, one store per hospital, one LMA per hospital and one GMA. The models are demonstrations, not validated clinical models."), { placeholder: "body" });
     notes(s, `The records are from the International Stroke Trial (IST-1, 1991 to 1996), made available under the Open Data
       Commons Attribution License. Credit: the International Stroke Trial Collaborative Group; Sandercock,
       Niewada and Czlonkowska, Trials 2011.`);
   }
   {
     const s = content("Case study and demo", "Setting", "Three hospitals keep their records; one study runs across them");
+    caption(s, "Figure", "The size of the study and its eight rounds. Records: International Stroke Trial {{sandercock2011istdata}}.");
     const stats = [["1,014", "patients"], ["524 · 292 · 198", "United Kingdom · Italy · Switzerland"], ["13", "agreed fields, plus the six-month outcome"], ["20", "minimum cohort for any aggregate"]];
     let x = M;
     const sw = (W - 2 * M - 0.9) / 4;
@@ -342,6 +387,7 @@ async function build(k) {
   }
   {
     const s = content("Case study and demo", "Governance", "The Guard's decisions at one hospital");
+    caption(s, "Table", "Decisions of the Guard at one hospital, from the demo's governance endpoint {{dagents2026repo}}.");
     const rows = [
       ["Verified, row", "generalize:1", "allow_full", "allow_full", "narrow"],
       ["Unverified, row", "redact", "generalize:1", "allow_full", "narrow"],
@@ -361,6 +407,7 @@ async function build(k) {
   await survey.related(k);
   await survey.discussion(k);
   await survey.backup(k);
+  survey.references(k);
 }
 
 module.exports = { build };
