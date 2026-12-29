@@ -37,8 +37,8 @@ async function caseStudy(k) {
     card(s, 9.2, 1.95, 3.53, 3.1);
     text(s, "Decision", 9.42, 2.1, 3.1, 0.4, { fontSize: 15, bold: true });
     pill(s, "reject", "deny", 9.42, 2.6, 1.3, 0.4);
-    text(s, "The hospitals keep the model in use. The candidate gains 0.009 AUC, less than the 0.02 the consortium asked for.", 9.42, 3.15, 3.1, 1.8, { fontSize: 13 });
-    text(s, "The candidate is tested on the hospitals that trained it, which flatters its AUC by about 0.02, so a gain of 0.009 may be no gain at all. The run has no randomness and repeats exactly on the published data.", M, 5.35, W - 2 * M, 0.9, { fontSize: 14, color: HEX.grey });
+    bullets(s, ["The hospitals keep the model in use", "The candidate gains 0.009 AUC, less than the 0.02 the consortium asked for"], 9.42, 3.15, 3.1, 1.8, { fontSize: 13 });
+    bullets(s, ["The candidate is tested on the hospitals that trained it, which flatters its AUC by about 0.02, so a gain of 0.009 may be no gain at all", "The run has no randomness and repeats exactly on the published data"], M, 5.35, W - 2 * M, 1.2, { fontSize: 14 });
     notes(s, `Five gates; one blocking failure is enough to reject. A gate whose metric is missing would also block.
       The comments next to each gate in the demo's conditions.py give the reason for its threshold.`);
   }
@@ -60,7 +60,7 @@ async function caseStudy(k) {
     card(s, 8.6, 1.95, 4.13, 2.3);
     text(s, "0.7864 → 0.7859", 8.82, 2.1, 3.7, 0.8, { fontSize: 28, fontFace: "Cambria", bold: true, valign: "middle" });
     text(s, "size-weighted AUC of a candidate trained on exact values → trained on guarded values", 8.82, 2.95, 3.7, 0.8, { fontSize: 13, color: HEX.grey });
-    text(s, "The Guard generalises hours since onset and systolic blood pressure to the nearest 10 when a site reads its records, so the round's code never sees exact values. To change the cost, a consortium changes the classification, not the code.", 8.6, 4.5, 4.13, 2.0, { fontSize: 13 });
+    bullets(s, ["The Guard rounds hours since onset and systolic blood pressure to the nearest 10 when a site reads its records", "The round's code never sees exact values", "To change the cost, a consortium changes the classification, not the code"], 8.6, 4.5, 4.13, 2.2, { fontSize: 13 });
     notes(s, `Two measurements. Training: we ran the pilot twice, once as committed and once with the two fields lowered to
       medium sensitivity so the Guard returns them unchanged; the candidates reach 0.7864 and 0.7859. Scoring: the
       chart shows the guarded candidate scored on each hospital's exact and guarded records. This answers the

@@ -6,50 +6,68 @@ patients who are likely to do badly. Each has a few hundred usable records. None
 of them may send those records to the others. Federated learning gets them part
 of the way: the training code travels, the records stay, and a coordinator
 averages what comes back~\citep{mcmahan2017communication,kairouz2021advances}.
-It does not tell them whether the code should have seen each patient's exact
-blood pressure, whether a count of four patients may be reported, whether a
-hospital on an old version of the data agreement should have been in the round,
-or who gets to say that the new model replaces the old one.
+It does not tell them:
+\begin{itemize}
+\item whether the code should have seen each patient's exact blood pressure;
+\item whether a count of four patients may be reported;
+\item whether a hospital on an old version of the data agreement should have been in the
+  round;
+\item who gets to say that the new model replaces the old one.
+\end{itemize}
 
 Those questions come back with every request and every new model, and the law
-expects an answer each time. The General Data Protection Regulation limits
-personal data to stated purposes and to what is needed for
-them~\citep{eu2016gdpr}. HIPAA has its minimum necessary
-standard~\citep{hhs2026minimum}. High-risk systems under the EU AI Act must keep
-logs and allow human oversight~\citep{eu2024aiact}, and the US Food and Drug
-Administration asks makers of learning medical devices to say in advance how a
-model may change~\citep{fda2024pccp}. In practice the answers end up wherever
-there was room for them. Some sit in \code{if} statements, some in a site's
-configuration file, some in the minutes of a steering committee. They are hard to
-read together, and harder to rerun: a site that is asked about a decision from
-last March may have no way to show that it would come out the same today.
+expects an answer each time:
+\begin{itemize}
+\item The General Data Protection Regulation limits personal data to stated purposes and
+  to what is needed for them~\citep{eu2016gdpr}.
+\item HIPAA has its minimum necessary standard~\citep{hhs2026minimum}.
+\item High-risk systems under the EU AI Act must keep logs and allow human
+  oversight~\citep{eu2024aiact}.
+\item The US Food and Drug Administration asks makers of learning medical devices to say
+  in advance how a model may change~\citep{fda2024pccp}.
+\end{itemize}
+
+In practice the answers end up wherever there was room for them. Some sit in \code{if}
+statements, some in a site's configuration file, some in the minutes of a steering
+committee. They are hard to read together, and harder to rerun: a site that is asked about
+a decision from last March may have no way to show that it would come out the same today.
 
 This paper proposes a different arrangement, and an open-source framework called
-Dagents that implements it~\citep{dagents2026repo}. All of these decisions are
-made by one planner, a program that takes a description of the request and
-returns a plan. It never sees a record. The plan is carried out by a guard that
-sits next to the data, one per site, and by one more guard at the coordinator.
-If the planner cannot answer, the guard refuses. What each guard decides, and what the planner
-decides about the study itself, is written to a log that names the exact version of the
-planner behind it.
+Dagents that implements it~\citep{dagents2026repo}:
+\begin{itemize}
+\item \textbf{One planner decides.} It is a program that takes a description of the
+  request and returns a plan. It never sees a record.
+\item \textbf{A guard carries out the plan.} One sits next to the data at each site, and
+  one more sits at the coordinator.
+\item \textbf{Silence means no.} If the planner cannot answer, the guard refuses.
+\item \textbf{Decisions are logged.} The log holds what each guard decides and what the
+  planner decides about the study itself, and it names the exact version of the planner.
+\end{itemize}
 
 The starting point is GRAILS~\citep{kulkarni2025grails}, which split ethical
 restrictions away from application code in this way for one application with one
-database. Several organisations need more than several copies of
-it. Data leaves a site in more forms than query results. A
-model trained on the data has to be released or held back, and someone will
-later want to know why. We therefore add checks around training, sending and
-release, we treat a model update as something with a sensitivity of its own, and
-we replace the parts of GRAILS that rely on learned models with declared data and
-fixed rules, so that a plan can be recomputed from its request.
+database. Several organisations need more than several copies of it. Data leaves a site in
+more forms than query results. A model trained on the data has to be released or held back,
+and someone will later want to know why. We therefore make three changes:
+\begin{enumerate}
+\item We add checks around training, sending and release.
+\item We treat a model update as something with a sensitivity of its own.
+\item We replace the parts of GRAILS that rely on learned models with declared data and
+  fixed rules, so that a plan can be recomputed from its request.
+\end{enumerate}
 
-\Cref{sec:grails} describes GRAILS and what changes when there is more than one
-site. \Cref{sec:design} is the proposal, a model and ten principles stated without
-reference to any language or product. \Cref{sec:architecture} describes the system we
-built from it and compares the two. \Cref{sec:case-study} runs it on 1,014 records from
-three hospitals in the International Stroke Trial and measures what the guard
-costs in accuracy. To find out how much of this already existed, we surveyed
-\SurveyWorks{} papers, products and regulations; \cref{sec:survey} reports what
-we found, and \cref{sec:comparison} says when we would use something else.
-Most of the ingredients are old, and we say whose they are. We built the system
-we are describing, so \cref{sec:limitations} is longer than is customary.
+The paper is organised as follows:
+\begin{itemize}
+\item \Cref{sec:grails} describes GRAILS and what changes when there is more than one site.
+\item \Cref{sec:design} is the proposal, a model and ten principles stated without
+  reference to any language or product.
+\item \Cref{sec:architecture} describes the system we built from it and compares the two.
+\item \Cref{sec:case-study} runs it on 1,014 records from three hospitals in the
+  International Stroke Trial and measures what the guard costs in accuracy.
+\item \Cref{sec:survey} reports a survey of \SurveyWorks{} papers, products and
+  regulations, done to find out how much of this already existed.
+\item \Cref{sec:comparison} says when we would use something else.
+\item \Cref{sec:limitations} lists the limits. We built the system we are describing, so it
+  is longer than is customary.
+\end{itemize}
+Most of the ingredients are old, and we say whose they are.

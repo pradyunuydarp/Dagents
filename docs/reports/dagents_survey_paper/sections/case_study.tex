@@ -5,20 +5,26 @@
 
 The International Stroke Trial enrolled 19,435 patients with acute ischaemic
 stroke between 1991 and 1996~\citep{ist1997lancet,sandercock2011ist}, and its
-database is openly licensed~\citep{sandercock2011istdata}. We took three of its
-hospitals: one in the United Kingdom with 524 patients, one in Italy with 292 and
-one in Switzerland with 198, or 1,014 in all. The task is to flag on arrival the
-patients at high risk of being dead or dependent six months later. The hospitals
-agree on 13 input fields, among them age band, level of consciousness, limb
-weakness, hours since onset and systolic blood pressure.
+database is openly licensed~\citep{sandercock2011istdata}. We took three of its hospitals, with 1,014 patients in all:
+\begin{itemize}
+\item one in the United Kingdom, with 524 patients;
+\item one in Italy, with 292;
+\item one in Switzerland, with 198.
+\end{itemize}
+The task is to flag on arrival the patients at high risk of being dead or dependent six
+months later. The hospitals agree on 13 input fields, among them age band, level of
+consciousness, limb weakness, hours since onset and systolic blood pressure.
 
 Each hospital has its own store and its own LMA, and one GMA runs the study. The
-classification rates hours since onset, blood pressure, atrial fibrillation and
-the outcome as highly sensitive. Nine fields, such as age band and sex, are
-medium. One is low: whether the symptoms were noticed on waking. Model updates
-count as highly sensitive, and no group smaller than 20 may be reported. This is a
-demonstration on thirty-year-old records. None of its models has been clinically
-validated.
+classification sets these levels:
+\begin{itemize}
+\item \textbf{High:} hours since onset, blood pressure, atrial fibrillation and the outcome.
+  Model updates also count as high.
+\item \textbf{Medium:} nine fields, such as age band and sex.
+\item \textbf{Low:} one field, whether the symptoms were noticed on waking.
+\end{itemize}
+No group smaller than 20 may be reported. This is a demonstration on thirty-year-old records.
+None of its models has been clinically validated.
 
 \subsection{What the guard decides}
 
@@ -51,19 +57,28 @@ Verified, model update & clip\_contribution:1 & clip\_contribution:1 & clip\_con
 
 \subsection{The study}
 
-The study takes eight rounds. The first gathers counts, the second measures the
-rule the hospitals use today, five more train a logistic regression, and in the
-last each hospital tests the result on its own patients. Training brings the loss
-down from 0.693 to 0.496. The coordinator then puts the candidate through five
-gates.
+The study takes eight rounds:
+\begin{itemize}
+\item \textbf{Round 1} gathers counts.
+\item \textbf{Round 2} measures the rule the hospitals use today.
+\item \textbf{Rounds 3 to 7} train a logistic regression, which brings the loss down from 0.693
+  to 0.496.
+\item \textbf{Round 8} has each hospital test the result on its own patients.
+\end{itemize}
 
-It passes three. Its AUC is 0.786 against a floor of 0.7, the gap between
-patient subgroups is 0.022 where 0.1 is allowed, and it catches 92\% of the
-patients it should, with 80\% required. It fails on workload, raising 853 alerts
-per 1,000 patients when the limit is 750. It also fails to improve enough on the
-current rule. That rule has an AUC of 0.777, the hospitals had asked for a gain of
-at least 0.02, and the candidate manages 0.009. The candidate is rejected and the
-hospitals carry on with the rule they have.
+The coordinator then puts the candidate through five gates. It passes three:
+\begin{itemize}
+\item its AUC is 0.786, against a floor of 0.7;
+\item the gap between patient subgroups is 0.022, where 0.1 is allowed;
+\item it catches 92\% of the patients it should, with 80\% required.
+\end{itemize}
+It fails two:
+\begin{itemize}
+\item \textbf{Workload.} It raises 853 alerts per 1,000 patients when the limit is 750.
+\item \textbf{Improvement.} The current rule has an AUC of 0.777. The hospitals had asked for
+  a gain of at least 0.02, and the candidate manages 0.009.
+\end{itemize}
+The candidate is rejected and the hospitals carry on with the rule they have.
 
 We think a rejection is the more useful outcome to show. On paper the candidate
 is ahead, and a team in a hurry might well have shipped it. But it was tested on
@@ -97,20 +112,25 @@ decisions in that chain \\
 \end{table}
 
 \Cref{tab:crosses} separates what reaches the coordinator from what does not.
-Outcome labels never leave. In the full run each hospital's guard made 24
-decisions. The coordinator's log held 33: one by its guard on the release, and 32 by the
-planner on the eight rounds, the gates and the model versions. All four log chains verified
-afterwards.
+Outcome labels never leave. The full run left these records:
+\begin{itemize}
+\item Each hospital's guard made 24 decisions.
+\item The coordinator's log held 33: one by its guard on the release, and 32 by the planner on
+  the eight rounds, the gates and the model versions.
+\item All four log chains verified afterwards.
+\end{itemize}
 
 \subsection{What the guard costs}
 \label{sec:cost}
 
 Before a job reads anything, the guard rounds hours since onset and blood pressure
-to the nearest 10. To see what that does to the model we ran the study twice, once
-as configured and once with those two fields downgraded to medium sensitivity, in
-which case the guard passes them through unchanged. Trained on exact values, the
-candidate reaches an AUC of 0.7864, weighted by hospital size. Trained on rounded
-values it reaches 0.7859.
+to the nearest 10. To see what that does to the model we ran the study twice:
+\begin{itemize}
+\item \textbf{As configured,} so the candidate trains on rounded values. It reaches an AUC of
+  0.7859, weighted by hospital size.
+\item \textbf{With those two fields downgraded to medium sensitivity,} in which case the guard
+  passes them through unchanged. Trained on exact values, the candidate reaches 0.7864.
+\end{itemize}
 
 The difference is 0.0005. Scoring tells the same story: the candidate trained on
 rounded values gets 0.7594, 0.8117 and 0.8185 on the three hospitals' exact
@@ -122,8 +142,11 @@ pressure could lose more.
 
 \subsection{Other uses}
 
-The planners also serve a second demonstration, which turns questions in English
-into SQL and involves no federation. In the stroke study, a fourth hospital can
-join while the system is running. We built both of these ourselves, so they show
-that the framework is not tied to one application. They say nothing about how it
-fares in other hands.
+The framework has two other uses so far:
+\begin{itemize}
+\item The planners serve a second demonstration, which turns questions in English into SQL and
+  involves no federation.
+\item In the stroke study, a fourth hospital can join while the system is running.
+\end{itemize}
+We built both of these ourselves, so they show that the framework is not tied to one
+application. They say nothing about how it fares in other hands.

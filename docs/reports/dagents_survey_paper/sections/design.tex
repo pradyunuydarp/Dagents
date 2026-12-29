@@ -6,13 +6,17 @@ This section describes the idea without reference to any language or product.
 
 \subsection{Four roles}
 
-A study has several \emph{sites}, each holding data it will not hand over, and a
-\emph{coordinator} that organises the work. At every site there is a \emph{guard},
-through which anything touching the data has to pass, and the coordinator has one
-too. All the guards consult a \emph{planner}. The planner answers questions and does
-nothing else. It cannot open a file or send a message, and it is shown a description
-of a request and never the data the request is about. The guards do the reverse. They
-handle data, and they have no opinions about policy (\cref{fig:model}).
+The model has four roles (\cref{fig:model}):
+\begin{itemize}
+\item \textbf{Sites.} Each holds data that it will not hand over.
+\item \textbf{A coordinator.} It organises the work.
+\item \textbf{Guards.} There is one at every site and one at the coordinator, and anything
+  touching the data has to pass through them. They handle data, and they have no opinions
+  about policy.
+\item \textbf{A planner.} All the guards consult it. It answers questions and does nothing
+  else. It cannot open a file or send a message, and it is shown a description of a request
+  and never the data the request is about.
+\end{itemize}
 
 \begin{figure}[t]
 \centering
@@ -49,10 +53,14 @@ plan contains one treatment
 \begin{equation}
   \sigma(s_f, t, g),
 \end{equation}
-where \(s_f\) is the sensitivity that the policy gives the field, \(t\) is the trust
-placed in the requester and \(g\) is the granularity of the request. A treatment may
-return the field, coarsen it, reduce it to an aggregate, bound it, blur it or withhold
-it. The guard \(E\) turns a plan and some data \(D\) into what is let through:
+where
+\begin{itemize}
+\item \(s_f\) is the sensitivity that the policy gives the field,
+\item \(t\) is the trust placed in the requester, and
+\item \(g\) is the granularity of the request.
+\end{itemize}
+A treatment may return the field, coarsen it, reduce it to an aggregate, bound it, blur it
+or withhold it. The guard \(E\) turns a plan and some data \(D\) into what is let through:
 \begin{equation}
   \mathrm{out}(q, D) =
   \begin{cases}
@@ -61,27 +69,38 @@ it. The guard \(E\) turns a plan and some data \(D\) into what is let through:
   \end{cases}
 \end{equation}
 
-We ask four things of this arrangement. The function \(\sigma\) must be \emph{total}:
-every combination of its inputs has an answer that somebody chose. It must be
-\emph{deterministic}, depending on its arguments and on nothing hidden, so that a
-decision can be recomputed from a stored request. It must be \emph{monotone}. If
-\(w\) measures how much a treatment removes, then raising the trust may lower \(w\) or
-leave it, and raising the sensitivity may raise it or leave it. An outcome in which a
-less trusted person sees more would be a mistake whatever the table says. Finally, the
-second case above has to hold for every way in which the planner can fail to answer.
+We ask four things of this arrangement:
+\begin{enumerate}
+\item \textbf{Total.} Every combination of the inputs of \(\sigma\) has an answer that
+  somebody chose.
+\item \textbf{Deterministic.} The answer depends on the arguments and on nothing hidden, so
+  a decision can be recomputed from a stored request.
+\item \textbf{Monotone.} If \(w\) measures how much a treatment removes, then raising the
+  trust may lower \(w\) or leave it, and raising the sensitivity may raise it or leave it. An
+  outcome in which a less trusted person sees more would be a mistake whatever the table says.
+\item \textbf{Closed on failure.} The second case above holds for every way in which the
+  planner can fail to answer.
+\end{enumerate}
 
 These are ordinary properties in functional programming, and that is where the design
-takes its shape. In a declarative or functional language with algebraic data types,
-such as OCaml, Haskell or F\#, levels of trust and sensitivity are types and not
-strings, \(\sigma\) is a definition by cases, and the compiler can report a case that
-was forgotten. The first two properties then follow from how the program is written.
-The other two have to be tested. Nothing in the model depends on the choice of
-language. One without these features could implement it, with more left to tests and
-care.
+takes its shape. A declarative or functional language with algebraic data types, such as
+OCaml, Haskell or F\#, offers three things:
+\begin{itemize}
+\item levels of trust and sensitivity are types and not strings;
+\item \(\sigma\) is a definition by cases;
+\item the compiler can report a case that was forgotten.
+\end{itemize}
+The first two properties then follow from how the program is written. The other two have to
+be tested. Nothing in the model depends on the choice of language. One without these
+features could implement it, with more left to tests and care.
 
 The pattern is not limited to governance. Any step that can be worked out from a
-description alone can be planned in this way: the order of a pipeline, the sites in a
-round, or the files that deploy the system (\cref{sec:manifests}).
+description alone can be planned in this way:
+\begin{itemize}
+\item the order of a pipeline;
+\item the sites in a round;
+\item the files that deploy the system (\cref{sec:manifests}).
+\end{itemize}
 
 \subsection{Ten principles}
 
@@ -115,13 +134,17 @@ nothing about medicine or banking. How sensitive a field is, which purposes are
 approved and how small a group may be reported come from the application, and a
 requester cannot bring a policy along.
 
-\paragraph{P8. Guard every place where data crosses.} There are four: when a site is
-offered work, when the work reads records, when a result leaves the site, and when a
-finished model is about to be used. The work at a site is given the guarded copy of the
-records even though it runs inside the site, because somebody else wrote it. A model
-update is treated as a granularity in its own right. It is neither a row nor a column,
-but it is computed from people's records and carries something of them, so it is
-never let through untreated, however trusted the receiver.
+\paragraph{P8. Guard every place where data crosses.} There are four:
+\begin{enumerate}
+\item when a site is offered work;
+\item when the work reads records;
+\item when a result leaves the site;
+\item when a finished model is about to be used.
+\end{enumerate}
+The work at a site is given the guarded copy of the records even though it runs inside the
+site, because somebody else wrote it. A model update is treated as a granularity in its own
+right. It is neither a row nor a column, but it is computed from people's records and carries
+something of them, so it is never let through untreated, however trusted the receiver.
 
 \paragraph{P9. A candidate is not a release.} Training produces a candidate. Using it
 takes a separate decision with its own conditions, and a condition that could not be

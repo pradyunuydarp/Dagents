@@ -45,10 +45,12 @@ update & Mod. & -- / refuse & -- / clip & -- / clip \\
 \end{tabular}
 \end{table}
 
-Three differences stand out. First, for high-sensitivity data and a low-trust
-requester, GRAILS returns a masked or suppressed result, while Dagents refuses
-the field at every granularity. Second, for column and table requests Dagents
-returns only aggregates over at least the minimum cohort, where GRAILS uses
-microaggregation or generalisation. Third, GRAILS adds noise to a low-sensitivity
-cell for a low-trust requester, while Dagents returns it unchanged; Dagents
-saves noise for model updates.
+Three differences stand out:
+\begin{enumerate}
+\item For high-sensitivity data and a low-trust requester, GRAILS returns a masked or
+  suppressed result, while Dagents refuses the field at every granularity.
+\item For column and table requests Dagents returns only aggregates over at least the minimum
+  cohort, where GRAILS uses microaggregation or generalisation.
+\item GRAILS adds noise to a low-sensitivity cell for a low-trust requester, while Dagents
+  returns it unchanged; Dagents saves noise for model updates.
+\end{enumerate}

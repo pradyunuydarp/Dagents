@@ -4,13 +4,16 @@
 \subsection{What we changed in GRAILS}
 
 \Cref{tab:grails-dagents} puts the two side by side, and \cref{app:rules} compares
-their rule tables case by case. We kept the split and the three inputs. The largest
-change is the removal of learned components. Trust is a fixed formula and
-sensitivity is whatever the application declares. Something is lost by this. A fuzzy
-or learned model can weigh evidence that our formula ignores, and a language model can
-read a new regulation while we wait for a person to update a file. We gave that up
-because we wanted an auditor to be able to feed in an old request and get the old plan
-back.
+their rule tables case by case. We kept the split and the three inputs. The largest change is the removal of learned
+components:
+\begin{itemize}
+\item trust is a fixed formula;
+\item sensitivity is whatever the application declares.
+\end{itemize}
+Something is lost by this. A fuzzy or learned model can weigh evidence that our formula
+ignores, and a language model can read a new regulation while we wait for a person to update
+a file. We gave that up because we wanted an auditor to be able to feed in an old request and
+get the old plan back.
 
 \begin{table*}[t]
 \centering
@@ -92,34 +95,56 @@ better than we do.
 
 \subsection{When to use something else}
 
-Dagents makes sense when several organisations hold data they cannot pool, want
-statistics and models from it, have rules that depend on the field and on who is
-asking, and expect to be asked later why something was allowed out. A hospital
-consortium fits. So does a software company whose customers will share a model but not
-their rows, or a public data portal with several custodians.
+Dagents makes sense when several organisations:
+\begin{itemize}
+\item hold data they cannot pool;
+\item want statistics and models from it;
+\item have rules that depend on the field and on who is asking;
+\item expect to be asked later why something was allowed out.
+\end{itemize}
+A hospital consortium fits. So does a software company whose customers will share a model but
+not their rows, or a public data portal with several custodians.
 
-If the data is already in one warehouse, use the warehouse's own masking. If a release
-needs a differential privacy guarantee, use a library that gives one; we do not. If the
-partners are content to settle participation and release in a committee and need only
-somewhere to train, FLARE or Flower will do that with less machinery.
+Use something else in these cases:
+\begin{itemize}
+\item \textbf{The data is already in one warehouse.} Use the warehouse's own masking.
+\item \textbf{A release needs a differential privacy guarantee.} Use a library that gives one;
+  we do not.
+\item \textbf{The partners are content to settle participation and release in a committee} and
+  need only somewhere to train. FLARE or Flower will do that with less machinery.
+\end{itemize}
 
-One could also build most of this from existing parts, with Cedar or OPA deciding who
-takes part, FLARE's filters at the sites, a privacy library for the noise and a model
-registry with a reviewer. Each of those is more mature than what we have. The work would
-be in between: choosing how much of each field to return, applying that choice at four
-places, saying what turns a candidate into a release, refusing by default everywhere,
-and recording which logic decided. That in-between part is what we are proposing.
+One could also build most of this from existing parts, each more mature than what we have:
+\begin{itemize}
+\item Cedar or OPA deciding who takes part;
+\item FLARE's filters at the sites;
+\item a privacy library for the noise;
+\item a model registry with a reviewer.
+\end{itemize}
+The work would be in between, and that in-between part is what we are proposing:
+\begin{itemize}
+\item choosing how much of each field to return;
+\item applying that choice at four places;
+\item saying what turns a candidate into a release;
+\item refusing by default everywhere;
+\item recording which logic decided.
+\end{itemize}
 Dagents leaves room for the others behind its interfaces. A team that already runs them,
 and has people to join them up, may be better off doing so than adopting an alpha.
 
 \subsection{Why a general-purpose functional language}
 
 A policy language such as Cedar or Rego would have been the obvious choice for yes-or-no
-questions, and Cedar comes with proofs. Our planner has to return more than that. A plan
-gives a strategy and a reason for each field and the duties that go with them, and the
-same program also plans rounds, explains why a site was left out, moves models between
-states and writes deployment files. One typed language let us check all of it in the
-same way. That argues for a functional language with a strict compiler more than for the
-one we happened to use, which was OCaml. The drawback is that a compliance officer who
-wants to read the rules has to read a program. Checking the strategy table with a solver, or generating it from a form that
-others can edit, would help, and we have done neither.
+questions, and Cedar comes with proofs. Our planner has to do more than that:
+\begin{itemize}
+\item give a strategy and a reason for each field, and the duties that go with them;
+\item plan rounds, and explain why a site was left out;
+\item move models between states;
+\item write deployment files.
+\end{itemize}
+One typed language let us check all of it in the same way. That argues for a functional
+language with a strict compiler more than for the one we happened to use, which was OCaml.
+
+The drawback is that a compliance officer who wants to read the rules has to read a program.
+Checking the strategy table with a solver, or generating it from a form that others can edit,
+would help, and we have done neither.

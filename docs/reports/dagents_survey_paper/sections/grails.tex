@@ -10,16 +10,20 @@ by Design~\citep{cavoukian2010privacy} helps if the system is new. Retrofitting
 an existing one means redeveloping it, modifying it, or adding measures beside it
 without touching its core. GRAILS takes the last route.
 
-It has two parts (\cref{fig:grails}). The \emph{Ethical-Restriction Rails}
-decide. A Know Your User (KYU) service turns facts about the requester, such as
-their type, the operation they want and their compliance history, into a trust
-score by fuzzy inference. A Data Protection Service rates the sensitivity of each
-item from its metadata and from a knowledge base of regulations; in the proof of
-concept this is a language model fine-tuned on Indian regulation and health data.
-A Restriction Planner, which the authors compare to a database query processor,
-combines the two ratings and picks restriction strategies. The \emph{Ethical
-Guard} then carries the plan out on data held in a Privacy Vault and returns the
-filtered result.
+It has two parts (\cref{fig:grails}). The \emph{Ethical-Restriction Rails} decide, using
+three components:
+\begin{itemize}
+\item \textbf{Know Your User (KYU) service.} It turns facts about the requester, such as
+  their type, the operation they want and their compliance history, into a trust score by
+  fuzzy inference.
+\item \textbf{Data Protection Service.} It rates the sensitivity of each item from its
+  metadata and from a knowledge base of regulations. In the proof of concept this is a
+  language model fine-tuned on Indian regulation and health data.
+\item \textbf{Restriction Planner.} It combines the two ratings and picks restriction
+  strategies. The authors compare it to a database query processor.
+\end{itemize}
+The \emph{Ethical Guard} then carries the plan out on data held in a Privacy Vault and
+returns the filtered result.
 
 The filtered output is
 \begin{equation}
@@ -74,19 +78,19 @@ in one Privacy Vault.}
 
 GRAILS was designed for one application in front of one store, and on those terms
 we have no quarrel with it. A study that spans organisations asks for more, in
-five places.
-
-The first is that its guard filters the answer to a request, while a federated
-study leaks in other ways. A site also sends counts, metrics and model updates,
-and at the end a model trained on its patients may go into use. The second is the
-vault. If every hospital keeps its own records, there is no single place to put
-the guard, so it has to run at each of them.
-
-Auditing raised a third problem. A sensitivity rating that comes from a
-fine-tuned language model can change when the model does, or between two runs, and
-then nobody can recompute last year's decision. We wanted a plan to be a function
-of its request and nothing else. Fourth, the paper does not say what the guard
-does if the rails are down. With several sites and a network between them that
-will happen, and it needs a stated answer. Last, the Filtering Score
-tells you how much was changed. A hospital deciding whether to join will ask what
-the change does to the model.
+five places:
+\begin{enumerate}
+\item \textbf{More ways out.} The guard filters the answer to a request. In a federated
+  study a site also sends counts, metrics and model updates, and at the end a model trained
+  on its patients may go into use.
+\item \textbf{More than one store.} If every hospital keeps its own records, there is no
+  single place to put the guard, so it has to run at each of them.
+\item \textbf{Replay.} A sensitivity rating that comes from a fine-tuned language model can
+  change when the model does, or between two runs, and then nobody can recompute last year's
+  decision. We wanted a plan to be a function of its request and nothing else.
+\item \textbf{Failure.} The paper does not say what the guard does if the rails are down.
+  With several sites and a network between them that will happen, and it needs a stated
+  answer.
+\item \textbf{Usefulness.} The Filtering Score tells you how much was changed. A hospital
+  deciding whether to join will ask what the change does to the model.
+\end{enumerate}

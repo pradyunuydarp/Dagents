@@ -192,7 +192,7 @@ async function build(k) {
     });
     card(s, M, 4.25, 5.9, 2.35);
     text(s, "A fifth granularity: the model update", M + 0.22, 4.4, 5.5, 0.4, { fontSize: 16, bold: true });
-    text(s, "GRAILS covers cell, row, column and table. Dagents adds the model update, whose strategies are clipping to a norm bound and adding noise. An update always gets some protection, because it is derived from the records.", M + 0.22, 4.85, 5.5, 1.7, { fontSize: 14 });
+    bullets(s, ["GRAILS covers cell, row, column and table. Dagents adds the model update", "Its strategies are clipping to a norm bound and adding noise", "An update always gets some protection, because it is derived from the records"], M + 0.22, 4.85, 5.5, 1.7, { fontSize: 14 });
     card(s, 6.83, 4.25, 5.9, 2.35);
     text(s, "Two checks before any field is looked up", 7.05, 4.4, 5.5, 0.4, { fontSize: 16, bold: true });
     bullets(s, ["The declared purpose must be an approved one", "Column, table and model-update requests must cover at least the minimum cohort (20 in the demo)", "If either fails, every field is refused"], 7.05, 4.85, 5.5, 1.7, { fontSize: 14 });
@@ -225,7 +225,7 @@ async function build(k) {
       text(s, l, 9.85, y + 0.08, 2.9, 0.8, { fontSize: 14, color: HEX.grey, valign: "middle" });
       y += 1.15;
     }
-    text(s, "Tested: more trust never means stricter protection; a model update is never released raw; high sensitivity with low trust is refused at every granularity. No input or output, clock or randomness, so a plan can be computed again from its request during an audit.", M, 5.65, W - 2 * M, 1.0, { fontSize: 14 });
+    bullets(s, ["Tested: more trust never means stricter protection", "Tested: a model update is never released raw, and high sensitivity with low trust is refused at every granularity", "No input or output, clock or randomness, so a plan can be computed again from its request during an audit"], M, 5.6, W - 2 * M, 1.3, { fontSize: 14 });
     notes(s, `This is the governance planner's strategy table, in OCaml. Because there is no wildcard, adding a
       sensitivity level or a granularity makes the match non-exhaustive, and the development build that CI runs on
       every change treats that warning as an error, so the change cannot pass until every combination has a strategy. The table
@@ -380,7 +380,7 @@ async function build(k) {
     rounds.forEach((r, i) => {
       s.addText(r, { x: M + i * (rw + 0.12), y: 4.5, w: rw, h: 0.75, fontFace: "Calibri", fontSize: 12, color: HEX.ink, fill: { color: HEX.white }, line: { color: HEX.hair, width: 0.75 }, align: "center", valign: "middle", margin: 2, isTextBox: true });
     });
-    text(s, "Five training rounds lower the candidate's loss from 0.693 to 0.496. The application contributes one 136-line extension file: feature contract, classification, condition pack, two model kinds.", M, 5.55, W - 2 * M, 0.9, { fontSize: 14 });
+    bullets(s, ["Five training rounds lower the candidate's loss from 0.693 to 0.496", "The application contributes one 136-line extension file: feature contract, classification, condition pack, two model kinds"], M, 5.55, W - 2 * M, 0.9, { fontSize: 14 });
     notes(s, `The task is to flag, at arrival, patients at high risk of death or dependency six months later. The
       classification marks four fields high (hours since onset, systolic blood pressure, atrial fibrillation and
       the outcome), nine medium and one low, and the model update high.`);
@@ -398,7 +398,7 @@ async function build(k) {
     const head = ["Request", "systolic_bp (high)", "age_band (medium)", "onset_on_waking (low)", "Decision"];
     const body = rows.map((r) => r.map((c, i) => (i === 4 ? { text: c, options: { bold: true, color: HEX.white, fill: { color: k.HEX[c] }, align: "center" } } : i === 0 ? c : { text: c, options: { fontFace: "Courier New", fontSize: 12 } })));
     table(s, head, body, M, 2.0, W - 2 * M, [3.1, 2.55, 2.55, 2.55, 1.383], { fontSize: 13, rowH: 0.5 });
-    text(s, "The verified requester scores 0.97 on the Know Your User scale (high trust); the unverified one scores 0.445 (moderate). The table request for 5 subjects is denied because 5 is below the minimum cohort of 20.", M, 5.3, W - 2 * M, 0.9, { fontSize: 14 });
+    bullets(s, ["The verified requester scores 0.97 on the Know Your User scale, which is high trust", "The unverified one scores 0.445, which is moderate", "The table request for 5 subjects is denied because 5 is below the minimum cohort of 20"], M, 5.3, W - 2 * M, 1.2, { fontSize: 14 });
     notes(s, `These are real answers from the demo's governance endpoint at one hospital, which asks that hospital's LMA
       to run its Guard. In the live demo, the Ethical Guard panel has controls for Requester verified, the
       granularity and the Cohort size; select Ask the guard to see each decision change.`);

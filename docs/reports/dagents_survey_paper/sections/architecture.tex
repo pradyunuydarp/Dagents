@@ -53,13 +53,17 @@ write-only update store in the GMA, which is not drawn.}
 \label{fig:dagents}
 \end{figure*}
 
-The guard at a site is part of a \emph{local monitoring agent} (LMA), one per hospital,
-database or tenant. It profiles the local data, runs jobs on it and controls what goes
-in and out. The coordinator is a \emph{global monitoring agent} (GMA), which enrols the
-LMAs, plans the rounds of a study, sends out jobs and combines what comes back. The
-agents are services that talk over HTTP with scoped bearer tokens. None of them is a
-language model. The planner is a command-line program, \code{dagentsc}, and
-\cref{fig:dagents} shows who calls it.
+\Cref{fig:dagents} shows the parts and who calls whom:
+\begin{itemize}
+\item \textbf{Local monitoring agent (LMA).} There is one per hospital, database or tenant,
+  and the site's guard is part of it. It profiles the local data, runs jobs on it and
+  controls what goes in and out.
+\item \textbf{Global monitoring agent (GMA).} This is the coordinator. It enrols the LMAs,
+  plans the rounds of a study, sends out jobs and combines what comes back.
+\item \textbf{Planner.} This is a command-line program, \code{dagentsc}.
+\end{itemize}
+The agents are services that talk over HTTP with scoped bearer tokens. None of them is a
+language model.
 
 \begin{table*}[t]
 \centering
@@ -82,10 +86,12 @@ Orchestration & Java & Control and core APIs for JVM consumers & Machine
 \end{tabularx}
 \end{table*}
 
-The languages follow the split between deciding and doing (\cref{tab:layers}). The
-planner is written in OCaml, for the reasons given in \cref{sec:design}. The agents are
-written in Python, where the machine-learning libraries are, and a Java layer offers the
-same control interfaces to applications on that platform.
+The languages follow the split between deciding and doing (\cref{tab:layers}):
+\begin{itemize}
+\item The planner is written in OCaml, for the reasons given in \cref{sec:design}.
+\item The agents are written in Python, where the machine-learning libraries are.
+\item A Java layer offers the same control interfaces to applications on that platform.
+\end{itemize}
 
 \subsection{The planner}
 
@@ -94,10 +100,9 @@ Sensitivity, trust, granularity and the treatments are variant types. The functi
 45 combinations and no catch-all (\cref{lst:select}). If someone adds a fourth level of
 sensitivity the match stops being exhaustive. The development build that our continuous
 integration runs on every change treats that warning as an error, so the change cannot be
-merged until each new case has an answer. A release build would only warn. The planner
-modules contain no input or output, no clock and no random numbers. When a decision
-depends on time, as when an old update should be thrown away, the caller passes in the
-age.
+merged until each new case has an answer. A release build would only warn. The planner modules contain no input or output, no clock and no random numbers. When a
+decision depends on time, as when an old update should be thrown away, the caller passes in
+the age.
 
 \begin{lstlisting}[language=OCaml, float=*t, caption={Part of the strategy table in the governance planner. The full match has 27 arms and no wildcard.}, label={lst:select}]
 let select_strategy sensitivity trust granularity minimum_cohort =
@@ -116,20 +121,33 @@ let select_strategy sensitivity trust granularity minimum_cohort =
 
 Trust is a number before it is a level. It is 0.7 times the weighted share of the
 requester's attributes that were verified, plus 0.3 times their compliance record, cut at
-0.4 and 0.75. Two checks come before any field is looked up. The stated purpose has to be
-approved, and a request about a group has to cover at least the minimum number of people.
-If either fails, every field is refused. The same program also decides which sites are
-eligible for a round and whether there are enough of them, whether returned results may
-be combined, whether a candidate passes its gates, how a model version moves between its
-states, and what to do with a round that a crash left unfinished.
+0.4 and 0.75. Two checks come before any field is looked up, and if either fails, every
+field is refused:
+\begin{enumerate}
+\item The stated purpose has to be approved.
+\item A request about a group has to cover at least the minimum number of people.
+\end{enumerate}
+
+The same program also decides:
+\begin{itemize}
+\item which sites are eligible for a round, and whether there are enough of them;
+\item whether returned results may be combined;
+\item whether a candidate passes its gates;
+\item how a model version moves between its states;
+\item what to do with a round that a crash left unfinished.
+\end{itemize}
 
 A service runs \code{dagentsc} with JSON on standard input and reads the plan from standard
-output. A call gets ten seconds and 16~MiB in each direction by default, and a planner that
-goes over is killed along with its process group. An operator can pin the SHA-256 of the
-binary, and any other binary will not be started. Starting a process for every decision
-sounds expensive. On a four-core virtual machine 500 consecutive calls took a median of
-2.0~ms each and never more than 3.1~ms, which is small next to a training round. We have
-not measured it under concurrent load.
+output. Each call is limited:
+\begin{itemize}
+\item \textbf{Time and size.} A call gets ten seconds and 16~MiB in each direction by
+  default. A planner that goes over is killed along with its process group.
+\item \textbf{Identity.} An operator can pin the SHA-256 of the binary, and any other binary
+  will not be started.
+\end{itemize}
+Starting a process for every decision sounds expensive. On a four-core virtual machine 500
+consecutive calls took a median of 2.0~ms each and never more than 3.1~ms, which is small
+next to a training round. We have not measured it under concurrent load.
 
 \subsection{Deployment files as plans}
 \label{sec:manifests}
@@ -138,19 +156,33 @@ The same split covers how a study is deployed. The operator does not write deplo
 files. They declare the components they want (an image, a kind, ports, resource limits,
 what each one waits for) and the planner compiles that declaration into Kubernetes
 objects or a Docker Compose file. This is the declarative approach of Terraform,
-Kubernetes and Nix~\citep{hashicorp_terraform_plan,kubernetes_controllers,dolstra2004nix}:
-state the result, compute a plan, and leave the applying to something else. The input is
-a typed value, the kinds of workload and the two targets are variants, and the same
-declaration always gives the same text. Rendering starts nothing.
+Kubernetes and Nix~\citep{hashicorp_terraform_plan,kubernetes_controllers,dolstra2004nix},
+in three steps:
+\begin{enumerate}
+\item state the result;
+\item compute a plan;
+\item leave the applying to something else.
+\end{enumerate}
+The input is a typed value, the kinds of workload and the two targets are variants, and the
+same declaration always gives the same text. Rendering starts nothing.
 
 \Cref{fig:manifest} shows a new site joining a running study. For Compose the planner
 checks the whole declaration first and returns either a file or a list of reasons, never
-both. It catches, among other things, a repeated name, a port used twice, a circular
-dependency and a service that waits for something outside its project. The Kubernetes
-side renders without a check of this kind. In the stroke demo this is how a fourth
-hospital can join while the system runs: the planner renders the file for its LMA, a
-separate component starts the one service in it, and the planner decides again whether the
-new site may take part in the next round.
+both. Among other things, it catches:
+\begin{itemize}
+\item a repeated name;
+\item a port used twice;
+\item a circular dependency;
+\item a service that waits for something outside its project.
+\end{itemize}
+The Kubernetes side renders without a check of this kind.
+
+In the stroke demo this is how a fourth hospital can join while the system runs:
+\begin{enumerate}
+\item The planner renders the file for its LMA.
+\item A separate component starts the one service in it.
+\item The planner decides again whether the new site may take part in the next round.
+\end{enumerate}
 
 One difference from the guard matters. The service that renders these files keeps a copy
 of the rendering rules in Python and uses it when the planner is missing (for Kubernetes,
@@ -201,22 +233,35 @@ text is what \code{dagentsc manifest compile} reads and prints.}
 \subsection{Sites and stores}
 
 In our case study every hospital has a PostgreSQL schema owned by a role that cannot log
-in. Each database operation is one transaction, which begins by switching to that role and
-checking that the switch took effect. A query for one hospital cannot see another's rows,
-and the coordinator's role has no rights on any hospital's schema. \Cref{tab:crosses} lists
-what the coordinator does get. An application registers its field sensitivities, approved
-purposes and minimum group size through one extension file, of 136 lines for the stroke
-application. A later registration that conflicts is refused, and an agent that serves a site
-turns away a request carrying a different policy.
+in. The stores are kept apart as follows:
+\begin{itemize}
+\item Each database operation is one transaction, which begins by switching to that role
+  and checking that the switch took effect.
+\item A query for one hospital cannot see another's rows.
+\item The coordinator's role has no rights on any hospital's schema. \Cref{tab:crosses}
+  lists what the coordinator does get.
+\end{itemize}
+
+Policy comes from the application:
+\begin{itemize}
+\item It registers its field sensitivities, approved purposes and minimum group size
+  through one extension file, of 136 lines for the stroke application.
+\item A later registration that conflicts is refused.
+\item An agent that serves a site turns away a request carrying a different policy.
+\end{itemize}
 
 \subsection{Four checkpoints}
 
-The four places in P8 have names in the code. \code{before\_train} runs when a job is
-offered, \code{before\_read} when it reads records, and \code{before\_send} when it returns
-a result; all three are in the LMA. \code{before\_release} runs in the GMA. An outgoing
-update is clipped to a fixed norm or has noise added. The vector then goes to a store at the
-coordinator that can be written but not read back through the interface, and the site's
-visible result carries only its size and digest.
+The four places in P8 have names in the code:
+\begin{enumerate}
+\item \code{before\_train} runs in the LMA when a job is offered.
+\item \code{before\_read} runs in the LMA when the job reads records.
+\item \code{before\_send} runs in the LMA when the job returns a result.
+\item \code{before\_release} runs in the GMA.
+\end{enumerate}
+An outgoing update is clipped to a fixed norm or has noise added. The vector then goes to a
+store at the coordinator that can be written but not read back through the interface, and the
+site's visible result carries only its size and digest.
 
 The GMA runs rounds through a \code{FederationEngine} interface. We ship an in-process
 simulator and an engine that carries jobs over HTTP. The application supplies the arithmetic
@@ -226,27 +271,42 @@ for combining updates as a \emph{model kind}.
 
 A model version is a candidate, released, rejected or superseded, and only one version is
 released at a time. The planner decides every move and the registry stores the answer. To be
-approved, a candidate needs a stored decision to release it, the guard's consent, metrics that
-came from the study's own rounds, and an incumbent that has not changed since the comparison.
-A consortium can give each person who may approve a token of their own. The coordinator then takes
-the name from the token and stores it, with the time, beside the decision, and refuses approvals
-made with the token that runs the study.
+approved, a candidate needs:
+\begin{itemize}
+\item a stored decision to release it;
+\item the guard's consent;
+\item metrics that came from the study's own rounds;
+\item an incumbent that has not changed since the comparison.
+\end{itemize}
+A consortium can give each person who may approve a token of their own. The coordinator then
+takes the name from the token and stores it, with the time, beside the decision, and refuses
+approvals made with the token that runs the study.
 
 Each guard decision becomes a log record. So does each decision the planner makes for
-the coordinator: who joins a round, whether results may be combined, whether the gates are
-passed, how a model version's status changes (an approval, or its refusal, included), and what
-happens to a round that a restart interrupted. The record is stored before the coordinator acts,
-and a coordinator that cannot write its log does not proceed. These records also carry a hash of
-what the planner was given and one of its answer, so an edit to a stored round shows when the
-two are compared.
+the coordinator:
+\begin{itemize}
+\item who joins a round;
+\item whether results may be combined;
+\item whether the gates are passed;
+\item how a model version's status changes, including an approval or its refusal;
+\item what happens to a round that a restart interrupted.
+\end{itemize}
+The record is stored before the coordinator acts, and a coordinator that cannot write its log
+does not proceed. These records also carry a hash of what the planner was given and one of
+its answer, so an edit to a stored round shows when the two are compared.
 
-A record includes a SHA-256 digest of its own contents and of the record before it, so
-changing or deleting one breaks every digest that follows. An early version listed the
-hashed fields by hand and left one out, the guard's obligations, which could then be altered
-without breaking the chain. The digest is now taken over the whole record. A record also
-names the planner's version and the hash of its binary. Noise is derived from the request,
-which lets an auditor recompute it. That choice has a price, which we come to in
-\cref{sec:limitations}.
+Three choices make a record useful to an auditor:
+\begin{itemize}
+\item \textbf{A chain.} A record includes a SHA-256 digest of its own contents and of the
+  record before it, so changing or deleting one breaks every digest that follows. An early
+  version listed the hashed fields by hand and left one out, the guard's obligations, which
+  could then be altered without breaking the chain. The digest is now taken over the whole
+  record.
+\item \textbf{The planner's identity.} A record names the planner's version and the hash of
+  its binary.
+\item \textbf{Repeatable noise.} Noise is derived from the request, which lets an auditor
+  recompute it. That choice has a price, which we come to in \cref{sec:limitations}.
+\end{itemize}
 
 \subsection{Does the code match the model?}
 \label{sec:conformance}
@@ -275,14 +335,22 @@ P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind
 \end{table*}
 
 We went through the principles one at a time and compared them with the code and its tests
-(\cref{tab:conformance}). The planner's own suite of 57 test groups passes, as do the 1,463 tests
-of the agents that could run and the 855 of the stroke application, on Python 3.11 and with
-a real database. We also ran all 45 combinations of the inputs through the compiled planner. Its
-answers match \cref{tab:rules} in every case, they are monotone in both trust and sensitivity, and
-asking the same question 200 times gave 200 identical plans.
+(\cref{tab:conformance}). The results, on Python 3.11 and with a real database:
+\begin{itemize}
+\item The planner's own suite of 57 test groups passes.
+\item So do the 1,463 tests of the agents that could run and the 855 of the stroke
+  application.
+\item All 45 combinations of the inputs, run through the compiled planner, match
+  \cref{tab:rules}, and they are monotone in both trust and sensitivity.
+\item Asking the same question 200 times gave 200 identical plans.
+\end{itemize}
 
-The last column is the more informative one. The planner is not quite the
-only thing that says no. A site checks the digest of a job before asking the planner about it, and the coordinator
-refuses a round it has already run. These depend on what the service has stored and not on policy,
-but a reader of the planner alone would miss them. The claim in P2 that the training runtime can be
-replaced rests on an interface with two implementations, both ours.
+The last column is the more informative one. Two points need more than a table cell:
+\begin{itemize}
+\item \textbf{The planner is not quite the only thing that says no.} A site checks the digest
+  of a job before asking the planner about it, and the coordinator refuses a round it has
+  already run. These depend on what the service has stored and not on policy, but a reader of
+  the planner alone would miss them.
+\item \textbf{Replacing the training runtime is lightly tested.} The claim in P2 rests on an
+  interface with two implementations, both ours.
+\end{itemize}

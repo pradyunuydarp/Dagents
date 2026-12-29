@@ -3,63 +3,75 @@
 
 \subsection{Privacy}
 
-\emph{Nothing here is a privacy proof.} The planner picks a treatment from a table.
-Rounding and minimum group sizes stop careless disclosure and will not stop a determined
-attacker (\cref{sec:survey-pets}). Dagents keeps no privacy budget, so it cannot claim
-differential privacy even when it clips and adds noise.
-
-\emph{The noise can be undone by the party it is meant to stop.} We seed it from the
-request's identifier so that an auditor can reproduce it. For an outgoing update that
-identifier is made of the round and the site, and the coordinator knows both. It could
-generate the same noise and subtract it. We found this while checking the claims in this
-paper. The stroke study is unaffected, since its updates are clipped and not noised, but
-until it is fixed the \emph{add noise} strategy should not be relied on against the
-coordinator. Mixing in a secret that the site shows only to an auditor would repair it.
-
-\emph{Each request is judged alone.} The guard compares a group's exact size with the
-minimum and forgets the answer. Someone patient enough to combine many permitted answers
-may learn what no single one reveals (\cref{sec:survey-fa}).
+\begin{itemize}
+\item \textbf{Nothing here is a privacy proof.} The planner picks a treatment from a table.
+  Rounding and minimum group sizes stop careless disclosure and will not stop a determined
+  attacker (\cref{sec:survey-pets}). Dagents keeps no privacy budget, so it cannot claim
+  differential privacy even when it clips and adds noise.
+\item \textbf{The noise can be undone by the party it is meant to stop.} We seed it from the
+  request's identifier so that an auditor can reproduce it. For an outgoing update that
+  identifier is made of the round and the site, and the coordinator knows both. It could
+  generate the same noise and subtract it. We found this while checking the claims in this
+  paper. The stroke study is unaffected, since its updates are clipped and not noised, but
+  until it is fixed the \emph{add noise} strategy should not be relied on against the
+  coordinator. Mixing in a secret that the site shows only to an auditor would repair it.
+\item \textbf{Each request is judged alone.} The guard compares a group's exact size with the
+  minimum and forgets the answer. Someone patient enough to combine many permitted answers
+  may learn what no single one reveals (\cref{sec:survey-fa}).
+\end{itemize}
 
 \subsection{Judgement and people}
 
-The strategies in \cref{tab:rules} are our choices. So are the trust thresholds of 0.4
-and 0.75, the weights in the trust formula, and the amounts of rounding, noise and
-clipping. The type checker makes sure that no case was forgotten. It cannot tell a wise
-choice from a poor one, and we offer consortia no procedure for reviewing them. Trust, in
-turn, is only as good as the attributes it is computed from, and Dagents takes the
-caller's word on whether they were verified.
-
-Approval is thinner than it should be. The coordinator records whose token approved a
-release, but a token can be lent, and one person may hold both the token that runs the
-study and one that approves. It does not notice when the person approving is the one who
-asked. An unusual request cannot be passed to a human reviewer, and
-after release nobody is watching (\cref{sec:survey-reg}).
+\begin{itemize}
+\item \textbf{The rules are our choices.} That covers the strategies in \cref{tab:rules}, the
+  trust thresholds of 0.4 and 0.75, the weights in the trust formula, and the amounts of
+  rounding, noise and clipping. The type checker makes sure that no case was forgotten. It
+  cannot tell a wise choice from a poor one, and we offer consortia no procedure for
+  reviewing them.
+\item \textbf{Trust depends on its inputs.} It is only as good as the attributes it is computed
+  from, and Dagents takes the caller's word on whether they were verified.
+\item \textbf{A token is not a person.} The coordinator records whose token approved a release,
+  but a token can be lent, and one person may hold both the token that runs the study and one
+  that approves. It does not notice when the person approving is the one who asked.
+\item \textbf{People are missing elsewhere.} An unusual request cannot be passed to a human
+  reviewer, and after release nobody is watching (\cref{sec:survey-reg}).
+\end{itemize}
 
 \subsection{Where the code lags the design}
 
-\Cref{sec:conformance} compares the two. The gaps that remain in the record are at its edges. When
-a service turns something away before it asks the planner, a reused round or a conflicting policy for
-instance, the caller gets an error and the log gets nothing. A site also asks the planner whether
-it may report its outcome rate, and that answer is applied but not logged. A record shows what the
-planner decided, which is not proof that the step after it succeeded: if a
-write fails afterwards, the entry stays and the retry adds another.
+\Cref{sec:conformance} compares the two. The gaps that remain in the record are at its edges:
+\begin{itemize}
+\item When a service turns something away before it asks the planner, a reused round or a
+  conflicting policy for instance, the caller gets an error and the log gets nothing.
+\item A site asks the planner whether it may report its outcome rate, and that answer is
+  applied but not logged.
+\item A record shows what the planner decided, which is not proof that the step after it
+  succeeded. If a write fails afterwards, the entry stays and the retry adds another.
+\end{itemize}
 
 \subsection{Engineering}
 
-A tampered log can be detected but not prevented, since the records are neither signed nor
-kept in append-only storage, and the digests on rounds are not signatures either. A study
-depends on one coordinator running as a single process. Deployment to a live Kubernetes
-cluster is untested. In our hosted demonstration one database login can read every
-hospital's schema. The separation holds there because each query switches roles first; a
-real deployment should give every site its own login and database. And no software makes an
-organisation compliant with HIPAA or anything else, as those laws also cover training,
-premises and audits.
+\begin{itemize}
+\item \textbf{Logs.} Tampering can be detected but not prevented, since the records are
+  neither signed nor kept in append-only storage. The digests on rounds are not signatures
+  either.
+\item \textbf{Coordinator.} A study depends on one coordinator running as a single process.
+\item \textbf{Deployment.} Deployment to a live Kubernetes cluster is untested.
+\item \textbf{Database logins.} In our hosted demonstration one database login can read every
+  hospital's schema. The separation holds there because each query switches roles first; a
+  real deployment should give every site its own login and database.
+\item \textbf{Compliance.} No software makes an organisation compliant with HIPAA or anything
+  else, as those laws also cover training, premises and audits.
+\end{itemize}
 
 \subsection{Evidence}
 
-We tested one model on one dataset from the 1990s, on the hospitals that trained it. The
-cost of 0.0005 in \cref{sec:cost} should not be carried over to anything else. We have
-timed the planner on one machine and not under load. We do not know what it takes to run an agent at every site
-or how long a new team needs to adopt the framework. Nobody outside the project has
-deployed it. The survey was done by the people whose system it leads up to, and
-\cref{sec:comparison} compares designs, not measured performance.
+\begin{itemize}
+\item We tested one model on one dataset from the 1990s, on the hospitals that trained it. The
+  cost of 0.0005 in \cref{sec:cost} should not be carried over to anything else.
+\item We have timed the planner on one machine and not under load.
+\item We do not know what it takes to run an agent at every site or how long a new team needs
+  to adopt the framework. Nobody outside the project has deployed it.
+\item The survey was done by the people whose system it leads up to, and \cref{sec:comparison}
+  compares designs, not measured performance.
+\end{itemize}
