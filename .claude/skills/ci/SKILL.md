@@ -23,7 +23,7 @@ Each layer of Dagents has its own job and its own test loop:
 | **Demo apps**: healthcare, NL2SQL | `apps/`, `services/nl2sql-demo/` | Python 3.11 + `dagentsc` + a PostgreSQL 16 service | their own suites |
 | **Frontends**: the site and the two demo UIs | `site/`, `*/frontend/` | Node 22 + a browser | `npm run build`, `npm run check`, `npm run smoke` |
 | **Cross-service contracts**: the endpoint inventory and API conventions | `tests/` | every Python service's dependencies + `dagentsc` + JDK 21 + Maven + Node 22 | `tests/` |
-| **Python package**: the `dagents` sdist and wheels | `pyproject.toml`, `hatch_build.py`, `dagents/` | Python 3.11 to 3.13 + a static `dagentsc` | `packaging` job: build, `scripts/check_dist.py`, clean-venv smoke, `dagents/tests` on the newest versions the extras allow |
+| **Python package**: the `dagents` sdist and wheels | `pyproject.toml`, `hatch_build.py`, `dagents/` | Python 3.11 to 3.13 + a static `dagentsc` | `packaging` job: build, `scripts/check_dist.py`, clean-venv smoke, `dagents/tests` on the newest versions the extras allow, the Flower engine's tests with `[flower]` |
 
 Python calls the planners through `dagentsc`, so the planner binary is a **build
 artifact that most jobs need**. The `planners` job builds it once and uploads
@@ -431,7 +431,16 @@ when it parses a Compose file, and the agents job installs PyYAML by hand, so
 every suite in the checkout passed while the `[all]` install had no PyYAML and
 the appliers' tests failed with `ModuleNotFoundError`. The `compose` extra now
 installs it, and `tests/test_packaging.py` checks that `all` names every other
-extra.
+extra except `flower`.
+
+The `flower` extra is the exception because flwr pins one FastAPI and one
+uvicorn minor version. In `all`, it would make the step above test those
+versions instead of the newest. Without it, the Flower engine's tests skip in
+every other job. So one step of the `packaging` job installs the wheel with
+`[flower]` into an environment of its own and runs
+`dagents.tests.test_flower_engine`, which starts a SuperLink and SuperNodes on
+the loopback interface, and `--require-ran` names each of its test classes.
+`tests/test_release_workflow.py` checks that the step exists.
 
 The package was renamed from `agents` so that it installs next to
 openai-agents, whose top-level module is `agents`. The smoke test's first

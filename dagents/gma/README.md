@@ -507,6 +507,75 @@ records `metrics_source: rounds` in a release decision. The update upload runs
 on a small thread pool of the GMA's own (8 threads), so an upload never waits
 for the server threads that the dispatches hold.
 
+## Rounds over Flower
+
+`FlowerFederationEngine` (`adapters/flower_federation_engine.py`) runs the same
+rounds with [Flower](https://flower.ai/) as the transport. It needs the
+`flower` extra (`pip install "dagents[flower]"`), which installs flwr 1.47, the
+only version tested. Each selected site's job goes to the site's Flower node as
+a message. The node's ClientApp (`dagents/lma/adapters/flower_client.py`) runs
+it through the site's LMA code, with the same checks and the same Guard
+boundaries as `jobs:run`, and replies with the result and the update the
+`before_send` Guard returned. The round controller, the planner, the update
+store, `combine` and the model registry do not change.
+
+**It runs inside a Flower run, not in the GMA service.** Flower gives the
+object that sends messages (the `Grid`) only to a `ServerApp`. So the
+application builds the round controller in its `ServerApp`, and `GMA_ENGINE` has
+no value for Flower:
+
+```python
+from flwr.serverapp import ServerApp
+
+app = ServerApp()
+
+@app.main()
+def main(grid, context):
+    found = discover_sites(grid, sites=["site-a", "site-b"])
+    engine = FlowerFederationEngine(
+        grid, nodes={site: entry.node_id for site, entry in found.items()}, models=models, updates=updates
+    )
+    controller = build_round_controller(engine, decisions=decisions)
+    for entry in found.values():
+        controller.register_site(entry.registration)
+    controller.dispatch_round(manifest)
+```
+
+`models`, `updates` and `decisions` are a `ModelRegistry`, an update store and a
+`DecisionLog`; `dagents/tests/fixtures/flower_study.py` builds them all. The
+client side is `app = create_client_app()`, which reads the site's `LMA_*`
+variables from its SuperNode's environment.
+
+What the engine records:
+
+| What happens | Result |
+|---|---|
+| The site refuses the job, or its Guard denies it | `rejected`, with the site's reason |
+| The site has no node, its node is not connected, or Flower does not accept the message | `failed`; no job is run |
+| The answer is an error, cannot be read, or is for another site or round | `failed`, with an error code and no detail |
+| No answer within `reply_timeout_s` (default 120) | `failed` |
+| The update's digest is not the one the site reported, or one of the two is missing | `failed`; the update is not stored |
+
+Limits:
+
+- Flower strategies, Flower's secure aggregation and its differential privacy
+  are not used. The model kind combines the updates, and the coordinator sees
+  each site's clipped update.
+- Flower sends the app's code from the run to the SuperNodes. A site whose
+  SuperNode accepts any app can be sent a ClientApp that has no Guard. Start
+  each SuperNode with `--trusted-entities`, so it runs only signed apps from
+  parties the site trusts. The tests do not cover this option.
+- A node says which site it serves. Turn on Flower's SuperNode authentication
+  and TLS, because the agents' bearer tokens are not used here. The tests run
+  without both, on one machine.
+- By default a SuperNode starts a new process for each message. Keep the
+  site's audit chain and job log in Postgres (`LMA_AUDIT_TABLE`,
+  `LMA_JOB_LOG_TABLE`); in memory they end with the message. The site's own
+  check that a round is offered once also ends with the process. The
+  coordinator still refuses a round id it has used.
+- A ClientApp process that stops without an answer is noticed when
+  `reply_timeout_s` has passed.
+
 ## Sites that join while the GMA runs
 
 A GMA reaches each LMA through its agent network. At start the network holds

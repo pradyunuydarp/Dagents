@@ -89,10 +89,13 @@ Dagents is built for the cross-silo setting.
 | Combining updates | FedAvg, FedProx, FedOpt or secure aggregation, chosen in the manifest |
 | Checking the result | Release gates decide whether a candidate model can be released |
 
-The federation engine included in Dagents runs everything in one process. It is a
-simulator for tests and demos. A real deployment would put a federated learning
-runtime, such as [Flower](https://flower.ai/docs/framework/tutorial-get-started-with-flower-pytorch.html)
-or [NVIDIA FLARE](https://nvflare.readthedocs.io/), behind the `FederationEngine`
+The part that moves the work between the coordinator and the sites is called the
+federation engine, and it can be replaced. Dagents includes three. The default
+runs everything in one process and is a simulator for tests and examples. The
+HTTP engine calls each site's LMA. The third sends the work as messages of
+[Flower](https://flower.ai/docs/framework/tutorial-get-started-with-flower-pytorch.html),
+a federated learning runtime. An adapter for another runtime, such as
+[NVIDIA FLARE](https://nvflare.readthedocs.io/), fits the same `FederationEngine`
 interface.
 
 ## Watch

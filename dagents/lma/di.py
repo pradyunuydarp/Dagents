@@ -22,7 +22,7 @@ from dagents.common.infrastructure.sources import DefaultSourceResolver, default
 from dagents.lma.adapters.gma_link import GmaLink
 from dagents.lma.adapters.http_update_channel import HttpUpdateChannel
 from dagents.lma.adapters.runner import InMemoryMonitoringRunner
-from dagents.lma.application.federation_jobs import FederationJobService
+from dagents.lma.application.federation_jobs import ChannelFactory, FederationJobService
 from dagents.lma.application.monitoring_service import MonitoringService
 from dagents.lma.application.site_service import SiteService
 from dagents.lma.config import DEFAULT_STATEMENT_TIMEOUT_MS, Settings
@@ -55,6 +55,9 @@ class LmaDeps:
     - ``job_log``: the site's job log, chosen the same way.
     - ``network``: the agent network the GMA is on. Without it, the LMA
       reaches ``settings.gma_endpoint`` over HTTP.
+    - ``channel_factory``: where a training job's bounded update goes.
+      Without it, the LMA uploads the update to the GMA over HTTP. The Flower
+      client puts it into its reply instead.
     """
 
     registry: ExtensionRegistry | None = None
@@ -63,6 +66,7 @@ class LmaDeps:
     audit: AuditSink | None = None
     job_log: JobLog | None = None
     network: AgentNetwork | None = None
+    channel_factory: ChannelFactory | None = None
 
 
 @dataclass
@@ -245,7 +249,10 @@ def _build(settings: Settings, deps: LmaDeps, closers: list[Callable[[], Any]]) 
         network = AgentNetwork.over_http({GMA_AGENT: settings.gma_endpoint})
         closers.append(network.close)
     gma = GmaLink(network, settings.gma_token) if network is not None else None
-    if gma is None:
+    channel_factory = deps.channel_factory
+    if channel_factory is None and gma is not None:
+        channel_factory = lambda kind: HttpUpdateChannel(gma, kind)  # noqa: E731
+    if gma is None and channel_factory is None:
         logger.warning(
             "LMA for site %s has no GMA: the model routes answer 503 and training jobs are refused", site.site_id
         )
@@ -262,7 +269,7 @@ def _build(settings: Settings, deps: LmaDeps, closers: list[Callable[[], Any]]) 
     jobs = FederationJobService(
         site_service,
         job_log=job_log,
-        channel_factory=(lambda kind: HttpUpdateChannel(gma, kind)) if gma is not None else None,
+        channel_factory=channel_factory,
     )
     return LmaRuntime(
         settings=settings,

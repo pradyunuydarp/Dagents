@@ -135,6 +135,7 @@ services, the demos and the tests. The worked example runs either way.
   Python building blocks accept your own stores and audit sinks (Step 3 and
   Step 4), and so does a GMA your application builds with `create_app`.
 - The in-process federation engine is a simulator for tests and examples. The
-  GMA's HTTP engine sends each round's jobs to the LMAs over their APIs; a
+  GMA's HTTP engine sends each round's jobs to the LMAs over their APIs. The
+  Flower engine sends them as Flower messages, from inside a Flower run. A
   deployment can connect another federated learning runtime through the
   `FederationEngine` interface (Step 6).

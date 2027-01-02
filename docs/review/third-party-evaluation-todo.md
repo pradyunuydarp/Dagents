@@ -222,6 +222,12 @@ a real runtime runs behind `FederationEngine`
 existing federated learning runtimes is untested. `TODO.md` lists an adapter
 for NVIDIA FLARE.
 
+**Status: partly done.** `FlowerFederationEngine` runs rounds over Flower 1.47,
+and `dagents/tests/test_flower_engine.py` compares a toy study on a real
+SuperLink with the same study on the HTTP engine. The stroke demo's rounds have
+not been run through it, the three engines share no contract test suite, and
+there is no FLARE adapter.
+
 **Work.**
 
 - Start with Flower, which has a small simulation mode, and keep FLARE as the

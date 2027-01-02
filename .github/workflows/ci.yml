@@ -1017,6 +1017,29 @@ jobs:
             --require-ran dagents.tests.test_agent_network_flow.OverHttpStudyTests \
             newest-suite.log
 
+      - name: Run the Flower engine's tests with the flower extra
+        # flwr pins one FastAPI and one uvicorn minor version, so the flower
+        # extra is not in [all] and these tests skip in every other job. They
+        # start a Flower SuperLink and SuperNodes on the loopback interface
+        # and turn Flower's usage reports and update check off.
+        env:
+          DAGENTSC_BIN: ${{ env.PLANNER_DIR }}/dagentsc-linux-x86_64
+        run: |
+          set -o pipefail
+          venv="${RUNNER_TEMP}/flower"
+          python3.13 -m venv "${venv}"
+          "${venv}/bin/python" -m pip install --quiet "$(ls dist/*.whl)[flower]"
+          "${venv}/bin/python" -m pip uninstall --yes --quiet dagents
+          "${venv}/bin/python" -m unittest dagents.tests.test_flower_engine -v 2>&1 | tee flower-suite.log
+          python scripts/ci_no_skipped_tests.py \
+            --forbid planner \
+            --require-ran dagents.tests.test_flower_engine.FlowerRunTests \
+            --require-ran dagents.tests.test_flower_engine.FlowerEngineTests \
+            --require-ran dagents.tests.test_flower_engine.DiscoveryTests \
+            --require-ran dagents.tests.test_flower_engine.FlowerClientTests \
+            --require-ran dagents.tests.test_flower_engine.WithoutFlowerTests \
+            flower-suite.log
+
   # ---------------------------------------------------------------------------
   # One check to require on the branch, so adding a job above does not mean
   # editing branch protection.

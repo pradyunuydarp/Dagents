@@ -79,6 +79,11 @@ charts = ["matplotlib>=3.9,<4"]
 # The appliers that start the one service of a Compose file core-service
 # renders (dagents/common/infrastructure/compose_apply.py) parse it with PyYAML.
 compose = ["pyyaml>=6.0,<7"]
+# Rounds over Flower (dagents/gma/adapters/flower_federation_engine.py). Only
+# the 1.47 series is tested, and the engine relies on how it polls and counts
+# replies. Not in `all`: flwr pins one FastAPI and one uvicorn minor version,
+# and with it `all` would no longer install the newest ones lma and gma allow.
+flower = ["flwr>=1.47.0,<1.48"]
 all = ["dagents[lma,gma,postgres,charts,compose]"]
 
 [project.scripts]

@@ -341,7 +341,8 @@ Deliberately **not** implemented, and named so nobody assumes otherwise:
 - a federated optimizer or secure-aggregation protocol; `FederationEngine` is an adapter seam,
   the in-process engine is a simulator, and the GMA's HTTP engine moves jobs and clipped updates
   but sees each site's update and combines updates only through the model kind an application
-  contributes
+  contributes. The Flower engine (`dagents/gma/adapters/flower_federation_engine.py`) does the same
+  with Flower messages and uses no Flower strategy
 - differential privacy accounting; the Guard's noise strategy shows where a mechanism belongs, and
   a privacy budget is separate work
 - cryptographic signing; round digests detect drift and carry no authenticity guarantee

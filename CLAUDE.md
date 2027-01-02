@@ -197,8 +197,9 @@ a statically linked `dagentsc-static` for `packaging`), `agents`,
 healthcare UI in network mode with `--deploy` against PostgreSQL 16, where the
 smoke test adds Hospital 290 from the page), `packaging` (builds the sdist and
 a Linux wheel with the planner, installs the wheel into clean environments,
-one of them with openai-agents, and runs the agent suite on the newest
-versions the package's extras allow; see **Releasing**), `docs-impact`, and a
+one of them with openai-agents, runs the agent suite on the newest
+versions the package's extras allow, and runs the Flower engine's tests with
+the `flower` extra; see **Releasing**), `docs-impact`, and a
 `ci` gate job that is the single required check.
 
 `.github/workflows/release.yml` is separate from CI. It publishes the package
@@ -1027,6 +1028,24 @@ rule lives in `dagents/`. The healthcare demo runs its pilot on the HTTP engine:
 its study operator (`apps/healthcare-demo/backend/app/services/pilot.py`)
 calls only the GMA, and its logistic regression is the model kind
 (`app/domain/model_kinds.py`).
+
+`FlowerFederationEngine` (`dagents/gma/adapters/flower_federation_engine.py`)
+runs the same rounds over Flower. What the two engines do after the dispatch is
+in `stored_update_engine.py`; the site's side is
+`dagents/lma/adapters/flower_client.py`. Only
+`dagents/common/infrastructure/flower_messages.py` imports `flwr`, and only when
+a function needs it. Flower gives its `Grid` only to a `ServerApp`, so this
+engine runs inside a Flower run and `GMA_ENGINE` has no value for it. The
+`flower` extra pins flwr 1.47 and is not in `all`, because flwr pins FastAPI and
+uvicorn. So its tests (`dagents/tests/test_flower_engine.py`) skip in `.venv/`;
+run them in an environment of their own:
+
+```bash
+python3.13 -m venv /tmp/dagents-flower && /tmp/dagents-flower/bin/pip install ".[flower]"
+/tmp/dagents-flower/bin/pip uninstall --yes dagents   # the tests import the checkout
+DAGENTSC_BIN=$PWD/bindings/ocaml/_build/default/bin/dagentsc.exe \
+  /tmp/dagents-flower/bin/python -m unittest dagents.tests.test_flower_engine -v
+```
 
 Two rules always hold, and both have tests: aggregation produces a candidate,
 never a release; and a release gate whose metric is missing blocks the release.

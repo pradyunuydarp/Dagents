@@ -204,6 +204,25 @@ token. Without tokens the LMA answers every caller and logs a warning.
 On every LMA, the source endpoints show each connection option's value as
 `[redacted]`, except `role`, `sslmode` and `connect_timeout`.
 
+## As a Flower ClientApp
+
+An LMA can also answer a Flower run instead of serving HTTP. The application's
+client module holds two lines, and the SuperNode's environment holds the
+`LMA_*` settings:
+
+```python
+from dagents.lma.adapters.flower_client import create_client_app
+
+app = create_client_app()
+```
+
+The jobs arrive as Flower messages and go through the service behind
+`jobs:run`, so the site makes the same checks. The reply holds the result and,
+for a completed training job, the update the `before_send` Guard returned. An
+error leaves the site as a code only. It needs `pip install "dagents[flower]"`.
+[The GMA's README](../gma/README.md#rounds-over-flower) describes the other
+side and the limits, including why a SuperNode should run only signed apps.
+
 ## Errors
 
 The LMA answers its own errors as `{"detail": ..., "code": ...}`: `401`

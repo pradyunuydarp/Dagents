@@ -68,6 +68,8 @@ def build_round_controller(
     The default engine is the in-process simulator, which runs every site in
     this process. ``GMA_ENGINE=http`` gives it the GMA's HTTP engine instead
     (:class:`dagents.gma.adapters.http_federation_engine.HttpFederationEngine`),
+    a Flower ``ServerApp`` passes its
+    :class:`dagents.gma.adapters.flower_federation_engine.FlowerFederationEngine`,
     and an adapter for another runtime such as NVIDIA FLARE fits the same
     :class:`~dagents.common.application.federation.FederationEngine`
     interface; nothing above it changes.
