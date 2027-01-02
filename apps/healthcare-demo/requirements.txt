@@ -17,3 +17,5 @@ numpy>=2,<3
 # Adding a hospital while the demo runs. The appliers read the Compose file
 # core-service renders (dagents/common/infrastructure/compose_apply.py).
 pyyaml>=6.0,<7
+# Signs audit records when a signing key is set.
+cryptography>=42,<52

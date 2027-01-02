@@ -61,7 +61,7 @@ from dagents.common.application.federation import (
     RoundRepository,
     UnfinishedRound,
 )
-from dagents.common.domain.errors import InvalidRoundRecord, NotSelected, RoundConflict, StoreNotSetUpError
+from dagents.common.domain.errors import InvalidRoundRecord, RoundConflict, StoreNotSetUpError
 from dagents.common.domain.federation import (
     AggregationMethod,
     AggregationReadiness,
@@ -650,7 +650,7 @@ class InMemorySiteRegistryTests(SiteRegistryContract, unittest.TestCase):
 
 
 class UpdateStoreContract:
-    """What every update store does: it checks each upload against the round's plan.
+    """What every update store does. The rules about the round are in ``UpdateIntake``'s tests.
 
     A subclass implements ``new_store(clock)``; ``clock`` gives the time a put
     records, and ``None`` means the store's own clock.
@@ -685,33 +685,6 @@ class UpdateStoreContract:
         self.store.put(training_record(status="collecting"), "hospital-b", self.upload(), self.kind)
         self.assertIsNotNone(self.store.get(self.record.manifest.round_id, "hospital-b"))
 
-    def test_a_site_the_plan_did_not_select_is_refused(self) -> None:
-        with self.assertRaises(NotSelected):
-            self.store.put(self.record, "intruder", self.upload(), self.kind)
-        self.assertEqual([], self.store.pending_rounds())
-
-    def test_a_round_that_is_not_a_training_round_takes_no_update(self) -> None:
-        with self.assertRaises(RoundConflict) as raised:
-            self.store.put(training_record(phase="evaluation"), "hospital-a", self.upload(), self.kind)
-        self.assertIn("is in the evaluation phase; only a training round takes updates", str(raised.exception))
-
-    def test_a_round_that_is_aggregated_closed_or_discarded_takes_no_update(self) -> None:
-        records = {
-            "aggregated": training_record(status="aggregated"),
-            "closed": training_record(status="closed"),
-            "discarded": training_record(status="collecting", abandoned_reason="stopped"),
-        }
-        for name, record in records.items():
-            with self.subTest(name):
-                with self.assertRaises(RoundConflict):
-                    self.store.put(record, "hospital-a", self.upload(), self.kind)
-        self.assertEqual([], self.store.pending_rounds())
-
-    def test_a_job_digest_that_is_not_the_plan_round_digest_is_refused(self) -> None:
-        with self.assertRaises(RoundConflict) as raised:
-            self.store.put(self.record, "hospital-a", self.upload(job_digest="fnv1a:ffffffffffffffff"), self.kind)
-        self.assertIn("round digest", str(raised.exception))
-
     def test_a_second_upload_from_one_site_is_refused_and_the_first_is_kept(self) -> None:
         first = self.store.put(self.record, "hospital-a", self.upload(), self.kind)
         with self.assertRaises(RoundConflict):
@@ -723,14 +696,6 @@ class UpdateStoreContract:
             self.store.put(self.record, "hospital-a", self.upload({"bias": 0.1, "secret": 1.0}), self.kind)
         self.assertIn("unknown names", str(raised.exception))
         self.assertIsNone(self.store.get(self.record.manifest.round_id, "hospital-a"))
-
-    def test_a_round_whose_model_kind_cannot_be_trained_takes_no_update(self) -> None:
-        from dagents.tests.fixtures.toy_extension import ToyThresholdKind
-
-        with self.assertRaises(RoundConflict) as raised:
-            self.store.put(self.record, "hospital-a", self.upload(), ToyThresholdKind())
-        self.assertIn("toy_threshold", str(raised.exception))
-        self.assertEqual([], self.store.pending_rounds())
 
     def test_a_read_returns_a_copy(self) -> None:
         self.store.put(self.record, "hospital-a", self.upload(), self.kind)
@@ -810,8 +775,8 @@ class UpdateStoreContract:
         store = self.new_store(clock)
         later = training_record(round_id="round-0043")
         store.put(self.record, "hospital-a", self.upload(), self.kind)
-        with self.assertRaises(NotSelected):
-            store.put(later, "intruder", self.upload(), self.kind)
+        with self.assertRaises(RoundConflict):
+            store.put(later, "hospital-a", self.upload({"bias": 0.1, "secret": 1.0}), self.kind)
         self.assertEqual({"round-0042": 50.0}, store.pending_ages(150.0))
         store.discard("round-0042")
         self.assertEqual({}, store.pending_ages(150.0))
@@ -1544,11 +1509,9 @@ class PostgresUpdateStoreTests(PostgresTables, UpdateStoreContract, unittest.Tes
         self.assertEqual(({}, [], {}), (later.updates("round-0042"), later.pending_rounds(), later.pending_ages(0.0)))
 
     def test_a_refused_upload_leaves_no_row(self) -> None:
-        """Checks against the round run before the store writes anything."""
-        with self.assertRaises(NotSelected):
-            self.store.put(self.record, "intruder", self.upload(), self.kind)
+        """The update's own check runs before the store writes anything."""
         with self.assertRaises(RoundConflict):
-            self.store.put(self.record, "hospital-a", self.upload(job_digest="fnv1a:ffffffffffffffff"), self.kind)
+            self.store.put(self.record, "hospital-a", self.upload({"bias": 0.1, "secret": 1.0}), self.kind)
         self.assertEqual([], self.raw_rows("round-0042"))
 
     def test_an_update_row_the_store_cannot_read_raises_store_not_set_up_naming_the_round_and_site(self) -> None:

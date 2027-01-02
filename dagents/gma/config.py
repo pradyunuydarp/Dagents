@@ -15,7 +15,9 @@ application runs in its own process.
 | `GMA_JOINABLE_SITE_ENDPOINTS` | none | `SITE=URL,...`: sites that may join while the GMA runs, each with the one address the GMA accepts for it (`PUT /api/v1/federation/sites/{site_id}/address`). Needs `GMA_ENGINE=http`; with tokens, each site also needs entries in `GMA_LMA_TOKENS` and `GMA_SITE_TOKENS` |
 | `GMA_LMA_TOKENS` | none | `SITE=TOKEN,...`: the coordinator token the GMA sends to each LMA |
 | `GMA_ADMIN_TOKEN` | none | The token of the study operator (`admin` scope) |
-| `GMA_APPROVER_TOKENS` | none | `NAME=TOKEN,...`: one token for each person who may approve a release (`approver` scope). The GMA records the name with the approval. When it is set, `GMA_ADMIN_TOKEN` can no longer approve |
+| `GMA_APPROVER_TOKENS` | none | `NAME=TOKEN,...`: one token for each person who may approve a release (`approver` scope). The GMA records the name with the approval, and the person who asked for a release cannot approve it. Without it nobody can approve |
+| `GMA_ALLOW_UNNAMED_APPROVER` | `0` | `1` lets `GMA_ADMIN_TOKEN`, or any caller of a GMA without tokens, approve without a name. For local experiments. Ignored when `GMA_APPROVER_TOKENS` is set |
+| `GMA_ALLOW_INLINE_CLASSIFICATIONS` | `0` | `1` lets a Guard request bring its own classification instead of the registered one. For local experiments. Ignored when an extension contributes a condition pack |
 | `GMA_SITE_TOKENS` | none | `SITE=TOKEN,...`: each LMA's token for its update uploads and the released model (`site` scope, bound to the site) |
 | `GMA_DISPATCH_CONCURRENCY` | `3` | How many sites a round's jobs run at at once |
 | `GMA_SUMMARY_TTL_SECONDS` | `2` | How long the site directory keeps the sites' summaries |
@@ -25,6 +27,9 @@ application runs in its own process.
 | `GMA_DATABASE_ROLE` | none | The role every coordinator query runs as. Needed with `GMA_DATABASE_URL` |
 | `GMA_MODEL_TABLE` | none | `schema.table` for the model registry; in memory without it |
 | `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the coordinator's audit chain and its anchor; in memory without them |
+| `GMA_NOISE_SECRET` | a new one each start | The secret key behind the Guard's noise: 32 random bytes in base64. Set it to be able to reproduce the noise in an audit |
+| `GMA_AUDIT_SIGNING_KEY` | none | The Ed25519 private key that signs each audit record: 32 random bytes in base64, such as the output of `openssl rand -base64 32`. Without it the records are not signed |
+| `GMA_AUDIT_VERIFY_KEYS` | none | `KEY,...`: the public keys of earlier signing keys, in base64, so the records they signed still verify |
 | `GMA_ROUND_TABLE` | none | `schema.table` for the round records; in memory without it. Needs `GMA_MODEL_TABLE` and `GMA_AUDIT_TABLE`, or their stores in `GmaDeps` |
 | `GMA_ENROLMENT_TABLE` | none | `schema.table` for the site enrolments; in memory without it |
 | `GMA_UPDATE_TABLE` | none | `schema.table` for the clipped updates of running training rounds; in memory without it. Needs `GMA_ENGINE=http`, `GMA_UPDATE_ROLE`, and `GMA_ROUND_TABLE` or a round store in `GmaDeps` that survives a restart |
@@ -39,9 +44,9 @@ GMA creates none. All the tables share one kept connection to
 settings that cannot work, and a table whose store an application hands the
 GMA in ``GmaDeps`` is not used.
 
-A GMA with none of these set behaves as it did before they existed: the
-simulator engine, no tokens, the default extension registry, everything in
-memory and source reads on.
+A GMA with none of these set runs the simulator engine with no tokens, the
+default extension registry, everything in memory and source reads on. It
+accepts only registered classifications, and nobody can approve a release.
 """
 
 from __future__ import annotations
@@ -132,6 +137,11 @@ class Settings:
     update_max_age_seconds: float | None = None
     allow_source_reads: bool = True
     require_tokens: bool = False
+    allow_unnamed_approver: bool = False
+    allow_inline_classifications: bool = False
+    noise_secret: str | None = field(default=None, repr=False)
+    audit_signing_key: str | None = field(default=None, repr=False)
+    audit_verify_keys: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.engine not in ENGINES:
@@ -212,6 +222,13 @@ class Settings:
             update_max_age_seconds=_number(environ, "GMA_UPDATE_MAX_AGE_SECONDS", None, float),
             allow_source_reads=_flag(environ, "GMA_ALLOW_SOURCE_READS", True),
             require_tokens=_flag(environ, "GMA_REQUIRE_TOKENS", False),
+            allow_unnamed_approver=_flag(environ, "GMA_ALLOW_UNNAMED_APPROVER", False),
+            allow_inline_classifications=_flag(environ, "GMA_ALLOW_INLINE_CLASSIFICATIONS", False),
+            noise_secret=_text(environ, "GMA_NOISE_SECRET"),
+            audit_signing_key=_text(environ, "GMA_AUDIT_SIGNING_KEY"),
+            audit_verify_keys=tuple(
+                part.strip() for part in (environ.get("GMA_AUDIT_VERIFY_KEYS") or "").split(",") if part.strip()
+            ),
         )
 
 

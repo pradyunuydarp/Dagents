@@ -19,8 +19,10 @@ from typing import Any, Callable, Mapping, Protocol
 
 from dagents.common.application.ethical_guard import contribution_norm
 from dagents.common.application.governance_service import GovernanceService
+from dagents.common.application.job_check import JOB_NOT_CHECKED, MODEL_NOT_CHECKED, JobAnswer, JobChecks
 from dagents.common.domain.federation import FederatedJob, JobAcceptance, SiteResult
 from dagents.common.domain.governance import KyuAttribute, Requester, RestrictionRequest
+from dagents.common.infrastructure.dagents_runner import PlannerUnavailableError
 
 
 class LocalRunOutcome:
@@ -104,9 +106,9 @@ class LocalFederatedWorker:
     - ``approved_fields``: the fields this site has agreed may be used. A job
       that names its own fields is still intersected against these, so a round
       cannot widen what a site approved.
-    - ``expected_digest``: the manifest digest this site independently computed.
-      Passing it is what makes digest verification meaningful; without it the
-      site is only checking a job against itself.
+    - ``expected_digest``: a manifest digest this site already has from
+      elsewhere. The planner computes the digest of the job's manifest in any
+      case; with this, the job's digest must equal both.
     - ``update_channel``: where bounded model updates go. Needed only when the
       runner returns an update. A site whose runner returns an update and that
       has no channel refuses the job, because the only other place to put the
@@ -138,6 +140,7 @@ class LocalFederatedWorker:
         self._approved_fields = approved_fields or []
         self._approved_purposes = approved_purposes or []
         self._expected_digest = expected_digest
+        self._checks = JobChecks(governance.decisions)
         self._update_channel = update_channel
         self._update_digest = update_digest or self.default_update_digest
 
@@ -147,38 +150,34 @@ class LocalFederatedWorker:
         material = json.dumps(dict(update), sort_keys=True, separators=(",", ":"), allow_nan=False)
         return "sha256:" + hashlib.sha256(material.encode("utf-8")).hexdigest()
 
-    def _fields_for(self, job: FederatedJob) -> list[str]:
-        """Resolve which fields this job may touch at this site.
+    def _check(self, job: FederatedJob) -> JobAnswer | None:
+        """Ask the planner about the job, or return ``None`` when it cannot be asked.
 
-        A job's field list is a request, not an instruction. Where the site has
-        declared approved fields, the job is narrowed to their intersection, so
-        a round asking for more than a site agreed to gets less rather than
-        being refused outright.
+        A job's field list is a request, not an instruction. Where the site
+        has declared approved fields, the planner narrows the job to them, so
+        a round that asks for more than a site agreed to gets less. A round
+        that asks only for fields the site did not approve is refused.
 
-        An empty result is meaningful and must not be treated as "no
-        constraint": it means the site approved nothing the job asked for. Use
-        :meth:`_narrowing_rejected_everything` to tell that apart from the case
-        where neither side declared any fields at all.
+        The worker keeps no memory of earlier offers and leaves the model to
+        its runner. An LMA's ``FederationJobService`` checks both, and passes
+        its answer to :meth:`offer` and :meth:`execute`.
         """
-        requested = list(job.feature_fields)
-        if not self._approved_fields:
-            return requested
-        if not requested:
-            return list(self._approved_fields)
-        approved = set(self._approved_fields)
-        return [field for field in requested if field in approved]
-
-    def _narrowing_rejected_everything(self, job: FederatedJob) -> bool:
-        """Whether narrowing left nothing because the site approved none of it.
-
-        This is the distinction that makes the approved-field list a guarantee
-        rather than a suggestion. Without it an empty intersection is falsy and
-        falls through to "read whatever is there", which is the exact inversion
-        of what the site agreed to.
-        """
-        if not self._approved_fields or not job.feature_fields:
-            return False
-        return not self._fields_for(job)
+        try:
+            return self._checks.check(
+                job,
+                {"kind": "offer", "already_offered": False},
+                MODEL_NOT_CHECKED,
+                {
+                    "site_id": self.site_id,
+                    "condition_id": None,
+                    "feature_contract_version": self._feature_contract_version,
+                    "approved_fields": self._approved_fields,
+                    "has_label": None,
+                    "round_digest": self._expected_digest,
+                },
+            )
+        except PlannerUnavailableError:
+            return None
 
     def _cohort_size(self, job: FederatedJob) -> int:
         """Ask the source how large the cohort is, counting records if it cannot."""
@@ -226,44 +225,33 @@ class LocalFederatedWorker:
             approved_purposes=self._approved_purposes,
         )
 
-    def offer(self, job: FederatedJob) -> JobAcceptance:
+    def _declined(self, job: FederatedJob, reason: str, *, verified_digest: bool) -> JobAcceptance:
+        return JobAcceptance(
+            round_id=job.round_id,
+            site_id=self.site_id,
+            accepted=False,
+            reason=reason,
+            verified_digest=verified_digest,
+            feature_contract_version=self._feature_contract_version,
+        )
+
+    def offer(self, job: FederatedJob, checked: JobAnswer | None = None) -> JobAcceptance:
         """Verify the job before any code touches local data.
 
-        Three checks, in order of how cheaply they can be refused: the digest
-        must match what this site computed, the feature contract must be the one
-        this site can produce, and the Guard must permit training at all.
+        First the planner checks the job (``dagentsc federation job check``):
+        its digest is the manifest's, this site can produce the round's
+        feature contract, and the site approved at least one field. Then the
+        Guard must permit training at all. Each refusal is in the audit chain.
+
+        Params:
+        - `checked`: the planner's answer, when the caller already has one.
+          Without it the worker asks. A planner failure refuses the job.
         """
-        if self._narrowing_rejected_everything(job):
-            return JobAcceptance(
-                round_id=job.round_id,
-                site_id=self.site_id,
-                accepted=False,
-                reason="no field this round requests is within this site's approved field list",
-                verified_digest=self._expected_digest is None
-                or job.manifest_digest == self._expected_digest,
-                feature_contract_version=self._feature_contract_version,
-            )
-        if self._expected_digest and job.manifest_digest != self._expected_digest:
-            return JobAcceptance(
-                round_id=job.round_id,
-                site_id=self.site_id,
-                accepted=False,
-                reason="job digest does not match the manifest this site computed",
-                verified_digest=False,
-                feature_contract_version=self._feature_contract_version,
-            )
-        if job.manifest.feature_contract_version != self._feature_contract_version:
-            return JobAcceptance(
-                round_id=job.round_id,
-                site_id=self.site_id,
-                accepted=False,
-                reason=(
-                    f"site produces {self._feature_contract_version}, "
-                    f"round requires {job.manifest.feature_contract_version}"
-                ),
-                verified_digest=True,
-                feature_contract_version=self._feature_contract_version,
-            )
+        answer = checked if checked is not None else self._check(job)
+        if answer is None:
+            return self._declined(job, JOB_NOT_CHECKED, verified_digest=False)
+        if not answer.allowed:
+            return self._declined(job, answer.reason, verified_digest=answer.digest_verified)
 
         # The before-train check is about the whole local table and the cohort
         # behind it, so it supplies the site's cohort size rather than leaving
@@ -271,18 +259,13 @@ class LocalFederatedWorker:
         # correct for a data request and wrong for a training approval.
         decision = self._governance.enforce(
             self._request(
-                job, "before_train", self._fields_for(job), "table", self._cohort_size(job)
+                job, "before_train", answer.permitted_fields, "table", self._cohort_size(job)
             ),
             correlation_id=job.round_id,
         )
         if not decision.permitted:
-            return JobAcceptance(
-                round_id=job.round_id,
-                site_id=self.site_id,
-                accepted=False,
-                reason=decision.message or "local governance declined this job",
-                verified_digest=True,
-                feature_contract_version=self._feature_contract_version,
+            return self._declined(
+                job, decision.message or "local governance declined this job", verified_digest=True
             )
         return JobAcceptance(
             round_id=job.round_id,
@@ -293,7 +276,7 @@ class LocalFederatedWorker:
             feature_contract_version=self._feature_contract_version,
         )
 
-    def execute(self, job: FederatedJob) -> SiteResult:
+    def execute(self, job: FederatedJob, checked: JobAnswer | None = None) -> SiteResult:
         """Read, run, and return only what the Guard permits to leave.
 
         The before-send check is the one that matters most: it is the last point
@@ -314,12 +297,17 @@ class LocalFederatedWorker:
         accuracy, and the healthcare demo measures that cost. A deployment that
         judges the cost too high changes the field's sensitivity in its
         classification; it does not change this code path.
+
+        ``checked`` is the planner's answer about the job, as in :meth:`offer`.
         """
-        if self._narrowing_rejected_everything(job):
-            return self._refused(job, "no requested field is within this site's approved field list")
+        answer = checked if checked is not None else self._check(job)
+        if answer is None:
+            return self._refused(job, JOB_NOT_CHECKED)
+        if not answer.allowed:
+            return self._refused(job, answer.reason)
 
         records = self._data_source.records(job)
-        read_fields = self._fields_for(job)
+        read_fields = list(answer.permitted_fields)
         if not read_fields:
             # Reached only when neither the site nor the round declared any
             # fields, which is the one case where inferring them from the
@@ -370,9 +358,9 @@ class LocalFederatedWorker:
         fallback.
         """
         if self._update_channel is None:
-            return self._refused(job, "the runner produced a model update but this site has no update channel")
+            return self._ended_here(job, "the runner produced a model update but this site has no update channel")
         if not isinstance(outcome.update, dict):
-            return self._refused(job, "a model update must map parameter names to numbers")
+            return self._ended_here(job, "a model update must map parameter names to numbers")
 
         send_decision = self._governance.enforce(
             self._request(job, "before_send", ["model_update"], "model_update", outcome.examples),
@@ -390,15 +378,15 @@ class LocalFederatedWorker:
         try:
             own_digest = self._update_digest(dict(bounded))
         except (TypeError, ValueError) as exc:
-            return self._refused(job, f"the site could not digest the bounded update: {exc}")
+            return self._ended_here(job, f"the site could not digest the bounded update: {exc}")
         try:
             digest = self._update_channel.submit(job, dict(bounded))
         except Exception as exc:  # noqa: BLE001 - any failure to store the update refuses the job
-            return self._refused(job, f"the update channel did not accept the update: {exc}")
+            return self._ended_here(job, f"the update channel did not accept the update: {exc}")
         if not isinstance(digest, str) or not digest:
-            return self._refused(job, "the update channel returned no digest")
+            return self._ended_here(job, "the update channel returned no digest")
         if digest != own_digest:
-            return self._refused(job, "the update channel stored a different update than the site sent")
+            return self._ended_here(job, "the update channel stored a different update than the site sent")
         return self._completed(job, outcome, bounded_norm, update_digest=own_digest)
 
     def _completed(
@@ -422,6 +410,11 @@ class LocalFederatedWorker:
             metrics=outcome.metrics,
             local_evidence_pointer=outcome.evidence_pointer or f"site-local://{self.site_id}/{job.round_id}",
         )
+
+    def _ended_here(self, job: FederatedJob, reason: str) -> SiteResult:
+        """Refuse for a reason that neither the planner nor the Guard recorded, and record it."""
+        self._checks.refuse(job, reason)
+        return self._refused(job, reason)
 
     def _refused(self, job: FederatedJob, reason: str) -> SiteResult:
         """Return a result that records a refusal rather than a gap.

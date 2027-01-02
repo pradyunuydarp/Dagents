@@ -64,7 +64,13 @@ sys.path.insert(0, str(FRAMEWORK_ROOT))
 
 from app.core.config import lma_token_variable, lma_url_variable, settings  # noqa: E402
 from app.domain.dataset import JOINING_SITES, SITES, load_site_records  # noqa: E402
-from app.services.agents import APPROVER_NAME, HealthcareDemo, gma_environment, lma_environment  # noqa: E402
+from app.services.agents import (  # noqa: E402
+    APPROVER_NAME,
+    HealthcareDemo,
+    agent_keys,
+    gma_environment,
+    lma_environment,
+)
 from app.services.site_store import PostgresSiteStore  # noqa: E402
 from tests import test_pilot_parity as parity  # noqa: E402
 from tests.support import HIGH_RISK_ENTRY, dagentsc_available  # noqa: E402
@@ -88,6 +94,10 @@ SERVE = (
 #: Variables the processes keep from this environment. Every other one is left
 #: out, so no LMA_, GMA_ or HEALTHCARE_DEMO_ setting of the machine leaks in.
 KEPT_VARIABLES = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT", "DAGENTSC_BIN")
+
+
+#: The secret the agents' noise and signing keys come from in these runs.
+AGENT_SECRET = secrets.token_urlsafe(32)
 
 
 def _site_map(values: dict[str, str]) -> str:
@@ -317,6 +327,7 @@ class _AgentProcesses:
             "GMA_ADMIN_TOKEN": admin,
             "GMA_APPROVER_TOKENS": f"{APPROVER_NAME}={approver}",
             "GMA_SITE_TOKENS": _site_map(gma_site),
+            **{f"GMA_{name}": value for name, value in agent_keys(AGENT_SECRET, "gma").items()},
         }
         api_deploy: dict[str, str] = {}
         if deploy:
@@ -330,6 +341,7 @@ class _AgentProcesses:
                     "LMA_GMA_TOKEN": gma_site[site_id],
                     "LMA_SITE_TOKEN": lma_site[site_id],
                     "LMA_COORDINATOR_TOKEN": lma_coordinator[site_id],
+                    **{f"LMA_{name}": value for name, value in agent_keys(AGENT_SECRET, site_id).items()},
                 }
             )
         api_extra = {
@@ -549,6 +561,7 @@ class NetworkModeTests(_AgentProcesses, unittest.TestCase):
             with self.subTest(site_id=site.site_id):
                 audit = self.report["site_audits"][site.site_id]
                 self.assertTrue(audit["chain_intact"], audit)
+                self.assertEqual(audit["record_count"], audit["signed_count"])
                 with self.db.admin() as conn:
                     stored = conn.execute(f"SELECT count(*) FROM {site.schema}.guard_audit").fetchone()[0]
                 self.assertGreater(audit["record_count"], 0)

@@ -32,7 +32,6 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from dagents.common.application.federation import FederatedRoundController
 from dagents.common.application.governance_service import GovernanceService
-from dagents.common.domain.errors import NotSelected, RoundConflict
 from dagents.common.domain.federation import (
     AggregationReadiness,
     ApprovalResult,
@@ -68,7 +67,7 @@ from dagents.common.infrastructure.agent_auth import AccessDenied, Caller, requi
 from dagents.common.infrastructure.sources import redact_source
 from dagents.gma.app_factory import HandlerThreads
 from dagents.gma.application.aggregation_service import AggregationService
-from dagents.gma.application.model_registry import ModelRegistry, UnknownModelKind
+from dagents.gma.application.model_registry import ModelRegistry
 from dagents.gma.application.release_service import ReleaseService
 from dagents.gma.application.site_addresses import SiteAddressBook
 from dagents.gma.application.site_directory import SiteDirectory
@@ -98,6 +97,7 @@ from dagents.gma.domain.models import (
     TelemetryEnvelope,
     TelemetrySummary,
 )
+from dagents.gma.application.update_intake import UpdateIntake
 from dagents.gma.infrastructure.update_store import UpdateStore
 
 router = APIRouter()
@@ -181,14 +181,8 @@ _APPROVER = require_scope("admin", "approver")
 ADMIN_OR_APPROVER = [Depends(_APPROVER)]
 
 
-async def _approving(request: Request, caller: Annotated[Caller, Depends(_APPROVER)]) -> Caller:
-    """Who may approve a release: a named approver, or the admin of a GMA that has none."""
-    if caller.scope == "admin" and "approver" in request.app.state.agent_access.scopes:
-        raise AccessDenied("only an approver's own token may approve a release")
-    return caller
-
-
-ApproverDep = Annotated[Caller, Depends(_approving)]
+#: The caller of an approval. Whether this person may approve is the planner's decision, so the audit log records a refusal.
+ApproverDep = Annotated[Caller, Depends(_APPROVER)]
 _REPORTER = require_scope("admin", "site")
 ReporterDep = Annotated[Caller, Depends(_REPORTER)]
 #: The admin and every site's token: the released model, which each site's LMA reads.
@@ -873,7 +867,7 @@ def governance_audit_summary(governance: GovernanceDep) -> AuditSummary:
 
     The chain holds the Guard's decisions and the planner's about rounds and model versions.
     """
-    return AuditSummary(chain_intact=governance.audit_chain_intact(), record_count=governance.audit_record_count())
+    return governance.audit_summary()
 
 
 @router.get("/api/v1/governance/audit:summary", response_model=AuditSummary, dependencies=ADMIN)
@@ -1343,8 +1337,9 @@ async def upload_update(
 ) -> UpdateReceipt:
     """Store one site's clipped model update for a training round.
 
-    The site's LMA calls it while it runs its job. The update store checks the
-    upload against the round as the GMA stored it, and the model kind of the
+    The site's LMA calls it while it runs its job. The planner checks the
+    upload against the round as the GMA stored it (``dagentsc federation round
+    step``), and the audit chain records the answer. The model kind of the
     round's starting model checks the update's names and values and computes
     its digest, which the answer returns. The site compares it with its own.
     No route reads an update back. Aggregation reads the updates. They are
@@ -1358,19 +1353,9 @@ async def upload_update(
     """
 
     def store() -> UpdateReceipt:
-        record = rounds.get_round(round_id)
-        if record is None:
+        if rounds.get_round(round_id) is None:
             raise _unknown_round(round_id)
-        if site_id not in record.plan.selected_sites:
-            raise NotSelected(f"site {site_id} was not selected for round {round_id}")
-        kind_name = models.kind_of(record.manifest.model_version)
-        if kind_name is None:
-            raise RoundConflict(f"round {round_id} starts from {record.manifest.model_version}, which is not registered")
-        try:
-            kind = models.kind(kind_name)
-        except UnknownModelKind as error:
-            raise RoundConflict(f"round {round_id} starts from a model of a kind no extension contributes") from error
-        return updates.put(record, site_id, upload, kind)
+        return UpdateIntake(rounds, models, updates).store(round_id, site_id, upload)
 
     return await threads.run(store)
 
@@ -1441,7 +1426,8 @@ _RELEASE_RESPONSES = {
     },
     404: _UNKNOWN_ROUND,
     409: _coded(
-        "`conflict`: `candidate_version` is not the round's candidate, the metrics round measured another "
+        "`conflict`: `candidate_version` is not the round's candidate, `condition_id` is not the round's "
+        "condition, the metrics round measured another "
         "version, the round already holds a decision or is closed, or the lifecycle rule refused the decision. "
         "`refusal: not_candidate`: the version is no longer a candidate. `refusal: decision_differs`: an earlier "
         "request stored a decision for this round with the version but not on the round, and the decision "
@@ -1449,10 +1435,12 @@ _RELEASE_RESPONSES = {
         "undecided.",
         LifecycleRefusalDetail,
     ),
-    422: _coded_or_invalid_body(
-        "The body does not match the request model (FastAPI's validation error, `detail` is a list), or "
-        "`invalid_request`: the round flow got gates or metrics in the body, or no `release_requester`."
-    ),
+    422: {
+        "description": (
+            "The body does not match the request model, for example because it carries gates or metrics, or lacks "
+            "`condition_id` or `release_requester`. `detail` is FastAPI's list of errors."
+        )
+    },
     503: _PLANNER_OR_RECOVERY_FAILED,
 }
 
@@ -1461,18 +1449,18 @@ _RELEASE_RESPONSES = {
 def evaluate_release(round_id: Annotated[str, _ROUND_ID], payload: ReleaseEvaluationRequest, releases: ReleasesDep):
     """Evaluate a round's candidate against the release gates and record the verdict.
 
-    With a `condition_id` (the round flow), the GMA reads the gates from the
-    condition pack, the candidate's metrics from `metrics_from_round` and the
-    baseline from `baseline_from_round`, runs the `before_release` Guard (its
-    decision joins the GMA's audit chain, as the gates' and the lifecycle
-    rule's do), runs the planner's gates
-    (`dagentsc federation release evaluate`) and its lifecycle rule
-    (`dagentsc federation model lifecycle`), and stores the decision with the
-    model version. Without a `condition_id` (the bare flow), it evaluates the
-    gates and metrics in the body, runs no Guard and changes no model version.
-    Either way the decision is saved in the round, which becomes `closed`.
+    The GMA reads the gates from the condition pack `condition_id` names, the
+    candidate's metrics from `metrics_from_round` and the baseline from
+    `baseline_from_round`. The planner checks that the request names the
+    round's own candidate and condition (`dagentsc federation round step`).
+    Then the `before_release` Guard runs, then the planner's gates (`dagentsc
+    federation release evaluate`) and its lifecycle rule (`dagentsc federation
+    model lifecycle`). Each decision joins the GMA's audit chain. The decision
+    is stored with the model version, with the name of the person who asked,
+    and saved in the round, which becomes `closed`. A body with gates or
+    metrics is refused (422).
 
-    In the round flow the lifecycle rule also reads the decision the version
+    The lifecycle rule also reads the decision the version
     already holds. When an earlier request stored it for this round and then
     failed to save it on the round, a retry that computes the same decision
     changes nothing on the version and saves the decision on the round; a
@@ -1629,12 +1617,12 @@ def register_model_version_v1(
 
 _APPROVE_RESPONSES = {
     200: {"model": ApprovalResult},
-    403: _coded("`forbidden`: the token is not an approver's, and this GMA has named approvers."),
+    403: _coded("`forbidden`: the token is neither an approver's nor the admin's."),
     404: _coded("`not_found`: no version has this name."),
     409: _coded(
         "`conflict`: the planner's lifecycle rule refused the approval; `refusal` says why "
         "(`no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, "
-        "`baseline_changed`). Also when another approval changed the release meanwhile.",
+        "`approver_not_named`, `requester_not_recorded`, `approver_is_requester`, `baseline_changed`). Also when another approval changed the release meanwhile.",
         LifecycleRefusalDetail,
     ),
     503: _PLANNER_FAILED,
@@ -1648,13 +1636,16 @@ def approve_model_version(version: Annotated[str, _VERSION], models: ModelsDep, 
     The planner's lifecycle rule checks the version's stored release decision
     in this order: there is one, the gates decided `release`, the release
     Guard permitted it, its metrics came from the study's rounds, the version
-    is a candidate, and the version released now is the one the gates compared
-    it with. The released version becomes `superseded` in the same step.
+    is a candidate, the approver has a name and is not the person who asked
+    for the release, and the version released now is the one the gates
+    compared it with. The released version becomes `superseded` in the same
+    step.
 
     The approval is recorded under the name the caller's token was granted
     under (`GMA_APPROVER_TOKENS`): in the version's release decision
     (`approval`) and in the audit log, where a refused approval is recorded
-    too. A GMA with named approvers refuses the admin token here.
+    too. The admin token has no name, so it cannot approve, unless the GMA
+    runs with `GMA_ALLOW_UNNAMED_APPROVER=1` and has no named approvers.
     """
     return models.approve(version, approved_by=approver.holder)
 

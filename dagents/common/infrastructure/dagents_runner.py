@@ -954,6 +954,66 @@ def assess_requester(requester: dict[str, Any]) -> dict[str, Any]:
     return run_dagentsc(["governance", "assess", "--input", "-"], requester)
 
 
+def policy_use(
+    use: str, classification: dict[str, Any], *, registered: dict[str, Any] | None = None,
+    contributed: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Decide whether a classification may be used in a request, or registered at runtime.
+
+    Params:
+    - `use`: ``request`` (with ``registered``, what the agent has under the
+      classification's id) or ``register`` (with ``contributed``, what an
+      extension gives under that id). ``None`` means there is none.
+
+    Returns ``allowed``, ``refusal`` (``None``, ``not_registered``,
+    ``differs_from_registered`` or ``contributed_by_extension``) and
+    ``reason``. A refusal is a normal answer.
+    """
+    payload: dict[str, Any] = {"use": use, "classification": classification}
+    payload.update({"registered": registered} if use == "request" else {"contributed": contributed})
+    return run_dagentsc(["governance", "policy", "--input", "-"], payload)
+
+
+def check_job(question: dict[str, Any]) -> dict[str, Any]:
+    """Decide whether a site takes a round's job, or runs one it accepted.
+
+    ``question`` has four keys:
+
+    - ``step``: ``{"kind": "offer", "already_offered": bool}`` or
+      ``{"kind": "run", "accepted": "this_job" | "another_job" | "none"}``.
+    - ``job``: ``round_id``, ``site_id``, ``task``, ``manifest_digest``,
+      ``feature_fields`` and ``manifest``.
+    - ``model``: ``state`` is ``not_checked``, ``missing``, ``malformed`` or
+      ``given``. A given model has ``version``, ``digest``, ``kind`` and
+      ``runtime``: ``unknown_kind``, ``invalid_parameters`` (with
+      ``parameter_error``) or ``known_kind`` (with ``parameter_digest``,
+      ``code_digest`` and ``trainable``).
+    - ``site``: ``site_id``, ``feature_contract_version``, ``approved_fields``
+      and, or ``None`` when the caller does not state them, ``condition_id``,
+      ``has_label`` and ``round_digest``.
+
+    Returns ``allowed``, ``refusal``, ``reason``, ``digest_verified`` and
+    ``permitted_fields``: what the job asks for, narrowed to what the site
+    approved. The planner computes the round digest from the manifest itself.
+    """
+    return run_dagentsc(["federation", "job", "check", "--input", "-"], question)
+
+
+def round_step(round_id: str, step: dict[str, Any], stored: dict[str, Any] | None) -> dict[str, Any]:
+    """Decide whether a stored round takes a step.
+
+    ``step["kind"]`` is ``dispatch``, ``post_result``, ``store_update``,
+    ``aggregate`` or ``decide_release``. ``stored`` is the round as the
+    coordinator keeps it (``status``, ``phase``, ``discard_reason``,
+    ``selected_sites``, ``round_digest``, ``decided``), or ``None`` when the
+    id is not stored; then only a dispatch can be decided. Returns
+    ``allowed``, ``refusal`` and ``reason``.
+    """
+    return run_dagentsc(
+        ["federation", "round", "step", "--input", "-"], {"round_id": round_id, "round": stored, "step": step}
+    )
+
+
 def compile_round_plan(manifest: dict[str, Any], registrations: list[dict[str, Any]]) -> dict[str, Any]:
     """Select the sites eligible for one federated round."""
     return run_dagentsc(
@@ -1033,8 +1093,12 @@ def model_lifecycle(version: str, event: dict[str, Any]) -> dict[str, Any]:
       named in the reason. A stored decision for another round, or none,
       gives the answer the event gets without one.
     - ``approval_requested``: ``status``, ``decision`` (the stored release
-      decision, with ``action``, ``guard_permitted``, ``metrics_source`` and
-      ``baseline_version``, or ``None``) and ``released_version``.
+      decision, with ``action``, ``guard_permitted``, ``metrics_source``,
+      ``baseline_version`` and ``requester_id``, or ``None``),
+      ``released_version``, ``approver`` (the name their token was granted
+      under, or ``None``) and ``unnamed_approver_allowed``. An approver
+      without a name is refused unless that flag is true, and so is the person
+      who asked for the release.
 
     Returns ``allowed``, ``refusal`` (``None`` or a kind such as
     ``not_candidate`` or ``decision_differs``), ``reason`` and

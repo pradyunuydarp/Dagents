@@ -30,6 +30,7 @@ from dagents.common.infrastructure.dagents_runner import PlannerUnavailableError
 from dagents.gma.application.model_registry import ModelLifecycleRefused, ModelRegistry
 from dagents.tests.fixtures.gma_fixtures import (
     ADMIN_TOKEN,
+    APPROVER_TOKEN,
     INITIAL_VERSION,
     GmaStudy,
     build_study,
@@ -180,7 +181,7 @@ class PlannerFailureTests(unittest.TestCase):
             with self.assertRaises(PlannerUnavailableError):
                 controller.dispatch_round(build_manifest())
             [record] = controller.decisions.audit.list_recent()
-        self.assertEqual(("round_plan", "deny", False), (record.boundary, record.decision, record.permitted))
+        self.assertEqual(("round_step", "deny", False), (record.boundary, record.decision, record.permitted))
         self.assertEqual([DECISION_PLANNER_FAILED], record.violations)
         self.assertIsNone(record.outcome_sha256)
         self.assertNotIn(folder, record.model_dump_json())
@@ -212,13 +213,13 @@ class CoordinatorChainTests(unittest.TestCase):
         gma.refresh_sites()
         pilot = run_pilot(gma, digests, "chain")
         gma.evaluate_release(pilot.last_training_id, round_flow(pilot))
-        study.state.models.approve(pilot.candidate_version)
+        study.gma(APPROVER_TOKEN).approve(pilot.candidate_version)
         client = TestClient(study.gma_app, headers={"Authorization": f"Bearer {ADMIN_TOKEN}"})
         body = client.get("/api/v1/governance/audit", params={"limit": 500}).json()
         self.assertTrue(body["chain_intact"])
         records = list(reversed(body["records"]))
         self.assertEqual(
-            {"round_plan", "aggregation_readiness", "release_gates", "model_lifecycle", "before_release"},
+            {"round_plan", "round_step", "aggregation_readiness", "release_gates", "model_lifecycle", "before_release"},
             {record["boundary"] for record in records},
         )
         self.assertTrue(all(record["planner_sha256"] for record in records))
@@ -232,7 +233,7 @@ class CoordinatorChainTests(unittest.TestCase):
         register_models(study.gma())
         registry: ModelRegistry = study.state.models
         with self.assertRaises(ModelLifecycleRefused):
-            registry.approve(INITIAL_VERSION)
+            registry.approve(INITIAL_VERSION, approved_by="reviewer-0")
         record = registry.decisions.audit.list_recent(1)[0]
         self.assertEqual(("model_lifecycle", "deny", False), (record.boundary, record.decision, record.permitted))
         self.assertEqual("no_decision", record.violations[0])

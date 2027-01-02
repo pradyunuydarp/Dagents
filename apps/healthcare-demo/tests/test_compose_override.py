@@ -277,7 +277,7 @@ class SettingsWriterTests(unittest.TestCase):
 
     def test_without_the_override_each_service_gets_its_own_file_and_nothing_joins(self) -> None:
         result = self.write(deploy=False)
-        expected = {"gma.env", "api.env", "tokens.json", *(f"lma-{site.site_id}.env" for site in SITES)}
+        expected = {"gma.env", "api.env", "tokens.json", "agent-secret", *(f"lma-{site.site_id}.env" for site in SITES)}
         self.assertEqual(expected, {path.name for path in self.out.iterdir()})
         for path in self.out.iterdir():
             with self.subTest(file=path.name):
@@ -313,12 +313,16 @@ class SettingsWriterTests(unittest.TestCase):
                 "LMA_GMA_TOKEN": site_tokens[JOINING.site_id],
                 "LMA_SITE_TOKEN": api[f"HEALTHCARE_DEMO_LMA_{key}_TOKEN"],
                 "LMA_COORDINATOR_TOKEN": lma_tokens[JOINING.site_id],
+                "LMA_NOISE_SECRET": joining["LMA_NOISE_SECRET"],
+                "LMA_AUDIT_SIGNING_KEY": joining["LMA_AUDIT_SIGNING_KEY"],
             },
             joining,
         )
         self.assertEqual(0o400, stat.S_IMODE((self.out / f"lma-{JOINING.site_id}.env").stat().st_mode))
         # Each file holds only its own service's tokens.
-        joining_tokens = [joining[name] for name in ("LMA_GMA_TOKEN", "LMA_SITE_TOKEN", "LMA_COORDINATOR_TOKEN")]
+        joining_tokens = [joining[name] for name in (
+            "LMA_GMA_TOKEN", "LMA_SITE_TOKEN", "LMA_COORDINATOR_TOKEN", "LMA_NOISE_SECRET", "LMA_AUDIT_SIGNING_KEY",
+        )]
         for site in SITES:
             other = sourced(self.out / f"lma-{site.site_id}.env")
             for token in joining_tokens:
@@ -330,7 +334,13 @@ class SettingsWriterTests(unittest.TestCase):
         first = json.loads((self.out / "tokens.json").read_text(encoding="utf-8"))
         self.assertIn("kept", self.write(deploy=False).stdout)
         self.assertEqual(first, json.loads((self.out / "tokens.json").read_text(encoding="utf-8")))
+        secret = (self.out / "agent-secret").read_text(encoding="utf-8")
+        keys = sourced(self.out / "gma.env")["GMA_AUDIT_SIGNING_KEY"]
         self.assertIn("new", self.write(deploy=True).stdout)
+        # Records are signed with these, so new tokens must not replace them.
+        self.assertEqual(secret, (self.out / "agent-secret").read_text(encoding="utf-8"))
+        self.assertEqual(keys, sourced(self.out / "gma.env")["GMA_AUDIT_SIGNING_KEY"])
+        self.assertNotIn(secret, (self.out / "gma.env").read_text(encoding="utf-8"))
         self.assertIn(JOINING.site_id, json.loads((self.out / "tokens.json").read_text(encoding="utf-8"))["lma_site"])
 
     def test_a_token_file_without_the_approvers_token_is_made_again(self) -> None:

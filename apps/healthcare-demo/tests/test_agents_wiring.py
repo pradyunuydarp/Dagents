@@ -194,14 +194,12 @@ class InProcessWiringTests(unittest.TestCase):
             network.gma().request("GET", "/api/v1/model-versions")
         self.assertEqual(401, refused.exception.status)
 
-    def test_the_operators_token_cannot_approve(self) -> None:
-        """Only the approver's token may, so every approval in the demo has a name."""
-        with self.assertRaises(AgentError) as refused:
-            self.demo.agents.gma().approve("any-version")
-        self.assertEqual((403, "forbidden"), (refused.exception.status, refused.exception.code))
-        with self.assertRaises(AgentError) as unknown:
-            self.demo.agents.gma_approver().approve("any-version")
-        self.assertEqual(404, unknown.exception.status)
+    def test_each_agent_signs_with_a_key_of_its_own(self) -> None:
+        clients = [self.demo.agents.lma(site_id) for site_id in SITE_IDS] + [self.demo.agents.gma()]
+        summaries = [client.audit_summary() for client in clients]
+        self.assertEqual(4, len({summary.signing_key_id for summary in summaries} - {None}))
+        for summary in summaries:
+            self.assertEqual(summary.record_count, summary.signed_count)
 
     def test_a_hospital_views_token_cannot_call_the_routes_the_gma_uses(self) -> None:
         view_client = self.demo.agents.lma("uk-134")  # the hospital view's site token

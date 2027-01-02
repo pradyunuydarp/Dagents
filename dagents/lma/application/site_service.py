@@ -31,7 +31,7 @@ import time
 from typing import Any, Callable, Mapping, Protocol
 from uuid import uuid4
 
-from dagents.common.application.ethical_guard import unusable_restrictions
+from dagents.common.application.ethical_guard import GUARD_FAILURES, unusable_restrictions
 from dagents.common.application.governance_service import GovernanceService
 from dagents.common.application.ports import SiteRecordSource
 from dagents.common.application.running_profile import RunningProfile
@@ -152,6 +152,8 @@ class SiteService:
         self._checked_at = 0.0
         self._rate_lock = threading.Lock()
         self._rate_decisions: dict[int, tuple[LabelRateStatus, str | None]] = {}
+        #: True after a failure, so that a planner that stays down is recorded once.
+        self._rate_failing = False
         self._released_lock = threading.Lock()
         self._released: ModelVersion | None = None
         self._location_warned = False
@@ -272,21 +274,24 @@ class SiteService:
     def label_rate_status(self, labelled: int) -> tuple[LabelRateStatus, str | None]:
         """Whether the label rate over ``labelled`` records may leave the site, and the planner's reason.
 
-        The site's planner decides, on a ``before_send`` table request for the
-        label at that cohort size. :meth:`GovernanceService.plan` records
-        nothing, so page views do not grow the audit chain. A decision is kept
-        per count. ``withheld`` (the planner could not be asked, or its plan
-        names a strategy the Guard cannot apply) is not kept, so the next call
-        asks again: the Guard fails closed.
+        The site's Guard decides, on a ``before_send`` table request for the
+        label at that cohort size, and its decision joins the audit chain
+        before the rate is reported. A decision is kept per count, so page
+        views add no more records. ``withheld`` (the planner could not be
+        asked, its plan names a strategy the Guard cannot apply, or the record
+        could not be written) is not kept, so the next call asks again: the
+        Guard fails closed. While the planner keeps failing, only the first
+        failure is recorded.
         """
         if self.label_field is None or labelled <= 0:
             return "no_labels", None
         with self._rate_lock:
             known = self._rate_decisions.get(labelled)
+            failing = self._rate_failing
         if known is not None:
             return known
         request = RestrictionRequest(
-            request_id=f"summary:{self.site_id}:label_rate",
+            request_id=f"summary:{self.site_id}:label_rate:{labelled}",
             boundary="before_send",
             requester=self._reporting_requester(),
             classification=self.classification,
@@ -297,17 +302,24 @@ class SiteService:
             approved_purposes=self.approved_purposes,
         )
         try:
-            plan = self.governance.plan(request)
-        except Exception:  # noqa: BLE001 - any planner failure withholds the rate
-            logger.warning("site %s: the planner could not decide the label rate, so it is withheld", self.site_id)
-            return "withheld", None
-        if unusable_restrictions(plan):
-            # The Guard would deny a request with this plan, so the rate does not leave on it.
+            if failing and unusable_restrictions(self.governance.plan(request)):
+                raise RuntimeError("the plan names a strategy the Guard cannot apply")
+            # The values leave only as the group's rate, so the Guard sees them as one table.
+            rows = [{self.label_field: value} for value in self._labels()]
+            plan = self.governance.enforce(request, rows).plan
+        except Exception as error:  # noqa: BLE001 - any failure withholds the rate
             logger.warning(
-                "site %s: the planner's plan for the label rate names a strategy the Guard cannot apply, "
-                "so the rate is withheld",
+                "site %s: the label rate could not be decided and recorded (%s), so it is withheld",
                 self.site_id,
+                type(error).__name__,
             )
+            with self._rate_lock:
+                self._rate_failing = True
+            return "withheld", None
+        if set(plan.violations) & GUARD_FAILURES:
+            logger.warning("site %s: the planner could not decide the label rate, so it is withheld", self.site_id)
+            with self._rate_lock:
+                self._rate_failing = True
             return "withheld", None
         decision: tuple[LabelRateStatus, str | None]
         if plan.decision != "deny":
@@ -318,7 +330,13 @@ class SiteService:
             decision = ("denied", "; ".join(plan.violations) or "the planner denied the request")
         with self._rate_lock:
             self._rate_decisions[labelled] = decision
+            self._rate_failing = False
         return decision
+
+    def _labels(self) -> list[Any]:
+        return [
+            record.get(self.label_field) for record in self._current().records if has_label(record, self.label_field)
+        ]
 
     def summary(self) -> SiteSummary:
         """Counts, and the label rate only when the site's planner permits it."""
@@ -370,10 +388,7 @@ class SiteService:
 
     def audit_summary(self) -> AuditSummary:
         """Whether the site's audit chain verifies, and how many decisions it holds. Never its records."""
-        return AuditSummary(
-            chain_intact=self.governance.audit_chain_intact(),
-            record_count=self.governance.audit_record_count(),
-        )
+        return self.governance.audit_summary()
 
     # --- The Guard probe -----------------------------------------------------------
 

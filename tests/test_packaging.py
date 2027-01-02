@@ -555,6 +555,13 @@ class ProjectMetadataTests(unittest.TestCase):
         pyyaml = re.search(r"^pyyaml[^\s#]*", demo, re.M | re.I).group(0)
         self.assertEqual([pyyaml], PYPROJECT["project"]["optional-dependencies"].get("compose"))
 
+    def test_the_signing_extra_holds_what_the_agents_and_the_demo_install(self) -> None:
+        """audit_signing.py imports cryptography when a key is set; every image that can sign installs the same range."""
+        [signing] = PYPROJECT["project"]["optional-dependencies"]["signing"]
+        for path in ("dagents/lma", "dagents/gma", "apps/healthcare-demo"):
+            requirements = (REPO_ROOT / path / "requirements.txt").read_text(encoding="utf-8").splitlines()
+            self.assertIn(signing, requirements, path)
+
     def test_the_all_extra_installs_every_other_extra(self) -> None:
         """The packaging job installs ``[all]`` to run the agent suite, so a missing extra fails its tests there."""
         extras = PYPROJECT["project"]["optional-dependencies"]

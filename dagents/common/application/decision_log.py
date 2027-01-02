@@ -4,15 +4,21 @@ The Ethical Guard records what it decides at the four boundaries. The planner
 answers other questions as well: which sites join a round, whether their
 results may be combined, whether a candidate passes its release gates, how a
 model version's status changes, and what happens to a round that a restart left
-unfinished. :class:`DecisionLog` writes one :class:`AuditRecord` for each of
-those, in the same digest chain and with the same planner identity.
+unfinished. It also checks each policy, job and round step before it goes
+ahead. :class:`DecisionLog` writes one :class:`AuditRecord` for each decision,
+in the same digest chain and with the same planner identity.
 
-Three rules:
+Rules:
 
 - **Recorded before it is acted on.** :meth:`DecisionLog.decide` returns the
   answer only after its record is stored. When the log cannot be written, the
   error is raised and the caller does nothing with the answer.
 - **A planner failure is recorded too**, as a denial, and then raised.
+- **Every refusal is recorded.** A check that permits a step can skip its
+  record (``record_permit=False``), but only when the step's own decision is
+  recorded next: a dispatch is followed by its round plan, for example.
+  :meth:`DecisionLog.refuse` records a refusal the planner did not make, such
+  as an update whose values the model kind refuses.
 - **The log can be compared with what was stored.** A record holds the SHA-256
   of what the planner was given (``input_sha256``) and of its answer
   (``outcome_sha256``). :func:`content_digest` of a stored round's ``plan``,
@@ -32,11 +38,12 @@ import time
 import uuid
 from typing import Any, Callable, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from dagents.common.application.ethical_guard import AuditSink
+from dagents.common.domain.base import DagentsModel
 from dagents.common.domain.governance import AuditRecord, CoordinationKind, PlanDecision
-from dagents.common.infrastructure.dagents_runner import PlannerIdentity, planner_identity
+from dagents.common.infrastructure.dagents_runner import PlannerIdentity, PlannerUnavailableError, planner_identity
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +64,36 @@ def content_digest(value: Any) -> str:
     """The SHA-256, in hex, of a model or JSON value, as JSON with sorted keys."""
     material = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
     return hashlib.sha256(json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+class CheckAnswer(DagentsModel):
+    """The planner's answer to a check: a policy, a job or a round step.
+
+    ``refusal`` is the kind of refusal, such as ``digest_differs``, or
+    ``None`` when the step is allowed. ``reason`` says it in words.
+    """
+
+    allowed: bool
+    refusal: str | None = None
+    reason: str
+
+
+def parse_check(what: str, payload: Any) -> CheckAnswer:
+    """Read a check's answer, or raise :class:`PlannerUnavailableError` when it cannot be used."""
+    try:
+        answer = CheckAnswer.model_validate(payload)
+    except ValidationError as error:
+        raise PlannerUnavailableError(f"the planner's {what} answer has the wrong shape: {error}") from error
+    if answer.allowed != (answer.refusal is None):
+        raise PlannerUnavailableError(f"the planner's {what} answer contradicts itself")
+    return answer
+
+
+def check_summary(answer: CheckAnswer) -> tuple[PlanDecision, list[str]]:
+    """A check's answer in the audit log's terms: the refusal and its sentence."""
+    if answer.allowed:
+        return "permit", []
+    return "deny", [f"{answer.refusal}: {answer.reason}"]
 
 
 class DecisionLog:
@@ -87,6 +124,8 @@ class DecisionLog:
         *,
         correlation_id: str | None = None,
         requester_id: str = COORDINATOR,
+        record_permit: bool = True,
+        record_failure: bool = True,
     ) -> _Outcome:
         """Ask, record, and return the planner's answer.
 
@@ -100,7 +139,11 @@ class DecisionLog:
           the planner's reasons. It restates the answer and decides nothing.
         - `correlation_id`: the round the decision belongs to.
         - `requester_id`: who asked. The coordinator itself, unless a person
-          asked for an approval.
+          asked for an approval, or a site sent a result or an update.
+        - `record_permit`: when ``False``, a plain ``permit`` is not recorded.
+          Only for a check whose step writes its own record next.
+        - `record_failure`: when ``False``, a planner failure is only raised.
+          For a caller that records its own denial, as the Guard does.
 
         Raises whatever ``ask`` raises, after recording the failure, and
         whatever the audit sink raises when it cannot store the record.
@@ -113,6 +156,8 @@ class DecisionLog:
         except Exception as error:
             # The error can name server paths, so only the plain sentence is recorded.
             logger.error("the planner failed on %s for %s: %s", kind, subject, error)
+            if not record_failure:
+                raise
             try:
                 self._append(
                     kind, subject, "deny", [DECISION_PLANNER_FAILED], given, None, correlation_id, identity, requester_id
@@ -121,10 +166,29 @@ class DecisionLog:
                 logger.error("could not record the planner failure on %s for %s: %s", kind, subject, failure)
             raise
         decision, reasons = summarize(outcome)
+        if decision == "permit" and not record_permit:
+            return outcome
         self._append(
             kind, subject, decision, reasons, given, content_digest(outcome), correlation_id, identity, requester_id
         )
         return outcome
+
+    def refuse(
+        self,
+        kind: CoordinationKind,
+        subject: str,
+        reason: str,
+        *,
+        correlation_id: str | None = None,
+        requester_id: str = COORDINATOR,
+    ) -> None:
+        """Record a refusal the runtime made itself, before it is raised.
+
+        The planner did not decide it, so the record names no planner and has
+        no digests of a question or an answer. Raises whatever the audit sink
+        raises when it cannot store the record.
+        """
+        self._append(kind, subject, "deny", [reason], None, None, correlation_id, None, requester_id)
 
     def _planner(self) -> PlannerIdentity | None:
         try:
@@ -139,7 +203,7 @@ class DecisionLog:
         subject: str,
         decision: PlanDecision,
         reasons: list[str],
-        given: str,
+        given: str | None,
         outcome: str | None,
         correlation_id: str | None,
         identity: PlannerIdentity | None,
@@ -164,4 +228,13 @@ class DecisionLog:
         )
 
 
-__all__ = ["COORDINATOR", "DECISION_PLANNER_FAILED", "UNNAMED_APPROVER", "DecisionLog", "content_digest"]
+__all__ = [
+    "COORDINATOR",
+    "DECISION_PLANNER_FAILED",
+    "UNNAMED_APPROVER",
+    "CheckAnswer",
+    "DecisionLog",
+    "check_summary",
+    "content_digest",
+    "parse_check",
+]

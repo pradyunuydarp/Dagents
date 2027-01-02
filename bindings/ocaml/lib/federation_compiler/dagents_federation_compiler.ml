@@ -326,6 +326,12 @@ let refusal_reason version = function
       in
       let now = match in_use with Some released -> released ^ " is now in use" | None -> "no model is now in use" in
       Printf.sprintf "%s %s, but %s. Run the pilot again." version checked now
+  | ApproverNotNamed ->
+      Printf.sprintf "%s can only be approved with a token that names the approver" version
+  | RequesterNotRecorded ->
+      Printf.sprintf "the release decision for %s does not record who asked for it. Run the pilot again." version
+  | ApproverIsRequester name ->
+      Printf.sprintf "%s asked for the release of %s, so another person must approve it" name version
   | DecisionDiffers { differing_round_id; differing_fields } ->
       Printf.sprintf "%s already has a release decision for round %s, and this one differs in %s" version
         differing_round_id
@@ -340,9 +346,22 @@ let allow reason changes =
   let sorted = List.sort (fun left right -> compare left.changed_version right.changed_version) changes in
   { verdict = LifecycleAllowed sorted; lifecycle_reason = reason }
 
-(** Decide whether a person may release a candidate, in the order the checks
-    have always run: decision, gates, Guard, metrics source, status, baseline. *)
-let decide_approval version status decision released_version =
+(** Whether this approver may approve what [requester] asked for. Names are
+    compared without case and without spaces around them, so writing a name
+    differently does not pass for another person. *)
+let approver_refusal approver requester =
+  let plain name = String.lowercase_ascii (String.trim name) in
+  match (approver, requester) with
+  | UnnamedApproverAllowed, _ -> None
+  | UnnamedApprover, _ -> Some ApproverNotNamed
+  | NamedApprover _, None -> Some RequesterNotRecorded
+  | NamedApprover name, Some requester ->
+      if plain name = plain requester then Some (ApproverIsRequester name) else None
+
+(** Decide whether a person may release a candidate. The checks run in this
+    order: decision, gates, Guard, metrics source, status, approver,
+    baseline. *)
+let decide_approval version status decision released_version approver =
   match decision with
   | None -> refuse version NoDecision
   | Some decision -> (
@@ -357,11 +376,13 @@ let decide_approval version status decision released_version =
                 match status with
                 | ModelReleased | ModelRejected | ModelSuperseded -> refuse version (NotCandidate status)
                 | ModelCandidate -> (
-                    if decision.recorded_baseline_version <> released_version then
-                      refuse version
-                        (BaselineChanged
-                           { checked_against = decision.recorded_baseline_version; in_use = released_version })
-                    else
+                    match approver_refusal approver decision.recorded_requester_id with
+                    | Some refusal -> refuse version refusal
+                    | None when decision.recorded_baseline_version <> released_version ->
+                        refuse version
+                          (BaselineChanged
+                             { checked_against = decision.recorded_baseline_version; in_use = released_version })
+                    | None -> (
                       let released =
                         { changed_version = version; from_status = Some ModelCandidate; to_status = ModelReleased }
                       in
@@ -379,7 +400,7 @@ let decide_approval version status decision released_version =
                                 from_status = Some ModelReleased;
                                 to_status = ModelSuperseded;
                               };
-                            ]))))
+                            ])))))
 
 (** Decide a [release_evaluated] event from the version's status, the gates'
     action and the Guard verdict: the rule as it was before the stored
@@ -487,8 +508,8 @@ let decide_model_lifecycle request =
       decide_release_evaluated version status action guard_permitted
   | ReleaseEvaluatedWithStoredDecision { status; new_decision; stored_decision } ->
       decide_release_evaluated_with_stored version status new_decision stored_decision
-  | ApprovalRequested { status; decision; released_version } ->
-      decide_approval version status decision released_version
+  | ApprovalRequested { status; decision; released_version; approver } ->
+      decide_approval version status decision released_version approver
 
 (** Format a number of seconds for a message: whole numbers without a
     fraction, others with the fewest digits that read back as the same
@@ -551,3 +572,236 @@ let decide_round_recovery request =
             (Printf.sprintf "The %s round already holds its results, so it stays open and can be aggregated."
                (string_of_round_phase request.recovery_phase))
       | TrainingRound -> decide_collecting_training request)
+
+(** The fields a job may touch: what it asks for, narrowed to what the site
+    approved. Without a list on one side, the other side's list applies. *)
+let narrowed_fields ~approved ~requested =
+  match (approved, requested) with
+  | [], requested -> requested
+  | approved, [] -> approved
+  | approved, requested -> List.filter (fun field -> List.mem field approved) requested
+
+(** The task each round phase asks a site for. *)
+let task_of_phase = function
+  | AnalyticsRound -> ProfileTask
+  | EvaluationRound -> EvaluateTask
+  | TrainingRound -> TrainTask
+
+(** The sentence for a job refusal. *)
+let job_refusal_reason request refusal =
+  let manifest = request.job_manifest in
+  match refusal with
+  | JobAlreadyOffered -> Printf.sprintf "this site was already offered a job for round %s" request.job_round_id
+  | JobNotAccepted -> Printf.sprintf "this site has no accepted job for round %s to run" request.job_round_id
+  | JobDiffers -> Printf.sprintf "the job for round %s differs from the job this site accepted" request.job_round_id
+  | JobForAnotherSite -> Printf.sprintf "the job is addressed to site %s, not to this site" request.job_site_id
+  | JobRoundIdDiffers -> "the job's round id differs from the round id in its manifest"
+  | JobForAnotherCondition serves -> Printf.sprintf "this site serves %s, not %s" serves manifest.condition_id
+  | JobTaskDiffers ->
+      Printf.sprintf "the job's task %s does not match the round's phase %s" (string_of_job_task request.job_task)
+        (string_of_round_phase manifest.phase)
+  | JobModelMalformed -> "the job's model is not a valid model description"
+  | JobModelMissing -> "the job carries no model"
+  | JobModelVersionDiffers version ->
+      Printf.sprintf "the job's model %s is not the round's model %s" version manifest.model_version
+  | JobModelDigestDiffers -> "the job's model digest is not the round's model artifact digest"
+  | JobModelKindUnknown kind -> Printf.sprintf "model kind %s is not one this site can run" kind
+  | JobParametersInvalid why -> "the job's model parameters are not valid: " ^ why
+  | JobParametersDiffer -> "the job's model parameters do not match its digest"
+  | JobCodeDiffers kind -> Printf.sprintf "the round's code digest is not the code this site runs for a %s" kind
+  | JobModelNotTrainable { untrainable_version; untrainable_kind } ->
+      Printf.sprintf "%s is a %s, which cannot be trained" untrainable_version untrainable_kind
+  | JobNeedsLabel condition ->
+      Printf.sprintf "condition pack %s names no label field, so this site cannot %s"
+        (Option.value condition ~default:manifest.condition_id)
+        (string_of_job_task request.job_task)
+  | JobDigestDiffers -> "job digest does not match the manifest this site computed"
+  | JobContractDiffers ->
+      Printf.sprintf "site produces %s, round requires %s" request.serving_contract_version
+        manifest.feature_contract_version
+  | JobFieldsNotApproved -> "no field this round requests is within this site's approved field list"
+
+(** Whether the site may take this step at all. *)
+let step_problem = function
+  | OfferJob { already_offered = true } -> Some JobAlreadyOffered
+  | OfferJob { already_offered = false } | RunJob ThisJobAccepted -> None
+  | RunJob AnotherJobAccepted -> Some JobDiffers
+  | RunJob NoJobAccepted -> Some JobNotAccepted
+
+(** Whether the job's model is the round's model, with the parameters and the
+    code the manifest names. *)
+let model_problem request =
+  let manifest = request.job_manifest in
+  match request.job_model with
+  | ModelNotChecked -> None
+  | ModelMissing -> Some JobModelMissing
+  | ModelMalformed -> Some JobModelMalformed
+  | ModelGiven { given_version; given_digest; given_kind; runtime } -> (
+      if given_version <> manifest.model_version then Some (JobModelVersionDiffers given_version)
+      else if given_digest <> manifest.model_artifact_digest then Some JobModelDigestDiffers
+      else
+        match runtime with
+        | UnknownKind -> Some (JobModelKindUnknown given_kind)
+        | InvalidParameters why -> Some (JobParametersInvalid why)
+        | KnownKind { parameter_digest; code_digest; trainable } ->
+            if parameter_digest <> given_digest then Some JobParametersDiffer
+            else if code_digest <> manifest.training_code_digest then Some (JobCodeDiffers given_kind)
+            else if request.job_task = TrainTask && not trainable then
+              Some (JobModelNotTrainable { untrainable_version = given_version; untrainable_kind = given_kind })
+            else None)
+
+(** The first answer in a list of checks. *)
+let first_problem checks = List.find_map (fun check -> check ()) checks
+
+let check_job request =
+  let manifest = request.job_manifest in
+  let expected = round_digest manifest in
+  let digest_verified =
+    request.job_digest = expected
+    && (match request.site_digest with None -> true | Some digest -> digest = request.job_digest)
+  in
+  let fields = narrowed_fields ~approved:request.site_approved_fields ~requested:request.job_fields in
+  let when_ condition refusal () = if condition then Some refusal else None in
+  let refusal =
+    first_problem
+      [
+        (fun () -> step_problem request.job_step);
+        when_ (request.job_site_id <> request.serving_site) JobForAnotherSite;
+        when_ (request.job_round_id <> manifest.round_id) JobRoundIdDiffers;
+        (fun () ->
+          match request.serving_condition with
+          | Some serves when serves <> manifest.condition_id -> Some (JobForAnotherCondition serves)
+          | Some _ | None -> None);
+        when_ (request.job_task <> task_of_phase manifest.phase) JobTaskDiffers;
+        (fun () -> model_problem request);
+        when_
+          (request.site_has_label = Some false && request.job_task <> ProfileTask)
+          (JobNeedsLabel request.serving_condition);
+        when_ (not digest_verified) JobDigestDiffers;
+        when_ (manifest.feature_contract_version <> request.serving_contract_version) JobContractDiffers;
+        when_
+          (fields = [] && request.site_approved_fields <> [] && request.job_fields <> [])
+          JobFieldsNotApproved;
+      ]
+  in
+  {
+    job_refusal = refusal;
+    job_reason =
+      (match refusal with
+      | Some refusal -> job_refusal_reason request refusal
+      | None -> "the job matches its manifest and what this site agreed to");
+    digest_verified;
+    permitted_fields = (if refusal = None then fields else []);
+  }
+
+(** The sentence for a refused step. What the round says depends on the step
+    that was asked for. *)
+let step_refusal_reason round_id step refusal =
+  match refusal with
+  | RoundIdUsed -> Printf.sprintf "round %s already exists; a new round needs a new round id" round_id
+  | RoundBeingDispatched -> Printf.sprintf "round %s is being dispatched; a new round needs a new round id" round_id
+  | SiteNotSelected site -> Printf.sprintf "site %s was not selected for round %s" site round_id
+  | EngineCollectsResults engine ->
+      Printf.sprintf
+        "the results of round %s come from the sites through the %s engine; a result cannot be posted" round_id engine
+  | NotATrainingRound phase ->
+      Printf.sprintf "round %s is in the %s phase; only a training round takes updates" round_id
+        (string_of_round_phase phase)
+  | UploadDigestDiffers -> Printf.sprintf "the job digest does not match the round digest of %s" round_id
+  | UpdateKindNotTrainable kind ->
+      Printf.sprintf "round %s starts from a %s model, which cannot be trained" round_id kind
+  | UpdateAlreadyStored site -> Printf.sprintf "an update from %s is already stored for %s" site round_id
+  | NotTheRoundsCandidate candidate ->
+      Printf.sprintf "%s is not the candidate round %s produced" candidate round_id
+  | AnotherCondition { condition_of_round; condition_asked } ->
+      Printf.sprintf "round %s is for condition %s, not %s" round_id condition_of_round condition_asked
+  | MetricsOfAnotherModel { metrics_round; measured_version; candidate_asked } ->
+      Printf.sprintf "round %s measured %s, not the candidate %s" metrics_round measured_version candidate_asked
+  | AlreadyDecided ->
+      Printf.sprintf "round %s already holds a release decision; a new decision needs a new round" round_id
+  | RoundDiscarded why -> (
+      match step with
+      | AggregateRound -> Printf.sprintf "round %s was discarded (%s); it cannot be aggregated" round_id why
+      | DispatchRound _ | PostResult _ | StoreUpdate _ | DecideRelease _ ->
+          Printf.sprintf "round %s was discarded; it takes no more updates" round_id)
+  | RoundFinished status -> (
+      let status = string_of_round_status status in
+      match step with
+      | DispatchRound _ | PostResult _ -> Printf.sprintf "round %s is %s; it takes no more results" round_id status
+      | StoreUpdate _ -> Printf.sprintf "round %s is %s; it takes no more updates" round_id status
+      | AggregateRound when status = string_of_round_status RoundAggregated ->
+          Printf.sprintf "round %s is aggregated; it cannot be aggregated again" round_id
+      | AggregateRound -> Printf.sprintf "round %s is %s; it cannot be aggregated" round_id status
+      | DecideRelease _ -> Printf.sprintf "round %s is %s; it takes no release decision" round_id status)
+
+(** Whether a round still takes results or updates. *)
+let round_open = function
+  | RoundDispatched | RoundCollecting -> true
+  | RoundPlanned | RoundAggregated | RoundClosed -> false
+
+(** Whether a release evaluation names what the rounds hold. *)
+let release_subject_problem = function
+  | None -> None
+  | Some subject -> (
+      if subject.produced_candidate <> Some subject.asked_candidate then
+        Some (NotTheRoundsCandidate subject.asked_candidate)
+      else if subject.asked_condition <> subject.round_condition then
+        Some
+          (AnotherCondition
+             { condition_of_round = subject.round_condition; condition_asked = subject.asked_condition })
+      else
+        match subject.measured with
+        | Some (metrics_round, measured_version) when measured_version <> subject.asked_candidate ->
+            Some
+              (MetricsOfAnotherModel { metrics_round; measured_version; candidate_asked = subject.asked_candidate })
+        | Some _ | None -> None)
+
+let decide_round_step ~round_id round step =
+  let refusal =
+    match (step, round) with
+    | DispatchRound _, Some _ -> Some RoundIdUsed
+    | DispatchRound { being_dispatched }, None -> if being_dispatched then Some RoundBeingDispatched else None
+    | (PostResult _ | StoreUpdate _ | AggregateRound | DecideRelease _), None ->
+        invalid_arg ("round " ^ round_id ^ " is not stored, so only a dispatch can be decided")
+    | PostResult { posting_site; collecting_engine }, Some round -> (
+        if not (List.mem posting_site round.stored_selected_sites) then Some (SiteNotSelected posting_site)
+        else
+          match (round.stored_status, collecting_engine) with
+          | (RoundAggregated | RoundClosed), _ -> Some (RoundFinished round.stored_status)
+          | (RoundPlanned | RoundDispatched | RoundCollecting), Some engine -> Some (EngineCollectsResults engine)
+          | (RoundPlanned | RoundDispatched | RoundCollecting), None -> None)
+    | StoreUpdate upload, Some round -> (
+        if not (List.mem upload.uploading_site round.stored_selected_sites) then
+          Some (SiteNotSelected upload.uploading_site)
+        else
+          match (round.stored_phase, round.stored_discard_reason) with
+          | ((AnalyticsRound | EvaluationRound) as phase), _ -> Some (NotATrainingRound phase)
+          | TrainingRound, Some why -> Some (RoundDiscarded why)
+          | TrainingRound, None ->
+              if not (round_open round.stored_status) then Some (RoundFinished round.stored_status)
+              else if upload.upload_digest <> round.stored_digest then Some UploadDigestDiffers
+              else if not upload.kind_trainable then Some (UpdateKindNotTrainable upload.update_kind)
+              else if upload.already_stored then Some (UpdateAlreadyStored upload.uploading_site)
+              else None)
+    | AggregateRound, Some round -> (
+        match (round.stored_discard_reason, round.stored_status) with
+        | Some why, _ -> Some (RoundDiscarded why)
+        | None, ((RoundAggregated | RoundClosed) as status) -> Some (RoundFinished status)
+        | None, (RoundPlanned | RoundDispatched | RoundCollecting) -> None)
+    | DecideRelease subject, Some round -> (
+        match release_subject_problem subject with
+        | Some problem -> Some problem
+        | None -> (
+            if round.stored_decided then Some AlreadyDecided
+            else
+              match round.stored_status with
+              | RoundClosed -> Some (RoundFinished RoundClosed)
+              | RoundPlanned | RoundDispatched | RoundCollecting | RoundAggregated -> None))
+  in
+  {
+    step_refusal = refusal;
+    step_reason =
+      (match refusal with
+      | Some refusal -> step_refusal_reason round_id step refusal
+      | None -> Printf.sprintf "round %s takes this step" round_id);
+  }

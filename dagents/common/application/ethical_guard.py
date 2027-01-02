@@ -20,7 +20,6 @@ import hashlib
 import json
 import logging
 import math
-import random
 import threading
 import time
 import uuid
@@ -30,6 +29,8 @@ from typing import Any, NamedTuple, Protocol
 
 from pydantic import ValidationError
 
+from dagents.common.application.audit_signing import AuditKeys
+from dagents.common.application.noise import NoiseKey
 from dagents.common.domain.governance import (
     AuditRecord,
     GuardDecision,
@@ -61,6 +62,9 @@ class AuditSink(Protocol):
 
     def count(self) -> int:
         """The number of stored decisions."""
+
+    def signed_count(self) -> int:
+        """How many of the stored decisions carry a signature."""
 
     def verify_chain(self, full: bool = False) -> bool:
         """Recompute the digest chain and report whether it is intact.
@@ -136,11 +140,18 @@ def _not_a_plan(error: ValidationError) -> str:
 #: it was stored with. A record that has a value is hashed with it, so removing
 #: or changing the value breaks the chain like any other edit. A field added to
 #: ``AuditRecord`` later belongs here too, or every stored chain stops verifying.
-DIGEST_FIELDS_LEFT_OUT_WHEN_NULL = ("planner_version", "planner_sha256", "input_sha256", "outcome_sha256")
+DIGEST_FIELDS_LEFT_OUT_WHEN_NULL = (
+    "planner_version",
+    "planner_sha256",
+    "input_sha256",
+    "outcome_sha256",
+    "noise_key_id",
+    "signing_key_id",
+)
 
 
 def audit_digest(record: AuditRecord) -> str:
-    """Hash every field of an audit record except the digest itself.
+    """Hash every field of an audit record except the digest and the signature over it.
 
     Every `AuditSink` builds its chain with this function, so a chain written by
     one sink verifies with another.
@@ -155,13 +166,13 @@ def audit_digest(record: AuditRecord) -> str:
     ``["a,b"]`` and ``["a", "b"]`` hash the same.
 
     Params:
-    - `record`: the record to hash. Its `digest` field is ignored;
+    - `record`: the record to hash. Its `digest` and `signature` are ignored;
       `previous_digest` is included, which links the record to the one before.
 
     Returns:
     - the SHA-256 hex digest.
     """
-    material = record.model_dump(mode="json", exclude={"digest"})
+    material = record.model_dump(mode="json", exclude={"digest", "signature"})
     for name in DIGEST_FIELDS_LEFT_OUT_WHEN_NULL:
         if material.get(name) is None:
             material.pop(name, None)
@@ -170,21 +181,59 @@ def audit_digest(record: AuditRecord) -> str:
     ).hexdigest()
 
 
+def seal(record: AuditRecord, previous: str, keys: AuditKeys | None = None) -> AuditRecord:
+    """Link a record to the one before it and, with a signing key, sign it. Every sink stores this."""
+    update = {"previous_digest": previous, "signing_key_id": keys.key_id if keys else None, "signature": None}
+    chained = record.model_copy(update=update)
+    digest = audit_digest(chained)
+    return chained.model_copy(update={"digest": digest, "signature": keys.sign(digest) if keys else None})
+
+
+class ChainCheck:
+    """Checks the records of one chain in order, oldest first.
+
+    A record must link to the one before it and hash to its digest. A signed
+    record must carry a valid signature of a known key. Once one record is
+    signed, every later one must be: otherwise a record could be changed and
+    its signature dropped. Unsigned records before the first signed one are
+    accepted, so a chain can start before its agent had a key.
+    """
+
+    def __init__(self, keys: AuditKeys | None = None, *, previous: str = "", signed: bool = False) -> None:
+        self._keys = keys
+        self._previous = previous
+        self._signed = signed
+
+    def accepts(self, record: AuditRecord) -> bool:
+        """Whether the next record continues the chain."""
+        if record.previous_digest != self._previous or record.digest != audit_digest(record):
+            return False
+        if record.signature is not None or record.signing_key_id is not None:
+            if self._keys is None or not self._keys.verifies(record.signing_key_id, record.digest, record.signature):
+                return False
+            self._signed = True
+        elif self._signed:
+            return False
+        self._previous = record.digest
+        return True
+
+
 class InMemoryAuditLog:
     """Digest-chained audit log for local runs and tests.
 
     Each record's digest covers the previous record's digest, so editing or
     removing an entry invalidates every entry after it. That makes tampering
     detectable in a demo or a test without pretending to be a production audit
-    store: real deployments need append-only storage, retention rules, and
-    signing, none of which an in-memory list provides.
+    store: real deployments need append-only storage and retention rules, which
+    an in-memory list does not provide. With ``keys``, each record is signed.
     """
 
     #: The older name of `audit_digest`. dagents/tests/test_governance.py still
     #: calls it; new code calls `audit_digest`.
     _digest = staticmethod(audit_digest)
 
-    def __init__(self) -> None:
+    def __init__(self, keys: AuditKeys | None = None) -> None:
+        self.keys = keys
         self._records: list[AuditRecord] = []
         # The records the last successful check covered, as the same objects.
         self._verified: list[AuditRecord] = []
@@ -195,8 +244,7 @@ class InMemoryAuditLog:
     def append(self, record: AuditRecord) -> AuditRecord:
         with self._lock:
             previous = self._records[-1].digest if self._records else ""
-            chained = record.model_copy(update={"previous_digest": previous})
-            chained = chained.model_copy(update={"digest": audit_digest(chained)})
+            chained = seal(record, previous, self.keys)
             self._records.append(chained)
             return chained
 
@@ -207,6 +255,10 @@ class InMemoryAuditLog:
     def count(self) -> int:
         with self._lock:
             return len(self._records)
+
+    def signed_count(self) -> int:
+        with self._lock:
+            return sum(record.signature is not None for record in self._records)
 
     def verify_chain(self, full: bool = False) -> bool:
         """Recompute the digest chain and report whether it is intact.
@@ -227,14 +279,13 @@ class InMemoryAuditLog:
             and all(stored is checked for stored, checked in zip(records, verified))
         ):
             start = len(verified)
-        previous = records[start - 1].digest if start else ""
-        for record in records[start:]:
-            if record.previous_digest != previous or record.digest != audit_digest(
-                record.model_copy(update={"digest": ""})
-            ):
-                self._verified = []
-                return False
-            previous = record.digest
+        last = records[start - 1] if start else None
+        check = ChainCheck(
+            self.keys, previous=last.digest if last else "", signed=last is not None and last.signature is not None
+        )
+        if not all(check.accepts(record) for record in records[start:]):
+            self._verified = []
+            return False
         self._verified = records
         return True
 
@@ -264,6 +315,9 @@ PLAN_NOT_APPLICABLE = "The planner's plan names a strategy the Guard cannot appl
 #: The reason a denial gives when applying a usable plan to the records fails,
 #: for example on an integer too large to convert to a float.
 PLAN_FAILED_ON_RECORDS = "The Guard could not apply the planner's plan to these records, so the Guard denied the request."
+
+#: The violations of a denial that the planner did not decide.
+GUARD_FAILURES = frozenset({PLANNER_UNREACHABLE, PLAN_NOT_APPLICABLE, PLAN_FAILED_ON_RECORDS})
 
 #: The highest ``generalize`` level the Guard applies. A numeric value is
 #: rounded to a multiple of 10 to the power of the level, as a float, and 10**308
@@ -391,23 +445,20 @@ def _clip_vector(vector: list[Any] | dict[str, Any], bound: float) -> list[float
 
 
 def _noise_vector(
-    vector: list[Any] | dict[str, Any], scale: float, seed: str
+    vector: list[Any] | dict[str, Any], scale: float, scope: str, noise: NoiseKey
 ) -> list[float] | dict[str, float] | None:
-    """Add seeded Gaussian noise to each coordinate of a vector.
+    """Add secret Gaussian noise to each coordinate of a vector.
 
-    Each coordinate gets its own generator, seeded by the request seed and the
-    coordinate's key (its name in a dict, its position in a list). Adding or
-    reordering coordinates therefore does not change another coordinate's
-    noise, and an auditor can reproduce every value from the request.
+    Each draw depends on the coordinate's key (its name in a dict, its position
+    in a list). Adding or reordering coordinates therefore does not change
+    another coordinate's noise.
     """
     if contribution_norm(vector) is None:
         return None
     sigma = max(scale, 1e-9)
     if isinstance(vector, dict):
-        return {
-            key: float(item) + random.Random(f"{seed}:{key}").gauss(0.0, sigma) for key, item in vector.items()
-        }
-    return [float(item) + random.Random(f"{seed}:{index}").gauss(0.0, sigma) for index, item in enumerate(vector)]
+        return {key: noise.add(item, sigma, f"{scope}:{key}") for key, item in vector.items()}
+    return [noise.add(item, sigma, f"{scope}:{index}") for index, item in enumerate(vector)]
 
 
 class _Accounting(NamedTuple):
@@ -427,8 +478,10 @@ class EthicalGuard:
     same Guard serves all four and the audit log says which one made each call.
     """
 
-    def __init__(self, planner: RestrictionPlanner, audit: AuditSink) -> None:
+    def __init__(self, planner: RestrictionPlanner, audit: AuditSink, noise: NoiseKey | None = None) -> None:
         self._planner = planner
+        #: Without a key of its own, the Guard makes one for this process.
+        self._noise = noise or NoiseKey.generate()
         self._audit = audit
 
     @property
@@ -520,6 +573,14 @@ class EthicalGuard:
             message="permitted without modification" if plan.decision == "permit" else "permitted with restrictions",
         )
         return self._record(decision, plan, request, correlation_id, accounting, identity=identity)
+
+    def deny_unplanned(self, request: RestrictionRequest, *, correlation_id: str | None = None) -> GuardDecision:
+        """Deny and record a request whose policy the planner could not check.
+
+        :class:`GovernanceService` calls it when the planner fails before the
+        Guard is asked, so that failure is a recorded denial as well.
+        """
+        return self._deny_without_plan(request, correlation_id, identity=self._planner_identity())
 
     def _planner_identity(self) -> PlannerIdentity | None:
         """Which planner this decision runs, or None for a planner that cannot say.
@@ -620,9 +681,18 @@ class EthicalGuard:
                 contribution_strategies=list(accounting.strategies) if accounting else [],
                 planner_version=identity.version if identity else None,
                 planner_sha256=identity.sha256 if identity else None,
+                noise_key_id=self._noise.key_id if self._noised(decision, plan) else None,
             )
         )
         return decision.model_copy(update={"audit_id": record.audit_id})
+
+    @staticmethod
+    def _noised(decision: GuardDecision, plan: RestrictionPlan) -> bool:
+        """Whether the answer holds a value the Guard added noise to."""
+        return bool(decision.payload) and any(
+            restriction.field in decision.transformed_fields and _parse_strategy(restriction.strategy)[0] == "add_noise"
+            for restriction in plan.field_restrictions
+        )
 
     def _apply(
         self, request: RestrictionRequest, plan: RestrictionPlan, records: list[dict[str, Any]]
@@ -677,7 +747,7 @@ class EthicalGuard:
                 if field not in record:
                     continue
                 name, parameter = _parse_strategy(strategies.get(field, "allow_full"))
-                value = self._transform(record[field], name, parameter, seed=f"{request.request_id}:{field}:{index}")
+                value = self._transform(record[field], name, parameter, seed=f"{request.request_id}:{field}:{index}", noise=self._noise)
                 if value is None and record[field] is not None:
                     # The strategy could not be applied to this value.
                     unbounded.add(field)
@@ -791,7 +861,7 @@ class EthicalGuard:
                 summary[f"{field}_mean"] = (
                     mean
                     if name == "aggregate_only"
-                    else self._transform(mean, name, parameter, seed=f"{request.request_id}:{field}:mean")
+                    else self._transform(mean, name, parameter, seed=f"{request.request_id}:{field}:mean", noise=self._noise)
                 )
                 if name == "allow_full":
                     # Only an unrestricted field may publish its extremes,
@@ -805,7 +875,7 @@ class EthicalGuard:
         return [summary]
 
     @staticmethod
-    def _transform(value: Any, strategy: str, parameter: float, *, seed: str) -> Any:
+    def _transform(value: Any, strategy: str, parameter: float, *, seed: str, noise: NoiseKey | None = None) -> Any:
         """Apply one strategy to one value.
 
         ``generalize``'s parameter is a coarsening level (higher is coarser),
@@ -817,11 +887,11 @@ class EthicalGuard:
         other value returns ``None``, so the caller withholds it: a value the
         Guard cannot bound must not leave as if it had been bounded.
 
-        ``add_noise`` draws from generators seeded by the request, the field and
-        the coordinate, so a decision is reproducible during an audit. It shows
-        where noise belongs in the pipeline. It is not a calibrated
-        differential-privacy mechanism: that needs a privacy accountant and a
-        tracked budget, which are separate controls.
+        ``add_noise`` draws each value's noise from ``noise``, the Guard's secret
+        key, and from ``seed``, which names the request, the field and the
+        record. Without the key nobody can compute the noise and remove it.
+        :mod:`dagents.common.application.noise` says what this protects against
+        and what it does not. Without a key the value is withheld.
 
         A missing value (``None``) stays ``None`` under every strategy. There
         is nothing to protect, and ``generalize`` once turned it into
@@ -855,11 +925,10 @@ class EthicalGuard:
             return max(-bound, min(bound, float(value)))
         if strategy == "add_noise":
             if isinstance(value, (list, dict)):
-                return _noise_vector(value, parameter, seed)
+                return _noise_vector(value, parameter, seed, noise) if noise else None
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 return None
-            generator = random.Random(seed)
-            return float(value) + generator.gauss(0.0, max(parameter, 1e-9))
+            return noise.add(value, max(parameter, 1e-9), seed) if noise else None
         # "aggregate_only" is not a per-value transform: it is satisfied by
         # reducing records to a group, which the aggregate path does. Reaching
         # here with it means a caller applied it to a single value, which would

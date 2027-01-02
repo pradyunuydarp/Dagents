@@ -678,7 +678,14 @@ class ClientContract:
         self.assertEqual(gma.aggregate(round_id).candidate_version, f"toy-linear+{round_id}")
         self.assertIsNone(gma.discard_round(round_id, "the pilot stopped"))
         self.assertIn((round_id, "the pilot stopped"), self.fixture.gma_app.state.discarded)
-        evaluation = gma.evaluate_release(round_id, ReleaseEvaluationRequest(candidate_version=f"toy-linear+{round_id}"))
+        evaluation = gma.evaluate_release(
+            round_id,
+            ReleaseEvaluationRequest(
+                candidate_version=f"toy-linear+{round_id}",
+                condition_id="toy_condition",
+                release_requester=Requester(requester_id="committee", requester_kind="human"),
+            ),
+        )
         self.assertEqual((evaluation.decision.action, evaluation.metrics_source), ("release", "rounds"))
         self.assertEqual(gma.audit_summary().record_count, 2)
 

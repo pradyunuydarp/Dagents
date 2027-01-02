@@ -2625,7 +2625,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: `candidate_version` is not the round's candidate, the metrics round measured another version, the round already holds a decision or is closed, or the lifecycle rule refused the decision. `refusal: not_candidate`: the version is no longer a candidate. `refusal: decision_differs`: an earlier request stored a decision for this round with the version but not on the round, and the decision computed now differs from it, for example because another version was released since. The round stays undecided.",
+       "description": "`conflict`: `candidate_version` is not the round's candidate, `condition_id` is not the round's condition, the metrics round measured another version, the round already holds a decision or is closed, or the lifecycle rule refused the decision. `refusal: not_candidate`: the version is no longer a candidate. `refusal: decision_differs`: an earlier request stored a decision for this round with the version but not on the round, and the decision computed now differs from it, for example because another version was released since. The round stays undecided.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/LifecycleRefusalDetail"
@@ -2633,18 +2633,9 @@
       },
       {
        "status": "422",
-       "description": "The body does not match the request model (FastAPI's validation error, `detail` is a list), or `invalid_request`: the round flow got gates or metrics in the body, or no `release_requester`.",
-       "content_type": "application/json",
-       "schema": {
-        "anyOf": [
-         {
-          "$ref": "#/components/schemas/HTTPValidationError"
-         },
-         {
-          "$ref": "#/components/schemas/AgentErrorDetail"
-         }
-        ]
-       }
+       "description": "The body does not match the request model, for example because it carries gates or metrics, or lacks `condition_id` or `release_requester`. `detail` is FastAPI's list of errors.",
+       "content_type": null,
+       "schema": null
       },
       {
        "status": "503",
@@ -4003,7 +3994,7 @@
       },
       {
        "status": "403",
-       "description": "`forbidden`: the token is not an approver's, and this GMA has named approvers.",
+       "description": "`forbidden`: the token is neither an approver's nor the admin's.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/AgentErrorDetail"
@@ -4019,7 +4010,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: the planner's lifecycle rule refused the approval; `refusal` says why (`no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, `baseline_changed`). Also when another approval changed the release meanwhile.",
+       "description": "`conflict`: the planner's lifecycle rule refused the approval; `refusal` says why (`no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, `approver_not_named`, `requester_not_recorded`, `approver_is_requester`, `baseline_changed`). Also when another approval changed the release meanwhile.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/LifecycleRefusalDetail"
@@ -5129,7 +5120,7 @@
      "method": "PUT",
      "path": "/federation/rounds/{round_id}/updates/{site_id}",
      "summary": "Store one site's clipped model update for a training round.",
-     "description": "The site's LMA calls it while it runs its job. The update store checks the\nupload against the round as the GMA stored it, and the model kind of the\nround's starting model checks the update's names and values and computes\nits digest, which the answer returns. The site compares it with its own.\nNo route reads an update back. Aggregation reads the updates. They are\ndeleted once the round is stored as aggregated, when the HTTP engine\nrefuses the aggregation (for example because an update is missing or\nchanged), or when the round is discarded or closed. A planner refusal of\nthe aggregation keeps them. The work runs on the GMA's own handler\nthreads, never on the server's, so an upload does not wait for the\ndispatch that caused it. So does the recovery after a restart, which the\nupload waits for, as every round write does.",
+     "description": "The site's LMA calls it while it runs its job. The planner checks the\nupload against the round as the GMA stored it (``dagentsc federation round\nstep``), and the audit chain records the answer. The model kind of the\nround's starting model checks the update's names and values and computes\nits digest, which the answer returns. The site compares it with its own.\nNo route reads an update back. Aggregation reads the updates. They are\ndeleted once the round is stored as aggregated, when the HTTP engine\nrefuses the aggregation (for example because an update is missing or\nchanged), or when the round is discarded or closed. A planner refusal of\nthe aggregation keeps them. The work runs on the GMA's own handler\nthreads, never on the server's, so an upload does not wait for the\ndispatch that caused it. So does the recovery after a restart, which the\nupload waits for, as every round write does.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -5143,27 +5134,6 @@
         "module": "dagents.common.application.federation",
         "file": "dagents/common/application/federation.py",
         "name": "get_round"
-       },
-       {
-        "kind": "method",
-        "class": "ModelRegistry",
-        "module": "dagents.gma.application.model_registry",
-        "file": "dagents/gma/application/model_registry.py",
-        "name": "kind_of"
-       },
-       {
-        "kind": "method",
-        "class": "UpdateStore",
-        "module": "dagents.gma.infrastructure.update_store",
-        "file": "dagents/gma/infrastructure/update_store.py",
-        "name": "put"
-       },
-       {
-        "kind": "method",
-        "class": "ModelRegistry",
-        "module": "dagents.gma.application.model_registry",
-        "file": "dagents/gma/application/model_registry.py",
-        "name": "kind"
        },
        {
         "kind": "method",
@@ -5418,7 +5388,7 @@
      "method": "POST",
      "path": "/federation/rounds/{round_id}:evaluate-release",
      "summary": "Evaluate a round's candidate against the release gates and record the verdict.",
-     "description": "With a `condition_id` (the round flow), the GMA reads the gates from the\ncondition pack, the candidate's metrics from `metrics_from_round` and the\nbaseline from `baseline_from_round`, runs the `before_release` Guard (its\ndecision joins the GMA's audit chain, as the gates' and the lifecycle\nrule's do), runs the planner's gates\n(`dagentsc federation release evaluate`) and its lifecycle rule\n(`dagentsc federation model lifecycle`), and stores the decision with the\nmodel version. Without a `condition_id` (the bare flow), it evaluates the\ngates and metrics in the body, runs no Guard and changes no model version.\nEither way the decision is saved in the round, which becomes `closed`.\n\nIn the round flow the lifecycle rule also reads the decision the version\nalready holds. When an earlier request stored it for this round and then\nfailed to save it on the round, a retry that computes the same decision\nchanges nothing on the version and saves the decision on the round; a\nretry that computes a different one answers 409 with\n`refusal: decision_differs`.",
+     "description": "The GMA reads the gates from the condition pack `condition_id` names, the\ncandidate's metrics from `metrics_from_round` and the baseline from\n`baseline_from_round`. The planner checks that the request names the\nround's own candidate and condition (`dagentsc federation round step`).\nThen the `before_release` Guard runs, then the planner's gates (`dagentsc\nfederation release evaluate`) and its lifecycle rule (`dagentsc federation\nmodel lifecycle`). Each decision joins the GMA's audit chain. The decision\nis stored with the model version, with the name of the person who asked,\nand saved in the round, which becomes `closed`. A body with gates or\nmetrics is refused (422).\n\nThe lifecycle rule also reads the decision the version\nalready holds. When an earlier request stored it for this round and then\nfailed to save it on the round, a retry that computes the same decision\nchanges nothing on the version and saves the decision on the round; a\nretry that computes a different one answers 409 with\n`refusal: decision_differs`.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -5474,7 +5444,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: `candidate_version` is not the round's candidate, the metrics round measured another version, the round already holds a decision or is closed, or the lifecycle rule refused the decision. `refusal: not_candidate`: the version is no longer a candidate. `refusal: decision_differs`: an earlier request stored a decision for this round with the version but not on the round, and the decision computed now differs from it, for example because another version was released since. The round stays undecided.",
+       "description": "`conflict`: `candidate_version` is not the round's candidate, `condition_id` is not the round's condition, the metrics round measured another version, the round already holds a decision or is closed, or the lifecycle rule refused the decision. `refusal: not_candidate`: the version is no longer a candidate. `refusal: decision_differs`: an earlier request stored a decision for this round with the version but not on the round, and the decision computed now differs from it, for example because another version was released since. The round stays undecided.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/LifecycleRefusalDetail"
@@ -5482,18 +5452,9 @@
       },
       {
        "status": "422",
-       "description": "The body does not match the request model (FastAPI's validation error, `detail` is a list), or `invalid_request`: the round flow got gates or metrics in the body, or no `release_requester`.",
-       "content_type": "application/json",
-       "schema": {
-        "anyOf": [
-         {
-          "$ref": "#/components/schemas/HTTPValidationError"
-         },
-         {
-          "$ref": "#/components/schemas/AgentErrorDetail"
-         }
-        ]
-       }
+       "description": "The body does not match the request model, for example because it carries gates or metrics, or lacks `condition_id` or `release_requester`. `detail` is FastAPI's list of errors.",
+       "content_type": null,
+       "schema": null
       },
       {
        "status": "503",
@@ -6055,14 +6016,7 @@
         "class": "GovernanceService",
         "module": "dagents.common.application.governance_service",
         "file": "dagents/common/application/governance_service.py",
-        "name": "audit_chain_intact"
-       },
-       {
-        "kind": "method",
-        "class": "GovernanceService",
-        "module": "dagents.common.application.governance_service",
-        "file": "dagents/common/application/governance_service.py",
-        "name": "audit_record_count"
+        "name": "audit_summary"
        }
       ]
      },
@@ -6642,7 +6596,7 @@
      "method": "POST",
      "path": "/model-versions/{version}:approve",
      "summary": "Release a candidate, as the person who approves releases.",
-     "description": "The planner's lifecycle rule checks the version's stored release decision\nin this order: there is one, the gates decided `release`, the release\nGuard permitted it, its metrics came from the study's rounds, the version\nis a candidate, and the version released now is the one the gates compared\nit with. The released version becomes `superseded` in the same step.\n\nThe approval is recorded under the name the caller's token was granted\nunder (`GMA_APPROVER_TOKENS`): in the version's release decision\n(`approval`) and in the audit log, where a refused approval is recorded\ntoo. A GMA with named approvers refuses the admin token here.",
+     "description": "The planner's lifecycle rule checks the version's stored release decision\nin this order: there is one, the gates decided `release`, the release\nGuard permitted it, its metrics came from the study's rounds, the version\nis a candidate, the approver has a name and is not the person who asked\nfor the release, and the version released now is the one the gates\ncompared it with. The released version becomes `superseded` in the same\nstep.\n\nThe approval is recorded under the name the caller's token was granted\nunder (`GMA_APPROVER_TOKENS`): in the version's release decision\n(`approval`) and in the audit log, where a refused approval is recorded\ntoo. The admin token has no name, so it cannot approve, unless the GMA\nruns with `GMA_ALLOW_UNNAMED_APPROVER=1` and has no named approvers.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -6684,7 +6638,7 @@
       },
       {
        "status": "403",
-       "description": "`forbidden`: the token is not an approver's, and this GMA has named approvers.",
+       "description": "`forbidden`: the token is neither an approver's nor the admin's.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/AgentErrorDetail"
@@ -6700,7 +6654,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: the planner's lifecycle rule refused the approval; `refusal` says why (`no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, `baseline_changed`). Also when another approval changed the release meanwhile.",
+       "description": "`conflict`: the planner's lifecycle rule refused the approval; `refusal` says why (`no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, `approver_not_named`, `requester_not_recorded`, `approver_is_requester`, `baseline_changed`). Also when another approval changed the release meanwhile.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/LifecycleRefusalDetail"
@@ -7666,10 +7620,13 @@
         "aggregation_readiness",
         "release_gates",
         "model_lifecycle",
-        "round_recovery"
+        "round_recovery",
+        "policy_check",
+        "job_check",
+        "round_step"
        ],
        "title": "Boundary",
-       "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`."
+       "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`. Refusals: `policy_check` (a classification that is not the registered one), `job_check` (a job a site does not take or cannot finish) and `round_step` (a step a round does not take). `round_step` also records each posted result and each stored update, because no other record does."
       },
       "request_id": {
        "type": "string",
@@ -7843,6 +7800,30 @@
        "title": "Outcome Sha256",
        "description": "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a Guard decision and when the planner failed."
       },
+      "noise_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Noise Key Id",
+       "description": "The id of the secret key behind the noise in this answer. Null when the Guard added no noise. The key itself is never recorded."
+      },
+      "signing_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Signing Key Id",
+       "description": "The id of the key that signed this record. Null when the agent has no signing key."
+      },
       "previous_digest": {
        "type": "string",
        "title": "Previous Digest",
@@ -7852,8 +7833,20 @@
       "digest": {
        "type": "string",
        "title": "Digest",
-       "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
+       "description": "SHA-256, in hex, of every other field of this record except `signature`, as JSON with sorted keys, leaving out each field added after chains were first stored when it is null: `planner_version`, `planner_sha256`, `input_sha256`, `outcome_sha256`, `noise_key_id` and `signing_key_id`. Editing or removing a record breaks the chain from that record on.",
        "default": ""
+      },
+      "signature": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Signature",
+       "description": "The Ed25519 signature over `digest`, in base64, by the key `signing_key_id` names. Null when the agent has no signing key."
       }
      },
      "type": "object",
@@ -7867,7 +7860,7 @@
       "permitted"
      ],
      "title": "AuditRecord",
-     "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
+     "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Either agent\nalso records each refusal: a policy that is not the registered one, a job\nthat does not match what the site agreed to, or a step that a round does\nnot take. Those entries have no ``granularity`` and no\n``filtering_score``, and they carry ``input_sha256`` and\n``outcome_sha256`` when the planner decided.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain, which whoever can write to the store can compute again. With\na signing key, ``signature`` proves that the agent wrote the record.\nImmutable storage is a separate production control.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
     },
     "AuditSummary": {
      "properties": {
@@ -7881,6 +7874,37 @@
        "minimum": 0.0,
        "title": "Record Count",
        "description": "How many Guard decisions the chain holds. At least 0."
+      },
+      "signed_count": {
+       "type": "integer",
+       "minimum": 0.0,
+       "title": "Signed Count",
+       "description": "How many of those records carry a signature. Less than `record_count` when the agent had no signing key for part of the chain.",
+       "default": 0
+      },
+      "signing_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Signing Key Id",
+       "description": "The id of the key the agent signs with. Null when it signs nothing."
+      },
+      "public_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Public Key",
+       "description": "The Ed25519 public key for that id, in base64. Keep a copy when the agent is set up: a key read from the agent being checked proves nothing about it."
       }
      },
      "type": "object",
@@ -8805,50 +8829,6 @@
      "title": "FleetOverview",
      "description": "Counts of what the GMA holds."
     },
-    "GateComparison": {
-     "properties": {
-      "kind": {
-       "type": "string",
-       "enum": [
-        "at_least",
-        "at_most",
-        "improves_on_baseline"
-       ],
-       "title": "Kind",
-       "description": "`at_least`: the metric must be at least `value`. `at_most`: at most `value`. `improves_on_baseline`: at least the baseline's value plus `margin`."
-      },
-      "value": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Value",
-       "description": "The limit for `at_least` and `at_most`. The planner uses 0 when it is missing. NaN and infinity are refused."
-      },
-      "margin": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Margin",
-       "description": "How much `improves_on_baseline` asks the candidate to gain over the baseline. The planner uses 0 when it is missing. NaN and infinity are refused."
-      }
-     },
-     "type": "object",
-     "required": [
-      "kind"
-     ],
-     "title": "GateComparison",
-     "description": "How a release gate compares an observed metric to its requirement."
-    },
     "GateResult": {
      "properties": {
       "gate_id": {
@@ -9547,7 +9527,19 @@
         }
        ],
        "title": "Metrics Source",
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision."
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision."
+      },
+      "requester_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Requester Id",
+       "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision."
       },
       "decided_at": {
        "anyOf": [
@@ -10420,15 +10412,8 @@
        "description": "The release gates' decision. It is also saved in the round's `decision` field."
       },
       "guard": {
-       "anyOf": [
-        {
-         "$ref": "#/components/schemas/ReleaseGuardCheck"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "description": "The `before_release` Guard's decision. Null in the bare flow, which runs no Guard."
+       "$ref": "#/components/schemas/ReleaseGuardCheck",
+       "description": "The `before_release` Guard's decision."
       },
       "candidate_status": {
        "anyOf": [
@@ -10455,7 +10440,7 @@
         "request"
        ],
        "title": "Metrics Source",
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites. `request` when they read metrics from the body (the bare flow), or aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval."
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites. `request` when they read aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval."
       },
       "baseline_version": {
        "anyOf": [
@@ -10473,6 +10458,7 @@
      "type": "object",
      "required": [
       "decision",
+      "guard",
       "metrics_source"
      ],
      "title": "ReleaseEvaluation",
@@ -10480,34 +10466,67 @@
     },
     "ReleaseEvaluationRequest": {
      "properties": {
-      "gates": {
-       "items": {
-        "$ref": "#/components/schemas/ReleaseGate"
-       },
-       "type": "array",
-       "title": "Gates",
-       "description": "Bare flow only: the gates to evaluate, in order, usually a condition pack's `release_gates`. With no gates the decision is `release`."
-      },
       "candidate_version": {
        "type": "string",
        "title": "Candidate Version",
-       "description": "The candidate's version, as `POST /api/v1/federation/rounds/{round_id}:aggregate` returned it. When the round holds a candidate, the two must be equal, or the GMA answers 409."
+       "description": "The candidate's version, as `POST /api/v1/federation/rounds/{round_id}:aggregate` returned it. It must be the candidate the round produced, or the GMA answers 409."
       },
-      "candidate_metrics": {
-       "additionalProperties": {
-        "type": "number"
-       },
-       "type": "object",
-       "title": "Candidate Metrics",
-       "description": "Bare flow only: the candidate's measured metrics, by name. The gates read these values as sent."
+      "condition_id": {
+       "type": "string",
+       "title": "Condition Id",
+       "description": "The condition pack whose gates, classification and purposes apply. It must be the round's condition."
       },
-      "baseline_metrics": {
-       "additionalProperties": {
-        "type": "number"
-       },
-       "type": "object",
-       "title": "Baseline Metrics",
-       "description": "Bare flow only: the released model's metrics, by name. Only `improves_on_baseline` gates read them."
+      "release_requester": {
+       "$ref": "#/components/schemas/Requester",
+       "description": "Who asks for the release, as the `before_release` Guard assesses them. Their `requester_id` is stored with the decision, and the same person cannot approve the release."
+      },
+      "declared_purpose": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Declared Purpose",
+       "description": "Why the release is wanted. It must be one of the condition pack's approved purposes."
+      },
+      "metrics_from_round": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Metrics From Round",
+       "description": "The round whose stored aggregate holds the candidate's metrics, usually a validation round. A round that was not aggregated gives no metrics, so every gate is `not_evaluated`."
+      },
+      "baseline_from_round": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Baseline From Round",
+       "description": "The round whose stored aggregate holds the released model's metrics, usually an evaluation round."
+      },
+      "change_from_version": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Change From Version",
+       "description": "The version the release Guard measures the candidate's change from. The Guard's payload is the model kind's `parameter_change` between the two."
       },
       "rollback_version": {
        "anyOf": [
@@ -10520,117 +10539,17 @@
        ],
        "title": "Rollback Version",
        "description": "The version to keep using if the candidate is not released. Default: the round's `model_version`."
-      },
-      "condition_id": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Condition Id",
-       "description": "Round flow: the condition pack whose gates, classification and purposes apply. Null for the bare flow."
-      },
-      "metrics_from_round": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Metrics From Round",
-       "description": "Round flow: the round whose stored aggregate holds the candidate's metrics, usually a validation round. A round that was not aggregated gives no metrics, so every gate is `not_evaluated`."
-      },
-      "baseline_from_round": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Baseline From Round",
-       "description": "Round flow: the round whose stored aggregate holds the released model's metrics, usually an evaluation round."
-      },
-      "change_from_version": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Change From Version",
-       "description": "Round flow: the version the release Guard measures the candidate's change from. The Guard's payload is the model kind's `parameter_change` between the two."
-      },
-      "release_requester": {
-       "anyOf": [
-        {
-         "$ref": "#/components/schemas/Requester"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "description": "Round flow: who asks for the release, as the `before_release` Guard assesses them."
-      },
-      "declared_purpose": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Declared Purpose",
-       "description": "Round flow: why the release is wanted. It must be one of the condition pack's approved purposes."
       }
      },
+     "additionalProperties": false,
      "type": "object",
      "required": [
-      "candidate_version"
+      "candidate_version",
+      "condition_id",
+      "release_requester"
      ],
      "title": "ReleaseEvaluationRequest",
-     "description": "A request to decide on a round's candidate.\n\nTwo flows use it:\n\n- **Round flow**: ``condition_id`` names a condition pack. The GMA reads\n  the gates from the pack, the candidate's metrics from\n  ``metrics_from_round`` and the baseline from ``baseline_from_round``,\n  and runs the ``before_release`` Guard for ``release_requester`` before\n  the gates. Gates in the body are refused.\n- **Bare flow**: no ``condition_id``. The GMA evaluates ``gates`` against\n  ``candidate_metrics`` and ``baseline_metrics`` as sent, and runs no Guard."
-    },
-    "ReleaseGate": {
-     "properties": {
-      "gate_id": {
-       "type": "string",
-       "title": "Gate Id",
-       "description": "The gate's id. It names the gate in `gate_results` and `blocking_failures`."
-      },
-      "metric": {
-       "type": "string",
-       "title": "Metric",
-       "description": "The name of the candidate metric the gate reads, such as `accuracy`."
-      },
-      "comparison": {
-       "$ref": "#/components/schemas/GateComparison",
-       "description": "What the metric is compared with."
-      },
-      "blocking": {
-       "type": "boolean",
-       "title": "Blocking",
-       "description": "Whether a gate that does not pass rejects the candidate. Default true. A non-blocking gate that does not pass asks for another round instead.",
-       "default": true
-      }
-     },
-     "type": "object",
-     "required": [
-      "gate_id",
-      "metric",
-      "comparison"
-     ],
-     "title": "ReleaseGate",
-     "description": "One condition a candidate must satisfy before it may be released.\n\n``blocking`` defaults to ``True``: a gate whose severity nobody stated must\nnot be treated as advisory."
+     "description": "A request to decide on a round's candidate.\n\n``condition_id`` names a condition pack. The GMA reads the gates from the\npack, the candidate's metrics from ``metrics_from_round`` and the baseline\nfrom ``baseline_from_round``, and runs the ``before_release`` Guard for\n``release_requester`` before the gates. A caller cannot send gates or\nmetrics: an unknown key is refused."
     },
     "ReleaseGuardCheck": {
      "properties": {
@@ -10865,7 +10784,7 @@
       "request_id": {
        "type": "string",
        "title": "Request Id",
-       "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record, and it seeds the random noise `add_noise` draws, so a decision can be reproduced."
+       "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record. The noise `add_noise` draws depends on it and on the agent's secret key, so the same request gets the same answer."
       },
       "boundary": {
        "type": "string",
@@ -19404,10 +19323,13 @@
         "aggregation_readiness",
         "release_gates",
         "model_lifecycle",
-        "round_recovery"
+        "round_recovery",
+        "policy_check",
+        "job_check",
+        "round_step"
        ],
        "title": "Boundary",
-       "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`."
+       "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`. Refusals: `policy_check` (a classification that is not the registered one), `job_check` (a job a site does not take or cannot finish) and `round_step` (a step a round does not take). `round_step` also records each posted result and each stored update, because no other record does."
       },
       "request_id": {
        "type": "string",
@@ -19581,6 +19503,30 @@
        "title": "Outcome Sha256",
        "description": "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a Guard decision and when the planner failed."
       },
+      "noise_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Noise Key Id",
+       "description": "The id of the secret key behind the noise in this answer. Null when the Guard added no noise. The key itself is never recorded."
+      },
+      "signing_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Signing Key Id",
+       "description": "The id of the key that signed this record. Null when the agent has no signing key."
+      },
       "previous_digest": {
        "type": "string",
        "title": "Previous Digest",
@@ -19590,8 +19536,20 @@
       "digest": {
        "type": "string",
        "title": "Digest",
-       "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
+       "description": "SHA-256, in hex, of every other field of this record except `signature`, as JSON with sorted keys, leaving out each field added after chains were first stored when it is null: `planner_version`, `planner_sha256`, `input_sha256`, `outcome_sha256`, `noise_key_id` and `signing_key_id`. Editing or removing a record breaks the chain from that record on.",
        "default": ""
+      },
+      "signature": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Signature",
+       "description": "The Ed25519 signature over `digest`, in base64, by the key `signing_key_id` names. Null when the agent has no signing key."
       }
      },
      "type": "object",
@@ -19605,7 +19563,7 @@
       "permitted"
      ],
      "title": "AuditRecord",
-     "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
+     "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Either agent\nalso records each refusal: a policy that is not the registered one, a job\nthat does not match what the site agreed to, or a step that a round does\nnot take. Those entries have no ``granularity`` and no\n``filtering_score``, and they carry ``input_sha256`` and\n``outcome_sha256`` when the planner decided.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain, which whoever can write to the store can compute again. With\na signing key, ``signature`` proves that the agent wrote the record.\nImmutable storage is a separate production control.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with."
     },
     "AuditSummary": {
      "properties": {
@@ -19619,6 +19577,37 @@
        "minimum": 0.0,
        "title": "Record Count",
        "description": "How many Guard decisions the chain holds. At least 0."
+      },
+      "signed_count": {
+       "type": "integer",
+       "minimum": 0.0,
+       "title": "Signed Count",
+       "description": "How many of those records carry a signature. Less than `record_count` when the agent had no signing key for part of the chain.",
+       "default": 0
+      },
+      "signing_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Signing Key Id",
+       "description": "The id of the key the agent signs with. Null when it signs nothing."
+      },
+      "public_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Public Key",
+       "description": "The Ed25519 public key for that id, in base64. Keep a copy when the agent is set up: a key read from the agent being checked proves nothing about it."
       }
      },
      "type": "object",
@@ -21111,7 +21100,19 @@
         }
        ],
        "title": "Metrics Source",
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision."
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision."
+      },
+      "requester_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Requester Id",
+       "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision."
       },
       "decided_at": {
        "anyOf": [
@@ -22025,7 +22026,7 @@
       "request_id": {
        "type": "string",
        "title": "Request Id",
-       "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record, and it seeds the random noise `add_noise` draws, so a decision can be reproduced."
+       "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record. The noise `add_noise` draws depends on it and on the agent's secret key, so the same request gets the same answer."
       },
       "boundary": {
        "type": "string",
@@ -31714,8 +31715,21 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
+      },
+      "requester_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision.",
+       "title": "Requester Id"
       },
       "decided_at": {
        "anyOf": [
@@ -31879,9 +31893,9 @@
    "module": "dagents.common.domain.governance",
    "file": "dagents/common/domain/governance.py",
    "summary": "One entry in an agent's audit log, linked to the entry before it by a digest.",
-   "description": "An entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
+   "description": "An entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Either agent\nalso records each refusal: a policy that is not the registered one, a job\nthat does not match what the site agreed to, or a step that a round does\nnot take. Those entries have no ``granularity`` and no\n``filtering_score``, and they carry ``input_sha256`` and\n``outcome_sha256`` when the planner decided.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain, which whoever can write to the store can compute again. With\na signing key, ``signature`` proves that the agent wrote the record.\nImmutable storage is a separate production control.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
    "schema": {
-    "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Those entries\nhave no ``granularity`` and no ``filtering_score``, and they carry\n``input_sha256`` and ``outcome_sha256``.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain for local integrity checking, not a cryptographic signature;\nsigning and immutable storage are separate production controls.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
+    "description": "One entry in an agent's audit log, linked to the entry before it by a digest.\n\nAn entry is a Guard decision at one of the four boundaries or, at the\ncoordinator, one of the planner's other decisions: which sites join a\nround, whether results may be combined, the release gates, a model\nversion's status, or what happens to an unfinished round. Either agent\nalso records each refusal: a policy that is not the registered one, a job\nthat does not match what the site agreed to, or a step that a round does\nnot take. Those entries have no ``granularity`` and no\n``filtering_score``, and they carry ``input_sha256`` and\n``outcome_sha256`` when the planner decided.\n\n``previous_digest`` and ``digest`` chain entries together, so removing or\nediting an entry breaks every digest after it. This is a deterministic\ncontent chain, which whoever can write to the store can compute again. With\na signing key, ``signature`` proves that the agent wrote the record.\nImmutable storage is a separate production control.\n\nThe ``contribution_*`` fields are the privacy accounting the planner asks\nfor when it bounds a contribution with ``clip_contribution`` or\n``add_noise``. ``contribution_norm_before`` and ``contribution_norm_after``\nare L2 norms (the absolute value for a single number). When a payload holds\nseveral contributions, they record the largest norm before and the largest\nnorm after. ``contribution_strategies`` lists the strategies applied, with\ntheir parameters. All three stay empty for a decision that bounded nothing.\n\n``planner_version`` and ``planner_sha256`` name the planner that decided,\nor that the Guard tried to run when the decision is a denial because the\nplanner failed. Records written before these fields existed have neither,\nand the digest leaves out each one that is null, so those records still\nhash to the digests they were stored with.",
     "properties": {
      "audit_id": {
       "description": "A random id for the record: a UUID4 in hex, without hyphens.",
@@ -31894,7 +31908,7 @@
       "type": "integer"
      },
      "boundary": {
-      "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`.",
+      "description": "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` (a model version's status, including an approval) or `round_recovery`. Refusals: `policy_check` (a classification that is not the registered one), `job_check` (a job a site does not take or cannot finish) and `round_step` (a step a round does not take). `round_step` also records each posted result and each stored update, because no other record does.",
       "enum": [
        "before_read",
        "before_train",
@@ -31904,7 +31918,10 @@
        "aggregation_readiness",
        "release_gates",
        "model_lifecycle",
-       "round_recovery"
+       "round_recovery",
+       "policy_check",
+       "job_check",
+       "round_step"
       ],
       "title": "Boundary",
       "type": "string"
@@ -32090,6 +32107,32 @@
       "description": "For a coordination decision, the SHA-256 of the planner's answer, as JSON with sorted keys. The same digest of a stored round's `plan`, `readiness` or `decision` shows whether it was edited. Null for a Guard decision and when the planner failed.",
       "title": "Outcome Sha256"
      },
+     "noise_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The id of the secret key behind the noise in this answer. Null when the Guard added no noise. The key itself is never recorded.",
+      "title": "Noise Key Id"
+     },
+     "signing_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The id of the key that signed this record. Null when the agent has no signing key.",
+      "title": "Signing Key Id"
+     },
      "previous_digest": {
       "default": "",
       "description": "The `digest` of the record before this one. Empty for the first record.",
@@ -32098,9 +32141,22 @@
      },
      "digest": {
       "default": "",
-      "description": "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out `planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the chain from that record on.",
+      "description": "SHA-256, in hex, of every other field of this record except `signature`, as JSON with sorted keys, leaving out each field added after chains were first stored when it is null: `planner_version`, `planner_sha256`, `input_sha256`, `outcome_sha256`, `noise_key_id` and `signing_key_id`. Editing or removing a record breaks the chain from that record on.",
       "title": "Digest",
       "type": "string"
+     },
+     "signature": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The Ed25519 signature over `digest`, in base64, by the key `signing_key_id` names. Null when the agent has no signing key.",
+      "title": "Signature"
      }
     },
     "required": [
@@ -32138,6 +32194,39 @@
       "minimum": 0,
       "title": "Record Count",
       "type": "integer"
+     },
+     "signed_count": {
+      "default": 0,
+      "description": "How many of those records carry a signature. Less than `record_count` when the agent had no signing key for part of the chain.",
+      "minimum": 0,
+      "title": "Signed Count",
+      "type": "integer"
+     },
+     "signing_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The id of the key the agent signs with. Null when it signs nothing.",
+      "title": "Signing Key Id"
+     },
+     "public_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The Ed25519 public key for that id, in base64. Keep a copy when the agent is set up: a key read from the agent being checked proves nothing about it.",
+      "title": "Public Key"
      }
     },
     "required": [
@@ -35766,7 +35855,7 @@
      "description": "One request for data, an update or a release, as the governance planner reads it.\n\nThe planner's governance rules are the Ethical-Restriction Rails.",
      "properties": {
       "request_id": {
-       "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record, and it seeds the random noise `add_noise` draws, so a decision can be reproduced.",
+       "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record. The noise `add_noise` draws depends on it and on the agent's secret key, so the same request gets the same answer.",
        "title": "Request Id",
        "type": "string"
       },
@@ -38950,8 +39039,21 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
+      },
+      "requester_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision.",
+       "title": "Requester Id"
       },
       "decided_at": {
        "anyOf": [
@@ -39505,8 +39607,21 @@
        }
       ],
       "default": null,
-      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision.",
+      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
       "title": "Metrics Source"
+     },
+     "requester_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision.",
+      "title": "Requester Id"
      },
      "decided_at": {
       "anyOf": [
@@ -39965,8 +40080,21 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
+      },
+      "requester_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision.",
+       "title": "Requester Id"
       },
       "decided_at": {
        "anyOf": [
@@ -40184,8 +40312,21 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
+      },
+      "requester_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who approves must be someone else. Null for a decision stored before this was recorded; a named approver cannot approve such a decision.",
+       "title": "Requester Id"
       },
       "decided_at": {
        "anyOf": [
@@ -42252,16 +42393,8 @@
       "description": "The release gates' decision. It is also saved in the round's `decision` field."
      },
      "guard": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/ReleaseGuardCheck"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "The `before_release` Guard's decision. Null in the bare flow, which runs no Guard."
+      "$ref": "#/$defs/ReleaseGuardCheck",
+      "description": "The `before_release` Guard's decision."
      },
      "candidate_status": {
       "anyOf": [
@@ -42283,7 +42416,7 @@
       "title": "Candidate Status"
      },
      "metrics_source": {
-      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites. `request` when they read metrics from the body (the bare flow), or aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval.",
+      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites. `request` when they read aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval.",
       "enum": [
        "rounds",
        "request"
@@ -42307,6 +42440,7 @@
     },
     "required": [
      "decision",
+     "guard",
      "metrics_source"
     ],
     "title": "ReleaseEvaluation",
@@ -42680,38 +42814,76 @@
    "module": "dagents.common.domain.federation",
    "file": "dagents/common/domain/federation.py",
    "summary": "A request to decide on a round's candidate.",
-   "description": "Two flows use it:\n\n- **Round flow**: ``condition_id`` names a condition pack. The GMA reads\n  the gates from the pack, the candidate's metrics from\n  ``metrics_from_round`` and the baseline from ``baseline_from_round``,\n  and runs the ``before_release`` Guard for ``release_requester`` before\n  the gates. Gates in the body are refused.\n- **Bare flow**: no ``condition_id``. The GMA evaluates ``gates`` against\n  ``candidate_metrics`` and ``baseline_metrics`` as sent, and runs no Guard.",
+   "description": "``condition_id`` names a condition pack. The GMA reads the gates from the\npack, the candidate's metrics from ``metrics_from_round`` and the baseline\nfrom ``baseline_from_round``, and runs the ``before_release`` Guard for\n``release_requester`` before the gates. A caller cannot send gates or\nmetrics: an unknown key is refused.",
    "schema": {
-    "description": "A request to decide on a round's candidate.\n\nTwo flows use it:\n\n- **Round flow**: ``condition_id`` names a condition pack. The GMA reads\n  the gates from the pack, the candidate's metrics from\n  ``metrics_from_round`` and the baseline from ``baseline_from_round``,\n  and runs the ``before_release`` Guard for ``release_requester`` before\n  the gates. Gates in the body are refused.\n- **Bare flow**: no ``condition_id``. The GMA evaluates ``gates`` against\n  ``candidate_metrics`` and ``baseline_metrics`` as sent, and runs no Guard.",
+    "additionalProperties": false,
+    "description": "A request to decide on a round's candidate.\n\n``condition_id`` names a condition pack. The GMA reads the gates from the\npack, the candidate's metrics from ``metrics_from_round`` and the baseline\nfrom ``baseline_from_round``, and runs the ``before_release`` Guard for\n``release_requester`` before the gates. A caller cannot send gates or\nmetrics: an unknown key is refused.",
     "properties": {
-     "gates": {
-      "description": "Bare flow only: the gates to evaluate, in order, usually a condition pack's `release_gates`. With no gates the decision is `release`.",
-      "items": {
-       "$ref": "#/$defs/ReleaseGate"
-      },
-      "title": "Gates",
-      "type": "array"
-     },
      "candidate_version": {
-      "description": "The candidate's version, as `POST /api/v1/federation/rounds/{round_id}:aggregate` returned it. When the round holds a candidate, the two must be equal, or the GMA answers 409.",
+      "description": "The candidate's version, as `POST /api/v1/federation/rounds/{round_id}:aggregate` returned it. It must be the candidate the round produced, or the GMA answers 409.",
       "title": "Candidate Version",
       "type": "string"
      },
-     "candidate_metrics": {
-      "additionalProperties": {
-       "type": "number"
-      },
-      "description": "Bare flow only: the candidate's measured metrics, by name. The gates read these values as sent.",
-      "title": "Candidate Metrics",
-      "type": "object"
+     "condition_id": {
+      "description": "The condition pack whose gates, classification and purposes apply. It must be the round's condition.",
+      "title": "Condition Id",
+      "type": "string"
      },
-     "baseline_metrics": {
-      "additionalProperties": {
-       "type": "number"
-      },
-      "description": "Bare flow only: the released model's metrics, by name. Only `improves_on_baseline` gates read them.",
-      "title": "Baseline Metrics",
-      "type": "object"
+     "release_requester": {
+      "$ref": "#/$defs/Requester",
+      "description": "Who asks for the release, as the `before_release` Guard assesses them. Their `requester_id` is stored with the decision, and the same person cannot approve the release."
+     },
+     "declared_purpose": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Why the release is wanted. It must be one of the condition pack's approved purposes.",
+      "title": "Declared Purpose"
+     },
+     "metrics_from_round": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The round whose stored aggregate holds the candidate's metrics, usually a validation round. A round that was not aggregated gives no metrics, so every gate is `not_evaluated`.",
+      "title": "Metrics From Round"
+     },
+     "baseline_from_round": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The round whose stored aggregate holds the released model's metrics, usually an evaluation round.",
+      "title": "Baseline From Round"
+     },
+     "change_from_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The version the release Guard measures the candidate's change from. The Guard's payload is the model kind's `parameter_change` between the two.",
+      "title": "Change From Version"
      },
      "rollback_version": {
       "anyOf": [
@@ -42725,138 +42897,17 @@
       "default": null,
       "description": "The version to keep using if the candidate is not released. Default: the round's `model_version`.",
       "title": "Rollback Version"
-     },
-     "condition_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Round flow: the condition pack whose gates, classification and purposes apply. Null for the bare flow.",
-      "title": "Condition Id"
-     },
-     "metrics_from_round": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Round flow: the round whose stored aggregate holds the candidate's metrics, usually a validation round. A round that was not aggregated gives no metrics, so every gate is `not_evaluated`.",
-      "title": "Metrics From Round"
-     },
-     "baseline_from_round": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Round flow: the round whose stored aggregate holds the released model's metrics, usually an evaluation round.",
-      "title": "Baseline From Round"
-     },
-     "change_from_version": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Round flow: the version the release Guard measures the candidate's change from. The Guard's payload is the model kind's `parameter_change` between the two.",
-      "title": "Change From Version"
-     },
-     "release_requester": {
-      "anyOf": [
-       {
-        "$ref": "#/$defs/Requester"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Round flow: who asks for the release, as the `before_release` Guard assesses them."
-     },
-     "declared_purpose": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Round flow: why the release is wanted. It must be one of the condition pack's approved purposes.",
-      "title": "Declared Purpose"
      }
     },
     "required": [
-     "candidate_version"
+     "candidate_version",
+     "condition_id",
+     "release_requester"
     ],
     "title": "ReleaseEvaluationRequest",
     "type": "object"
    },
    "defs": {
-    "GateComparison": {
-     "description": "How a release gate compares an observed metric to its requirement.",
-     "properties": {
-      "kind": {
-       "description": "`at_least`: the metric must be at least `value`. `at_most`: at most `value`. `improves_on_baseline`: at least the baseline's value plus `margin`.",
-       "enum": [
-        "at_least",
-        "at_most",
-        "improves_on_baseline"
-       ],
-       "title": "Kind",
-       "type": "string"
-      },
-      "value": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "The limit for `at_least` and `at_most`. The planner uses 0 when it is missing. NaN and infinity are refused.",
-       "title": "Value"
-      },
-      "margin": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "How much `improves_on_baseline` asks the candidate to gain over the baseline. The planner uses 0 when it is missing. NaN and infinity are refused.",
-       "title": "Margin"
-      }
-     },
-     "required": [
-      "kind"
-     ],
-     "title": "GateComparison",
-     "type": "object"
-    },
     "KyuAttribute": {
      "description": "One signal feeding a Know-Your-User score.\n\n``verified`` defaults to ``False`` on purpose: an attribute a caller forgot\nto mark must not be treated as checked.",
      "properties": {
@@ -42883,38 +42934,6 @@
       "attribute_id"
      ],
      "title": "KyuAttribute",
-     "type": "object"
-    },
-    "ReleaseGate": {
-     "description": "One condition a candidate must satisfy before it may be released.\n\n``blocking`` defaults to ``True``: a gate whose severity nobody stated must\nnot be treated as advisory.",
-     "properties": {
-      "gate_id": {
-       "description": "The gate's id. It names the gate in `gate_results` and `blocking_failures`.",
-       "title": "Gate Id",
-       "type": "string"
-      },
-      "metric": {
-       "description": "The name of the candidate metric the gate reads, such as `accuracy`.",
-       "title": "Metric",
-       "type": "string"
-      },
-      "comparison": {
-       "$ref": "#/$defs/GateComparison",
-       "description": "What the metric is compared with."
-      },
-      "blocking": {
-       "default": true,
-       "description": "Whether a gate that does not pass rejects the candidate. Default true. A non-blocking gate that does not pass asks for another round instead.",
-       "title": "Blocking",
-       "type": "boolean"
-      }
-     },
-     "required": [
-      "gate_id",
-      "metric",
-      "comparison"
-     ],
-     "title": "ReleaseGate",
      "type": "object"
     },
     "Requester": {
@@ -43514,7 +43533,7 @@
     "description": "One request for data, an update or a release, as the governance planner reads it.\n\nThe planner's governance rules are the Ethical-Restriction Rails.",
     "properties": {
      "request_id": {
-      "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record, and it seeds the random noise `add_noise` draws, so a decision can be reproduced.",
+      "description": "An id for the request, chosen by the caller. It is copied into the plan, the decision and the audit record. The noise `add_noise` draws depends on it and on the agent's secret key, so the same request gets the same answer.",
       "title": "Request Id",
       "type": "string"
      },
@@ -45427,6 +45446,39 @@
        "minimum": 0,
        "title": "Record Count",
        "type": "integer"
+      },
+      "signed_count": {
+       "default": 0,
+       "description": "How many of those records carry a signature. Less than `record_count` when the agent had no signing key for part of the chain.",
+       "minimum": 0,
+       "title": "Signed Count",
+       "type": "integer"
+      },
+      "signing_key_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The id of the key the agent signs with. Null when it signs nothing.",
+       "title": "Signing Key Id"
+      },
+      "public_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The Ed25519 public key for that id, in base64. Keep a copy when the agent is set up: a key read from the agent being checked proves nothing about it.",
+       "title": "Public Key"
       }
      },
      "required": [
@@ -48407,6 +48459,40 @@
     ]
    },
    {
+    "id": "dagentsc-federation-job-check",
+    "words": [
+     "federation",
+     "job",
+     "check"
+    ],
+    "usage": "dagentsc federation job check [--input <file|->]",
+    "flags": [
+     {
+      "name": "--input",
+      "default": "-",
+      "repeated": false
+     }
+    ],
+    "handler": {
+     "function": "federation_job",
+     "file": "bindings/ocaml/bin/dagentsc.ml"
+    },
+    "doc": "Handle `dagentsc federation job check`.\n\nReads `{\"step\", \"job\", \"model\", \"site\"}`: a round's job and what the site knows about it. Prints whether the site takes the job, the refusal and its reason, whether the job's digest is the manifest's, and the fields the job may touch. A refusal is a normal result, so it exits 0.",
+    "calls": [
+     {
+      "module": "Dagents_federation_compiler",
+      "function": "check_job",
+      "folder": "bindings/ocaml/lib/federation_compiler"
+     }
+    ],
+    "reads": [
+     "job_request"
+    ],
+    "writes": [
+     "job_answer"
+    ]
+   },
+   {
     "id": "dagentsc-federation-model-lifecycle",
     "words": [
      "federation",
@@ -48576,6 +48662,40 @@
     ]
    },
    {
+    "id": "dagentsc-federation-round-step",
+    "words": [
+     "federation",
+     "round",
+     "step"
+    ],
+    "usage": "dagentsc federation round step [--input <file|->]",
+    "flags": [
+     {
+      "name": "--input",
+      "default": "-",
+      "repeated": false
+     }
+    ],
+    "handler": {
+     "function": "federation_round_step",
+     "file": "bindings/ocaml/bin/dagentsc.ml"
+    },
+    "doc": "Handle `dagentsc federation round step`.\n\nReads `{\"roundId\", \"round\", \"step\"}` and prints whether the round takes the step, the refusal and its reason. A refusal is a normal result, so it exits 0. `round` is `null` when the id is not stored, and then only a `dispatch` step can be decided.",
+    "calls": [
+     {
+      "module": "Dagents_federation_compiler",
+      "function": "decide_round_step",
+      "folder": "bindings/ocaml/lib/federation_compiler"
+     }
+    ],
+    "reads": [
+     "round_step_request"
+    ],
+    "writes": [
+     "step_answer"
+    ]
+   },
+   {
     "id": "dagentsc-governance-assess",
     "words": [
      "governance",
@@ -48593,7 +48713,7 @@
      "function": "governance",
      "file": "bindings/ocaml/bin/dagentsc.ml"
     },
-    "doc": "Handle `dagentsc governance ...`.\n\nThe governance commands expose the Ethical-Restriction Rails so a service can ask what protection a request needs without embedding the policy in its own code. Both commands are read-only: they decide, they never enforce, and enforcement stays with the Ethical Guard inside the LMA and GMA.",
+    "doc": "Handle `dagentsc governance ...`.\n\nThe governance commands expose the Ethical-Restriction Rails so a service can ask what protection a request needs without embedding the policy in its own code. `restrict` plans the protection, `assess` scores a requester, and `policy` says whether a classification may be used or registered. All three are read-only: they decide, they never enforce, and enforcement stays with the Ethical Guard inside the LMA and GMA.",
     "calls": [
      {
       "module": "Dagents_governance_compiler",
@@ -48606,6 +48726,39 @@
     ],
     "writes": [
      "kyu_assessment"
+    ]
+   },
+   {
+    "id": "dagentsc-governance-policy",
+    "words": [
+     "governance",
+     "policy"
+    ],
+    "usage": "dagentsc governance policy [--input <file|->]",
+    "flags": [
+     {
+      "name": "--input",
+      "default": "-",
+      "repeated": false
+     }
+    ],
+    "handler": {
+     "function": "governance",
+     "file": "bindings/ocaml/bin/dagentsc.ml"
+    },
+    "doc": "Handle `dagentsc governance ...`.\n\nThe governance commands expose the Ethical-Restriction Rails so a service can ask what protection a request needs without embedding the policy in its own code. `restrict` plans the protection, `assess` scores a requester, and `policy` says whether a classification may be used or registered. All three are read-only: they decide, they never enforce, and enforcement stays with the Ethical Guard inside the LMA and GMA.",
+    "calls": [
+     {
+      "module": "Dagents_governance_compiler",
+      "function": "decide_policy_use",
+      "folder": "bindings/ocaml/lib/governance_compiler"
+     }
+    ],
+    "reads": [
+     "policy_use"
+    ],
+    "writes": [
+     "policy_answer"
     ]
    },
    {
@@ -48626,7 +48779,7 @@
      "function": "governance",
      "file": "bindings/ocaml/bin/dagentsc.ml"
     },
-    "doc": "Handle `dagentsc governance ...`.\n\nThe governance commands expose the Ethical-Restriction Rails so a service can ask what protection a request needs without embedding the policy in its own code. Both commands are read-only: they decide, they never enforce, and enforcement stays with the Ethical Guard inside the LMA and GMA.",
+    "doc": "Handle `dagentsc governance ...`.\n\nThe governance commands expose the Ethical-Restriction Rails so a service can ask what protection a request needs without embedding the policy in its own code. `restrict` plans the protection, `assess` scores a requester, and `policy` says whether a classification may be used or registered. All three are read-only: they decide, they never enforce, and enforcement stays with the Ethical Guard inside the LMA and GMA.",
     "calls": [
      {
       "module": "Dagents_governance_compiler",

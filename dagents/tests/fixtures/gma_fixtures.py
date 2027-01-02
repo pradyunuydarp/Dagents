@@ -60,6 +60,10 @@ SITES = ("site-a", "site-b", "site-c")
 ADMIN_TOKEN = "gma-admin-token-aaaaaaaaaaaaaaaaaaaaaaaa"
 SITE_TOKENS = {site: f"gma-{site}-token-bbbbbbbbbbbbbbbbbbbb" for site in (*SITES, "site-x")}
 
+#: The one person who may approve a release, and that person's token.
+APPROVER_NAME = "reviewer-0"
+APPROVER_TOKEN = "gma-approver-zero-token-dddddddddddddddd"
+
 #: Each LMA's coordinator token, which the GMA sends to it.
 COORDINATOR_TOKENS = {site: f"lma-{site}-coordinator-cccccccccccccccc" for site in (*SITES, "site-d")}
 
@@ -481,6 +485,7 @@ def build_study(
         values: dict[str, Any] = {
             "engine": "http",
             "admin_token": ADMIN_TOKEN,
+            "approver_tokens": {APPROVER_NAME: APPROVER_TOKEN},
             "site_tokens": dict(SITE_TOKENS),
             "lma_tokens": dict(COORDINATOR_TOKENS),
             "dispatch_concurrency": 3,
@@ -556,6 +561,8 @@ def toy_manifest(
 
 __all__ = [
     "ADMIN_TOKEN",
+    "APPROVER_NAME",
+    "APPROVER_TOKEN",
     "CAPABILITIES",
     "COORDINATOR_TOKENS",
     "INITIAL_PARAMS",

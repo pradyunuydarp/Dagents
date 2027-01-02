@@ -142,3 +142,30 @@ val strategy_weight : restriction_strategy -> float
       assert (List.for_all (fun r -> r.strategy <> AllowFull) plan.field_restrictions)
     ]} *)
 val plan_restrictions : restriction_request -> restriction_plan
+
+(** Decide whether a classification may be used, or registered at runtime.
+
+    - [UsePolicy]: the request's classification must be the one registered
+      under its id. Without this rule a caller could send a weaker policy of
+      its own and be checked against that.
+    - [RegisterPolicy]: a classification an extension contributes cannot be
+      replaced at runtime. Registering the same one again is allowed.
+
+    Two classifications are the same when they have the same id, field
+    sensitivities (in any order), default, regulations and minimum cohort.
+
+    Example test case:
+    {[
+      let sent =
+        {
+          classification_id = "orders";
+          field_sensitivity = [];
+          default_sensitivity = LowSensitivity;
+          regulations = [];
+          minimum_cohort = 0;
+        }
+      in
+      let answer = decide_policy_use (UsePolicy { registered = None; sent }) in
+      assert (answer.policy_refusal = Some PolicyNotRegistered)
+    ]} *)
+val decide_policy_use : policy_use -> policy_answer

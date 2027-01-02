@@ -54,6 +54,7 @@ from dagents.common.infrastructure.sources import (
     PostgresSourceAdapter,
     _postgres_connection_args,
 )
+from dagents.tests.test_audit_signing import SignedChainContract
 
 DSN_VARIABLE = "DAGENTS_TEST_DATABASE_URL"
 SKIP_PREFIX = "database test skipped: "
@@ -606,6 +607,35 @@ class AdapterRoleTests(DatabaseTestCase):
             resolver.materialize(DatasetInput(source=source))
 
 
+class PostgresSignedChainTests(SignedChainContract, DatabaseTestCase):
+    """The signed chain's shared tests, on a table."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.rewrite([])
+
+    def open(self, keys: Any) -> Any:
+        from dagents.common.infrastructure.postgres_audit import PostgresAuditSink
+
+        return PostgresAuditSink(lambda: connect(self.db.dsn), self.db.alpha, f"{self.db.alpha}.audit", keys=keys)
+
+    def rewrite(self, records: list[Any]) -> None:
+        from psycopg.types.json import Jsonb
+
+        table = sql.Identifier(self.db.alpha, "audit")
+        with acting_as(self.conn, self.db.alpha):
+            self.conn.execute(sql.SQL("TRUNCATE {} RESTART IDENTITY").format(table))
+            for item in records:
+                self.conn.execute(
+                    sql.SQL(
+                        "INSERT INTO {} (audit_id, recorded_at, boundary, decision, permitted, record, previous_digest, "
+                        "digest) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+                    ).format(table),
+                    (item.audit_id, item.recorded_at, item.boundary, item.decision, item.permitted,
+                     Jsonb(item.model_dump(mode="json")), item.previous_digest, item.digest),
+                )
+
+
 class PostgresAuditSinkTests(DatabaseTestCase):
     def sink(self, role: str, table: str | None = None, *, anchor: bool = False) -> Any:
         from dagents.common.infrastructure.postgres_audit import PostgresAuditSink
@@ -1067,12 +1097,13 @@ class PostgresAuditSinkTests(DatabaseTestCase):
     def test_a_writer_that_extends_the_same_record_first_makes_the_sink_retry(self) -> None:
         import threading
 
+        from dagents.common.application.ethical_guard import seal
         from dagents.common.infrastructure.postgres_audit import PostgresAuditSink
 
         sink = self.sink(self.db.alpha)
         first = sink.append(audit_record("r1"))
         # Another writer extends r1 and has not committed yet.
-        other = PostgresAuditSink._chain(audit_record("other"), first.digest)
+        other = seal(audit_record("other"), first.digest)
         outcome: dict[str, Any] = {}
 
         def append_in_thread() -> None:

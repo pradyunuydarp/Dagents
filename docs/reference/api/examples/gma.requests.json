@@ -2047,175 +2047,9 @@
       "status": 404
     },
     {
-      "id": "evaluate-release-missing-metric",
-      "endpoint": "POST /federation/rounds/{round_id}:evaluate-release",
-      "title": "A blocking gate on a metric the candidate does not report",
-      "description": "A gate whose metric is missing is not evaluated, and a blocking gate that is not evaluated rejects the candidate.",
-      "request": {
-        "path": "/federation/rounds/returns-round-2:evaluate-release",
-        "json": {
-          "gates": [
-            {
-              "gate_id": "accuracy-floor",
-              "metric": "accuracy",
-              "comparison": {
-                "kind": "at_least",
-                "value": 0.8
-              },
-              "blocking": true
-            },
-            {
-              "gate_id": "recall-gain",
-              "metric": "recall",
-              "comparison": {
-                "kind": "improves_on_baseline",
-                "margin": 0.02
-              },
-              "blocking": false
-            },
-            {
-              "gate_id": "false-alert-cap",
-              "metric": "false_alert_rate",
-              "comparison": {
-                "kind": "at_most",
-                "value": 0.1
-              },
-              "blocking": true
-            }
-          ],
-          "candidate_version": "returns-rule-1.0+returns-round-2",
-          "candidate_metrics": {
-            "accuracy": 0.844,
-            "recall": 0.728
-          },
-          "baseline_metrics": {
-            "accuracy": 0.81,
-            "recall": 0.7
-          }
-        }
-      },
-      "status": 200
-    },
-    {
-      "id": "evaluate-release",
-      "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-      "title": "Evaluate the release gates for round 1",
-      "description": "The candidate metrics are the ones the aggregate call returned, rounded to three places. Both gates pass, so the action is release: a recommendation, not a deployment.",
-      "request": {
-        "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
-        "json": {
-          "gates": [
-            {
-              "gate_id": "accuracy-floor",
-              "metric": "accuracy",
-              "comparison": {
-                "kind": "at_least",
-                "value": 0.8
-              },
-              "blocking": true
-            },
-            {
-              "gate_id": "recall-gain",
-              "metric": "recall",
-              "comparison": {
-                "kind": "improves_on_baseline",
-                "margin": 0.02
-              },
-              "blocking": false
-            }
-          ],
-          "candidate_version": "returns-rule-1.0+returns-round-1",
-          "candidate_metrics": {
-            "accuracy": 0.844,
-            "recall": 0.728
-          },
-          "baseline_metrics": {
-            "accuracy": 0.81,
-            "recall": 0.7
-          },
-          "rollback_version": "returns-rule-1.0"
-        }
-      },
-      "status": 200
-    },
-    {
-      "id": "evaluate-release-again",
-      "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-      "title": "Evaluate round 1 a second time",
-      "description": "A round takes one release decision, so a second evaluation is refused and the first decision stays on the round.",
-      "request": {
-        "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
-        "json": {
-          "gates": [
-            {
-              "gate_id": "accuracy-floor",
-              "metric": "accuracy",
-              "comparison": {
-                "kind": "at_least",
-                "value": 0.8
-              },
-              "blocking": true
-            },
-            {
-              "gate_id": "recall-gain",
-              "metric": "recall",
-              "comparison": {
-                "kind": "improves_on_baseline",
-                "margin": 0.02
-              },
-              "blocking": false
-            }
-          ],
-          "candidate_version": "returns-rule-1.0+returns-round-1",
-          "candidate_metrics": {
-            "accuracy": 0.844,
-            "recall": 0.728
-          },
-          "baseline_metrics": {
-            "accuracy": 0.81,
-            "recall": 0.7
-          },
-          "rollback_version": "returns-rule-1.0"
-        }
-      },
-      "status": 409
-    },
-    {
-      "id": "evaluate-release-404",
-      "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-      "title": "A round that was never dispatched",
-      "request": {
-        "path": "/api/v1/federation/rounds/returns-round-9:evaluate-release",
-        "json": {
-          "gates": [
-            {
-              "gate_id": "accuracy-floor",
-              "metric": "accuracy",
-              "comparison": {
-                "kind": "at_least",
-                "value": 0.8
-              },
-              "blocking": true
-            },
-            {
-              "gate_id": "recall-gain",
-              "metric": "recall",
-              "comparison": {
-                "kind": "improves_on_baseline",
-                "margin": 0.02
-              },
-              "blocking": false
-            }
-          ],
-          "candidate_version": "returns-rule-1.0+returns-round-9"
-        }
-      },
-      "status": 404
-    },
-    {
       "id": "evaluate-release-422",
       "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-      "title": "A round-flow request without a release requester",
+      "title": "A request without a release requester",
       "request": {
         "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
         "json": {
@@ -2224,7 +2058,7 @@
         }
       },
       "status": 422,
-      "description": "A request that names a condition_id asks for the round flow, which runs the release Guard and so needs the requester."
+      "description": "The release Guard assesses who asks, so the request must name the requester."
     },
     {
       "id": "evaluate-release-422-body",
@@ -2235,7 +2069,9 @@
         "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
         "json": {
           "candidate_version": 5,
-          "gates": "nope"
+          "condition_id": [
+            "nope"
+          ]
         }
       },
       "status": 422
@@ -3081,9 +2917,88 @@
       }
     },
     {
+      "id": "evaluate-release-again",
+      "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
+      "title": "Evaluate the same round a second time",
+      "description": "A round takes one release decision, so a second evaluation is refused and the first decision stays on the round.",
+      "app": "study",
+      "request": {
+        "path": "/api/v1/federation/rounds/returns-train-1:evaluate-release",
+        "headers": {
+          "Authorization": "Bearer example-study-admin-token"
+        },
+        "json": {
+          "candidate_version": "return-score+returns-train-1",
+          "condition_id": "order_returns",
+          "metrics_from_round": "returns-validate-1",
+          "baseline_from_round": "returns-eval-1",
+          "change_from_version": "return-score-v0",
+          "rollback_version": "return-check-rule-v2",
+          "release_requester": {
+            "requester_id": "returns-release-committee",
+            "requester_kind": "human",
+            "affiliation": "returns-team",
+            "stated_purpose": "order_returns",
+            "attributes": [
+              {
+                "attribute_id": "verified_identity",
+                "verified": true
+              },
+              {
+                "attribute_id": "signed_study_protocol",
+                "verified": true
+              }
+            ],
+            "compliance_history": 0.9
+          },
+          "declared_purpose": "order_returns"
+        }
+      },
+      "status": 409
+    },
+    {
+      "id": "evaluate-release-404",
+      "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
+      "title": "A round that was never dispatched",
+      "app": "study",
+      "request": {
+        "path": "/api/v1/federation/rounds/returns-round-9:evaluate-release",
+        "headers": {
+          "Authorization": "Bearer example-study-admin-token"
+        },
+        "json": {
+          "candidate_version": "return-score+returns-round-9",
+          "condition_id": "order_returns",
+          "metrics_from_round": "returns-validate-1",
+          "baseline_from_round": "returns-eval-1",
+          "change_from_version": "return-score-v0",
+          "rollback_version": "return-check-rule-v2",
+          "release_requester": {
+            "requester_id": "returns-release-committee",
+            "requester_kind": "human",
+            "affiliation": "returns-team",
+            "stated_purpose": "order_returns",
+            "attributes": [
+              {
+                "attribute_id": "verified_identity",
+                "verified": true
+              },
+              {
+                "attribute_id": "signed_study_protocol",
+                "verified": true
+              }
+            ],
+            "compliance_history": 0.9
+          },
+          "declared_purpose": "order_returns"
+        }
+      },
+      "status": 404
+    },
+    {
       "id": "evaluate-release-gates-in-body",
       "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-      "title": "The round flow takes no gates or metrics in the body",
+      "title": "Metrics in the body are refused",
       "app": "study",
       "request": {
         "path": "/api/v1/federation/rounds/returns-train-1:evaluate-release",
@@ -3117,7 +3032,8 @@
           "declared_purpose": "order_returns"
         }
       },
-      "status": 422
+      "status": 422,
+      "description": "The GMA reads the gates from the condition pack and the metrics from its own rounds. A request cannot bring its own."
     },
     {
       "id": "evaluate-release-not-the-candidate",
@@ -3233,7 +3149,8 @@
           "Authorization": "Bearer example-study-admin-token"
         }
       },
-      "status": 403
+      "status": 409,
+      "description": "The operator's token names nobody, so the planner refuses the approval, and the audit chain records the refusal."
     },
     {
       "id": "approve",

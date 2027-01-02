@@ -799,7 +799,8 @@ class CrashWindowRestartTests(RestartTestCase):
         with self.assertRaises(AgentError) as caught:
             gma.client().evaluate_release(kept["round_id"], kept["request"])
         self.assertEqual((409, "conflict"), (caught.exception.status, caught.exception.code))
-        self.assertEqual((True, records), self.audit_chain())
+        self.assertEqual(2, self.guard_records())
+        self.assertEqual((True, records + 1), self.audit_chain())  # the refusal
 
 
 # --------------------------------------------------------------------------- #

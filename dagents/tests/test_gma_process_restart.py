@@ -281,13 +281,15 @@ class GmaProcessRestartTests(DurableTables, unittest.TestCase):
             site: entries[:place] + [("training", "rejected", 0, None, {})] + entries[place:]
             for site, entries in expected["job_logs"].items()
         }
+        # Each site also recorded why its job ended: the GMA refused the upload.
         expected["directory"] = [
-            (site, reachable, status, count + GUARD_RECORDS_PER_JOB) for site, reachable, status, count in expected["directory"]
+            (site, reachable, status, count + GUARD_RECORDS_PER_JOB + 1) for site, reachable, status, count in expected["directory"]
         ]
-        # The cut round's plan, and recovery's answer that closed it.
-        expected["coordinator_audit"] = (True, reference()["coordinator_audit"][1] + 2)
+        # The cut round's plan, recovery's answer that closed it, and each late upload it refused.
+        cut_records = 2 + len(SITES)
+        expected["coordinator_audit"] = (True, reference()["coordinator_audit"][1] + cut_records)
         self.assert_matches(outcome, expected)
-        self.assert_chain(2)
+        self.assert_chain(cut_records)
         self.assertEqual(0, self.count_rows(self.update_role, "updates", "site_id <> ''"))
 
     def hold_file(self) -> Path:

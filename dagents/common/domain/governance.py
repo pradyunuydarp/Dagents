@@ -44,10 +44,20 @@ Granularity = Literal["cell", "row", "column", "table", "model_update"]
 #: is released.
 GuardBoundary = Literal["before_read", "before_train", "before_send", "before_release"]
 
-#: The planner's decisions that are not about a Guard request. The coordinator
-#: records each one in the same audit log as its Guard's decisions.
+#: The decisions that are not about a Guard request. An agent records each one
+#: in the same audit log as its Guard's decisions. ``policy_check``,
+#: ``job_check`` and ``round_step`` are the checks before a request, a job or a
+#: round step goes ahead. They record the refusals, and a permitted step is
+#: recorded by the decision that follows it.
 CoordinationKind = Literal[
-    "round_plan", "aggregation_readiness", "release_gates", "model_lifecycle", "round_recovery"
+    "round_plan",
+    "aggregation_readiness",
+    "release_gates",
+    "model_lifecycle",
+    "round_recovery",
+    "policy_check",
+    "job_check",
+    "round_step",
 ]
 
 #: What an audit record can be about.
@@ -174,7 +184,8 @@ class RestrictionRequest(DagentsModel):
     request_id: str = Field(
         description=(
             "An id for the request, chosen by the caller. It is copied into the plan, the decision and the "
-            "audit record, and it seeds the random noise `add_noise` draws, so a decision can be reproduced."
+            "audit record. The noise `add_noise` draws depends on it and on the agent's secret key, so the same request "
+            "gets the same answer."
         )
     )
     boundary: GuardBoundary = Field(
@@ -335,14 +346,18 @@ class AuditRecord(DagentsModel):
     An entry is a Guard decision at one of the four boundaries or, at the
     coordinator, one of the planner's other decisions: which sites join a
     round, whether results may be combined, the release gates, a model
-    version's status, or what happens to an unfinished round. Those entries
-    have no ``granularity`` and no ``filtering_score``, and they carry
-    ``input_sha256`` and ``outcome_sha256``.
+    version's status, or what happens to an unfinished round. Either agent
+    also records each refusal: a policy that is not the registered one, a job
+    that does not match what the site agreed to, or a step that a round does
+    not take. Those entries have no ``granularity`` and no
+    ``filtering_score``, and they carry ``input_sha256`` and
+    ``outcome_sha256`` when the planner decided.
 
     ``previous_digest`` and ``digest`` chain entries together, so removing or
     editing an entry breaks every digest after it. This is a deterministic
-    content chain for local integrity checking, not a cryptographic signature;
-    signing and immutable storage are separate production controls.
+    content chain, which whoever can write to the store can compute again. With
+    a signing key, ``signature`` proves that the agent wrote the record.
+    Immutable storage is a separate production control.
 
     The ``contribution_*`` fields are the privacy accounting the planner asks
     for when it bounds a contribution with ``clip_contribution`` or
@@ -365,7 +380,10 @@ class AuditRecord(DagentsModel):
         description=(
             "What was decided. A Guard boundary from the request, or at the coordinator `round_plan` (who joins a "
             "round), `aggregation_readiness` (whether results may be combined), `release_gates`, `model_lifecycle` "
-            "(a model version's status, including an approval) or `round_recovery`."
+            "(a model version's status, including an approval) or `round_recovery`. Refusals: `policy_check` (a "
+            "classification that is not the registered one), `job_check` (a job a site does not take or cannot "
+            "finish) and `round_step` (a step a round does not take). `round_step` also records each posted result "
+            "and each stored update, because no other record does."
         )
     )
     request_id: str = Field(
@@ -447,15 +465,33 @@ class AuditRecord(DagentsModel):
             "Guard decision and when the planner failed."
         ),
     )
+    noise_key_id: str | None = Field(
+        default=None,
+        description=(
+            "The id of the secret key behind the noise in this answer. Null when the Guard added no noise. The key "
+            "itself is never recorded."
+        ),
+    )
+    signing_key_id: str | None = Field(
+        default=None, description="The id of the key that signed this record. Null when the agent has no signing key."
+    )
     previous_digest: str = Field(
         default="", description="The `digest` of the record before this one. Empty for the first record."
     )
     digest: str = Field(
         default="",
         description=(
-            "SHA-256, in hex, of every other field of this record as JSON with sorted keys, leaving out "
-            "`planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are null. Editing or removing a record breaks the "
-            "chain from that record on."
+            "SHA-256, in hex, of every other field of this record except `signature`, as JSON with sorted keys, leaving out "
+            "each field added after chains were first stored when it is null: `planner_version`, "
+            "`planner_sha256`, `input_sha256`, `outcome_sha256`, `noise_key_id` and `signing_key_id`. Editing or "
+            "removing a record breaks the chain from that record on."
+        ),
+    )
+    signature: str | None = Field(
+        default=None,
+        description=(
+            "The Ed25519 signature over `digest`, in base64, by the key `signing_key_id` names. Null when the agent "
+            "has no signing key."
         ),
     )
 

@@ -111,6 +111,12 @@ val requester_of_yojson : Yojson.Safe.t -> requester
 val yojson_of_kyu_assessment : kyu_assessment -> Yojson.Safe.t
 (** Parse a data classification from the policy knowledge base. *)
 val data_classification_of_yojson : Yojson.Safe.t -> data_classification
+(** Parse a question about the use of a classification. [use] is ["request"]
+    (with [classification] and the nullable [registered]) or ["register"]
+    (with [classification] and the nullable [contributed]). *)
+val policy_use_of_yojson : Yojson.Safe.t -> policy_use
+(** Serialize a policy answer: [allowed], [refusal] (or [null]) and [reason]. *)
+val yojson_of_policy_answer : policy_answer -> Yojson.Safe.t
 
 (** Parse a federated round manifest. *)
 val round_manifest_of_yojson : Yojson.Safe.t -> round_manifest
@@ -236,6 +242,18 @@ val round_recovery_request_of_yojson : Yojson.Safe.t -> round_recovery_request
 (** Serialize a recovery verdict: [verdict] (["keep"] or ["close"]), [reason]
     ([null] for a kept round) and [message]. *)
 val yojson_of_round_recovery : round_recovery -> Yojson.Safe.t
+(** Parse one job and what the site knows about it:
+    [{"step", "job", "model", "site"}]. [model.state] is required:
+    ["not_checked"], ["missing"], ["malformed"] or ["given"]. *)
+val job_request_of_yojson : Yojson.Safe.t -> job_request
+(** Serialize a job answer: [allowed], [refusal], [reason], [digestVerified]
+    and [permittedFields]. *)
+val yojson_of_job_answer : job_answer -> Yojson.Safe.t
+(** Parse a question about one step on a round: [{"roundId", "round", "step"}].
+    [round] is [null] when the id is not stored. *)
+val round_step_request_of_yojson : Yojson.Safe.t -> string * stored_round option * round_step
+(** Serialize a step answer: [allowed], [refusal] and [reason]. *)
+val yojson_of_step_answer : step_answer -> Yojson.Safe.t
 
 (** Parse a deployment target: absent or [null] (Kubernetes), ["kubernetes"],
     ["compose"], or an object with a [kind]. Raises [Invalid_argument] on an

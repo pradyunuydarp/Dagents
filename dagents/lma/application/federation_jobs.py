@@ -1,30 +1,33 @@
 """The site's side of a federated round, as an LMA serves it to the GMA.
 
 The GMA offers each selected site a job, then asks it to execute the job if
-the site accepted. The site checks the job before it reads any data, in this
-order:
+the site accepted. Before any data is read, this service gathers the facts
+only the site knows, such as the digest of the job's model parameters, and the
+planner decides (``dagentsc federation job check``). It checks, in this order:
 
-1. the job is addressed to this site, for the round its manifest names, and
+1. this is the first job offered for the round, or the job the site accepted;
+2. the job is addressed to this site, for the round its manifest names, and
    the manifest is for this site's condition;
-2. the job's task is the task of the round's phase;
-3. the job carries a model (``parameters["model"]``), for the manifest's
-   model version and model digest;
-4. a model kind the site's extensions contribute runs that model, the
-   parameters match their digest, and the manifest's training code digest is
-   the code the kind runs;
-5. a training job's kind can be trained;
-6. the site computes the manifest's round digest with its own planner;
-7. :class:`LocalFederatedWorker` checks the round digest, the feature contract
-   version and the approved fields, and runs the ``before_train`` Guard with
-   the site's cohort size.
+3. the job's task is the task of the round's phase;
+4. the job carries a model, for the manifest's model version and digest; a
+   model kind the site's extensions contribute runs it; the parameters match
+   their digest; the manifest's training code digest is the code the kind
+   runs; and a training job's kind can be trained;
+5. the site has a label for a job that needs one;
+6. the job's digest is the one the planner computes from the manifest;
+7. the site produces the round's feature contract, and approved at least one
+   of its fields.
 
-A refusal at any step is an answer, not an error, and is recorded in the job
-log. A planner failure refuses the job.
+Then :class:`LocalFederatedWorker` runs the ``before_train`` Guard with the
+site's cohort size.
 
-Executing runs :class:`LocalFederatedWorker` on the Guard's payload. A training
-job's clipped update goes to the update channel, which sends it to the GMA's
-update store; the result carries only its norm and digest. Each accepted offer
-can be executed once, with the same job.
+A refusal at any step is an answer, not an error. It is recorded in the
+site's audit chain and in the job log. A planner failure refuses the job.
+
+Executing asks the planner again and runs :class:`LocalFederatedWorker` on
+the Guard's payload. A training job's clipped update goes to the update
+channel, which sends it to the GMA's update store; the result carries only its
+norm and digest. Each accepted offer can be executed once, with the same job.
 """
 
 from __future__ import annotations
@@ -38,29 +41,28 @@ import threading
 from typing import Any, Callable
 
 from dagents.common.application.federation_worker import LocalFederatedWorker, LocalRunOutcome, UpdateChannel
+from dagents.common.application.job_check import JOB_NOT_CHECKED, JobAnswer, JobChecks
 from dagents.common.application.ports import JobLog
 from dagents.common.domain.errors import ModelVerificationError, RoundConflict
 from dagents.common.domain.federation import (
-    PHASE_TASKS,
     FederatedJob,
     JobAcceptance,
     JobModel,
     JobRun,
-    RoundManifest,
     SiteResult,
 )
 from dagents.common.domain.site import JobLogEntry
 from dagents.common.extensions import ExtensionError, ModelKind, TrainingOutcome
-from dagents.common.infrastructure.dagents_runner import dagentsc_binary, round_digest
+from dagents.common.infrastructure.dagents_runner import PlannerUnavailableError
 from dagents.lma.application.site_service import SiteService, has_label
 
 logger = logging.getLogger(__name__)
 
-#: How many rounds the service remembers: offered rounds, accepted jobs and round digests.
+#: How many rounds the service remembers: offered rounds and accepted jobs.
 REMEMBERED_ROUNDS = 1024
 
-#: Computes a manifest's round digest with the planner. Raises when the planner cannot be run.
-RoundDigester = Callable[[RoundManifest], str]
+#: Refusals of the call itself, which the caller gets as a 409. Every other refusal is the site's answer to the job.
+_STEP_REFUSALS = frozenset({"already_offered", "not_accepted", "job_differs"})
 
 #: Builds the update channel for a trainable model kind.
 ChannelFactory = Callable[[ModelKind], UpdateChannel]
@@ -68,55 +70,6 @@ ChannelFactory = Callable[[ModelKind], UpdateChannel]
 
 def _canonical(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-#: Round digests the planner computed in this process, by planner binary and manifest.
-_PLANNER_DIGESTS: OrderedDict[tuple[str, str], str] = OrderedDict()
-#: The manifests whose digest the planner is computing now, so others wait for it.
-_PLANNER_DIGESTS_IN_FLIGHT: dict[tuple[str, str], threading.Event] = {}
-_PLANNER_DIGESTS_LOCK = threading.Lock()
-#: How many manifests' digests the process keeps.
-PLANNER_DIGESTS_KEPT = 512
-
-
-def planner_round_digest(manifest: RoundManifest) -> str:
-    """The manifest's round digest from the planner (``dagentsc federation round digest``).
-
-    The digest is a pure function of the manifest, so the process keeps each
-    one the planner computed, by planner binary and manifest. Several LMAs in
-    one process that are offered the same round at the same time run the
-    planner once: the first computes the digest and the others wait for it.
-    Each LMA still compares the job's digest with this one. A planner that
-    could not be run is asked again by the next caller, so a failure is never
-    kept and the job is refused.
-    """
-    payload = manifest.model_dump(mode="json")
-    key = (dagentsc_binary(), _canonical(payload))
-    while True:
-        with _PLANNER_DIGESTS_LOCK:
-            known = _PLANNER_DIGESTS.get(key)
-            if known is not None:
-                return known
-            running = _PLANNER_DIGESTS_IN_FLIGHT.get(key)
-            if running is None:
-                running = _PLANNER_DIGESTS_IN_FLIGHT[key] = threading.Event()
-                break
-        # Another caller is asking the planner for this manifest: use its answer,
-        # or ask the planner after it, when it failed.
-        running.wait(timeout=60.0)
-    try:
-        digest = round_digest(payload).get("round_digest")
-        if not isinstance(digest, str) or not digest:
-            raise ValueError("the planner returned no round digest")
-        with _PLANNER_DIGESTS_LOCK:
-            _PLANNER_DIGESTS[key] = digest
-            while len(_PLANNER_DIGESTS) > PLANNER_DIGESTS_KEPT:
-                _PLANNER_DIGESTS.popitem(last=False)
-        return digest
-    finally:
-        with _PLANNER_DIGESTS_LOCK:
-            _PLANNER_DIGESTS_IN_FLIGHT.pop(key, None)
-        running.set()
 
 
 class SourceDataSource:
@@ -186,8 +139,6 @@ def _floats(metrics: dict[str, Any]) -> dict[str, float]:
 @dataclass(frozen=True)
 class _Accepted:
     fingerprint: str
-    expected_digest: str
-    kind: str
 
 
 class FederationJobService:
@@ -199,7 +150,6 @@ class FederationJobService:
     - `channel_factory`: builds the update channel for a trainable kind.
       Without one, a training job is refused by the worker, because the only
       other place for the update is the result the coordinator reads.
-    - `digester`: computes a manifest's round digest. Defaults to the planner.
     """
 
     def __init__(
@@ -208,16 +158,14 @@ class FederationJobService:
         *,
         job_log: JobLog,
         channel_factory: ChannelFactory | None = None,
-        digester: RoundDigester = planner_round_digest,
     ) -> None:
         self._site = site
         self._log = job_log
         self._channels = channel_factory
-        self._digester = digester
+        self._checks = JobChecks(site.governance.decisions)
         self._lock = threading.Lock()
         self._offered: OrderedDict[str, None] = OrderedDict()
         self._accepted: OrderedDict[str, _Accepted] = OrderedDict()
-        self._digests: OrderedDict[str, str] = OrderedDict()
 
     @property
     def site_id(self) -> str:
@@ -228,98 +176,101 @@ class FederationJobService:
     def offer(self, job: FederatedJob) -> JobAcceptance:
         """Check the job before any data is read. Raises :class:`RoundConflict` for a second offer of a round."""
         with self._lock:
-            if job.round_id in self._offered:
-                raise RoundConflict(f"this site was already offered a job for round {job.round_id}")
+            already_offered = job.round_id in self._offered
             self._offered[job.round_id] = None
             while len(self._offered) > REMEMBERED_ROUNDS:
                 self._offered.popitem(last=False)
 
-        reason, kind, model = self._check(job)
-        expected = None
-        if reason is None:
-            try:
-                expected = self._expected_digest(job.manifest)
-            except Exception:  # noqa: BLE001 - a planner failure refuses the job
-                logger.warning("site %s: the planner could not compute the digest of round %s", self.site_id, job.round_id)
-                reason = "the site could not compute the round digest with its planner, so it refuses the job"
-        if reason is not None:
-            self._log_refusal(job, reason)
-            return JobAcceptance(
-                round_id=job.round_id,
-                site_id=self.site_id,
-                accepted=False,
-                reason=reason,
-                verified_digest=False,
-                feature_contract_version=self._site.feature_contract_version,
-            )
+        facts, kind, model = self._facts(job)
+        try:
+            answer = self._ask(job, {"kind": "offer", "already_offered": already_offered}, facts)
+        except PlannerUnavailableError:
+            logger.warning("site %s: the planner could not check the job for round %s", self.site_id, job.round_id)
+            return self._declined(job, JOB_NOT_CHECKED, verified_digest=False)
+        if not answer.allowed:
+            return self._declined(job, answer.reason, verified_digest=answer.digest_verified)
 
-        assert kind is not None and expected is not None
-        acceptance = self._worker(job, kind, model, expected).offer(job)
+        assert kind is not None  # the planner permits only a kind this site has
+        acceptance = self._worker(kind, model).offer(job, answer)
         if acceptance.accepted:
             with self._lock:
-                self._accepted[job.round_id] = _Accepted(_canonical(job.model_dump(mode="json")), expected, kind.kind)
+                self._accepted[job.round_id] = _Accepted(_canonical(job.model_dump(mode="json")))
                 while len(self._accepted) > REMEMBERED_ROUNDS:
                     self._accepted.popitem(last=False)
         else:
             self._log_refusal(job, acceptance.reason)
         return acceptance
 
-    def _check(self, job: FederatedJob) -> tuple[str | None, ModelKind | None, JobModel | None]:
-        """The checks that need no data and no planner. Returns the refusal reason, or the kind and model."""
-        site = self._site
-        manifest = job.manifest
-        if job.site_id != site.site_id:
-            return f"the job is addressed to site {job.site_id}, not to this site", None, None
-        if job.round_id != manifest.round_id:
-            return "the job's round id differs from the round id in its manifest", None, None
-        if manifest.condition_id != site.condition_id:
-            return f"this site serves {site.condition_id}, not {manifest.condition_id}", None, None
-        expected_task = PHASE_TASKS[manifest.phase]
-        if job.task != expected_task:
-            return f"the job's task {job.task} does not match the round's phase {manifest.phase}", None, None
+    def _declined(self, job: FederatedJob, reason: str, *, verified_digest: bool) -> JobAcceptance:
+        self._log_refusal(job, reason)
+        return JobAcceptance(
+            round_id=job.round_id,
+            site_id=self.site_id,
+            accepted=False,
+            reason=reason,
+            verified_digest=verified_digest,
+            feature_contract_version=self._site.feature_contract_version,
+        )
+
+    def _facts(self, job: FederatedJob) -> tuple[dict[str, Any], ModelKind | None, JobModel | None]:
+        """What this site finds out about the job's model, with the kind and the model when it has them.
+
+        It computes digests and looks the model kind up. It compares nothing:
+        whether the facts fit the round is the planner's decision.
+        """
         try:
             model = JobModel.from_parameters(job.parameters)
         except ValueError:
-            return "the job's model is not a valid model description", None, None
+            return {"state": "malformed"}, None, None
         if model is None:
-            return "the job carries no model", None, None
-        if model.version != manifest.model_version:
-            return f"the job's model {model.version} is not the round's model {manifest.model_version}", None, None
-        if model.digest != manifest.model_artifact_digest:
-            return "the job's model digest is not the round's model artifact digest", None, None
+            return {"state": "missing"}, None, None
+        facts: dict[str, Any] = {
+            "state": "given",
+            "version": model.version,
+            "digest": model.digest,
+            "kind": model.kind,
+        }
         try:
-            kind = site.registry.model_kind(model.kind)
+            kind = self._site.registry.model_kind(model.kind)
         except ExtensionError:
-            return f"model kind {model.kind} is not one this site can run", None, None
+            return {**facts, "runtime": "unknown_kind"}, None, model
         try:
             digest = kind.parameter_digest(model.params)
         except (ModelVerificationError, TypeError, ValueError) as error:
-            return f"the job's model parameters are not valid: {error}", None, None
-        if digest != model.digest:
-            return "the job's model parameters do not match its digest", None, None
-        if kind.code_digest() != manifest.training_code_digest:
-            return f"the round's code digest is not the code this site runs for a {kind.kind}", None, None
-        if job.task == "train" and not kind.trainable:
-            return f"{model.version} is a {kind.kind}, which cannot be trained", None, None
-        if job.task != "profile" and site.label_field is None:
-            return f"condition pack {site.condition_id} names no label field, so this site cannot {job.task}", None, None
-        return None, kind, model
+            return {**facts, "runtime": "invalid_parameters", "parameter_error": str(error)}, kind, model
+        return (
+            {
+                **facts,
+                "runtime": "known_kind",
+                "parameter_digest": digest,
+                "code_digest": kind.code_digest(),
+                "trainable": bool(getattr(kind, "trainable", False)),
+            },
+            kind,
+            model,
+        )
 
-    def _expected_digest(self, manifest: RoundManifest) -> str:
-        """The round digest this site computes for the manifest, kept per manifest."""
-        key = _canonical(manifest.model_dump(mode="json"))
-        with self._lock:
-            known = self._digests.get(key)
-        if known is not None:
-            return known
-        digest = self._digester(manifest)
-        with self._lock:
-            self._digests[key] = digest
-            while len(self._digests) > REMEMBERED_ROUNDS:
-                self._digests.popitem(last=False)
-        return digest
+    def _ask(self, job: FederatedJob, step: dict[str, Any], facts: dict[str, Any]) -> JobAnswer:
+        """The planner's answer about the job. Raises :class:`RoundConflict` when the step itself is refused."""
+        site = self._site
+        answer = self._checks.check(
+            job,
+            step,
+            facts,
+            {
+                "site_id": site.site_id,
+                "condition_id": site.condition_id,
+                "feature_contract_version": site.feature_contract_version,
+                "approved_fields": list(site.approved_fields),
+                "has_label": site.label_field is not None,
+                "round_digest": None,
+            },
+        )
+        if answer.refusal in _STEP_REFUSALS:
+            raise RoundConflict(answer.reason)
+        return answer
 
-    def _worker(self, job: FederatedJob, kind: ModelKind, model: JobModel | None, expected: str) -> LocalFederatedWorker:
+    def _worker(self, kind: ModelKind, model: JobModel | None) -> LocalFederatedWorker:
         site = self._site
         trainable = bool(getattr(kind, "trainable", False))
         return LocalFederatedWorker(
@@ -331,7 +282,6 @@ class FederationJobService:
             feature_contract_version=site.feature_contract_version,
             approved_fields=site.approved_fields,
             approved_purposes=site.approved_purposes,
-            expected_digest=expected,
             update_channel=self._channels(kind) if trainable and self._channels is not None else None,
             update_digest=kind.update_digest if trainable else None,  # type: ignore[attr-defined]
         )
@@ -343,21 +293,35 @@ class FederationJobService:
         with self._lock:
             accepted = self._accepted.pop(job.round_id, None)
         if accepted is None:
-            raise RoundConflict(f"this site has no accepted job for round {job.round_id} to run")
-        if accepted.fingerprint != _canonical(job.model_dump(mode="json")):
-            raise RoundConflict(f"the job for round {job.round_id} differs from the job this site accepted")
-
+            which = "none"
+        elif accepted.fingerprint == _canonical(job.model_dump(mode="json")):
+            which = "this_job"
+        else:
+            which = "another_job"
+        facts, kind, model = self._facts(job)
         try:
-            kind = self._site.registry.model_kind(accepted.kind)
-            model = JobModel.from_parameters(job.parameters)
-            result = self._worker(job, kind, model, accepted.expected_digest).execute(job)
+            answer = self._ask(job, {"kind": "run", "accepted": which}, facts)
+        except PlannerUnavailableError:
+            result = self._ended(job, "rejected", JOB_NOT_CHECKED)
+            self._log_result(job, result)
+            return result
+        if not answer.allowed:
+            result = self._ended(job, "rejected", answer.reason)
+            self._log_result(job, result)
+            return result
+
+        assert kind is not None  # the planner permits only a kind this site has
+        try:
+            result = self._worker(kind, model).execute(job, answer)
         except (ModelVerificationError, ExtensionError) as error:
             result = self._ended(job, "rejected", str(error))
+            self._checks.refuse(job, str(error))
         except Exception as error:  # noqa: BLE001 - a local failure is a failed result, never a crash
             logger.warning(
                 "site %s: the local run of round %s failed with %s", self.site_id, job.round_id, type(error).__name__
             )
             result = self._ended(job, "failed", f"the local run failed ({type(error).__name__})")
+            self._checks.refuse(job, str(result.refusal_reason))
         self._log_result(job, result)
         return result
 

@@ -3,7 +3,6 @@
 | Error | `code` | HTTP status |
 |---|---|---|
 | `SourceReadsDisabled` | `forbidden` | 403 |
-| `InvalidReleaseRequest` | `invalid_request` | 422 |
 | `UnknownConditionPack` | `not_found` | 404 |
 | `UnknownRound` | `not_found` | 404 |
 | `InvalidSiteAddress` | `invalid_request` | 422 |
@@ -29,13 +28,6 @@ class SourceReadsDisabled(DagentsError, PermissionError):
 
     code: ClassVar[str] = "forbidden"
     http_status: ClassVar[int] = 403
-
-
-class InvalidReleaseRequest(DagentsError, ValueError):
-    """A release evaluation mixes the two flows or lacks what its flow needs."""
-
-    code: ClassVar[str] = "invalid_request"
-    http_status: ClassVar[int] = 422
 
 
 class UnknownConditionPack(DagentsError, LookupError):

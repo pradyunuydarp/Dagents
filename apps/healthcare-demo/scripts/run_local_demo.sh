@@ -178,13 +178,21 @@ fi
 # uk-134 as it appears in a variable name: UK_134.
 site_key() { printf '%s' "$1" | tr '[:lower:]-' '[:upper:]_'; }
 
+# The lasting keys of one agent, made from HEALTHCARE_DEMO_AGENT_SECRET, or
+# nothing without it. The caller exports them in that agent's subshell only.
+agent_keys() {
+  if [[ -n "${HEALTHCARE_DEMO_AGENT_SECRET:-}" ]]; then
+    HEALTHCARE_DEMO_AGENT_SECRET="${HEALTHCARE_DEMO_AGENT_SECRET}" "${PYTHON}" -m app.services.agents "$@" --keys
+  fi
+}
+
 new_token() { "${PYTHON}" -c 'import secrets; print(secrets.token_urlsafe(32))'; }
 
 # Export every NAME=value line of the first argument.
 export_lines() {
   local line
   while IFS= read -r line; do
-    [[ -n "${line}" ]] && export "${line?}"
+    if [[ -n "${line}" ]]; then export "${line?}"; fi
   done <<<"$1"
 }
 
@@ -195,6 +203,11 @@ port_answers() {
 
 GMA_PORT="$(port HEALTHCARE_DEMO_GMA_PORT)"
 GMA_URL="http://127.0.0.1:${GMA_PORT}"
+# Kept out of every process's environment from here on.
+export -n HEALTHCARE_DEMO_AGENT_SECRET
+if [[ -z "${HEALTHCARE_DEMO_AGENT_SECRET:-}" ]]; then
+  echo "HEALTHCARE_DEMO_AGENT_SECRET is not set, so the agents' audit records are not signed."
+fi
 ADMIN_TOKEN="$(new_token)"
 APPROVER_TOKEN="$(new_token)"
 ENDPOINTS=""
@@ -344,13 +357,18 @@ if [[ -n "${DEPLOY}" ]]; then
     coordinator_name="LMA_COORDINATOR_TOKEN_${key}"
     gma_site_name="GMA_SITE_TOKEN_${key}"
     site_database_name="HEALTHCARE_DEMO_SITE_${key}_DATABASE_URL"
-    LMA_DATABASE_URL="${!site_database_name:-${DATABASE_URL}}" \
-      LMA_GMA_ENDPOINT="${GMA_URL}" \
-      LMA_GMA_TOKEN="${!gma_site_name}" \
-      LMA_SITE_TOKEN="${!site_token_name}" \
-      LMA_COORDINATOR_TOKEN="${!coordinator_name}" \
-      "${PYTHON}" "${APP_ROOT}/scripts/write_agent_settings.py" env-file "${DEPLOY_DIR}/lma-${site}.env" \
-      LMA_DATABASE_URL LMA_GMA_ENDPOINT LMA_GMA_TOKEN LMA_SITE_TOKEN LMA_COORDINATOR_TOKEN >/dev/null
+    (
+      keys="$(agent_keys lma "${site}")"
+      export_lines "${keys}"
+      LMA_DATABASE_URL="${!site_database_name:-${DATABASE_URL}}" \
+        LMA_GMA_ENDPOINT="${GMA_URL}" \
+        LMA_GMA_TOKEN="${!gma_site_name}" \
+        LMA_SITE_TOKEN="${!site_token_name}" \
+        LMA_COORDINATOR_TOKEN="${!coordinator_name}" \
+        "${PYTHON}" "${APP_ROOT}/scripts/write_agent_settings.py" env-file "${DEPLOY_DIR}/lma-${site}.env" \
+        LMA_DATABASE_URL LMA_GMA_ENDPOINT LMA_GMA_TOKEN LMA_SITE_TOKEN LMA_COORDINATOR_TOKEN \
+        ${keys:+LMA_NOISE_SECRET LMA_AUDIT_SIGNING_KEY} >/dev/null
+    )
   done
 fi
 
@@ -364,6 +382,9 @@ fi
   export GMA_LMA_TOKENS="${LMA_COORDINATOR_TOKENS}"
   export GMA_SITE_TOKENS="${GMA_SITE_TOKENS}"
   export GMA_ADMIN_TOKEN="${ADMIN_TOKEN}"
+  keys="$(agent_keys gma)"
+  export_lines "${keys}"
+  unset keys
   # The demo has no accounts: the name stands for whoever uses the page.
   export GMA_APPROVER_TOKENS="demo-visitor=${APPROVER_TOKEN}"
   if [[ -n "${JOINABLE}" ]]; then
@@ -393,6 +414,9 @@ for site in ${SITES}; do
     export LMA_GMA_TOKEN="${!gma_site_name}"
     export LMA_SITE_TOKEN="${!site_token_name}"
     export LMA_COORDINATOR_TOKEN="${!coordinator_name}"
+    keys="$(agent_keys lma "${site}")"
+    export_lines "${keys}"
+    unset keys
     exec "${PYTHON}" -m uvicorn dagents.lma.main:app --host 127.0.0.1 --port "${!port_name}" --log-level warning
   ) >"${LOG_DIR}/lma-${site}.log" 2>&1 &
   PIDS+=("$!")

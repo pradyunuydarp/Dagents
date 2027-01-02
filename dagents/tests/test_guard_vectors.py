@@ -22,6 +22,7 @@ from dagents.common.application.ethical_guard import (
     InMemoryAuditLog,
     contribution_norm,
 )
+from dagents.common.application.noise import NoiseKey
 from dagents.common.domain.governance import (
     DataClassification,
     KyuAttribute,
@@ -29,6 +30,8 @@ from dagents.common.domain.governance import (
     RestrictionRequest,
 )
 from dagents.tests.test_governance import dagentsc_available
+
+KEY = NoiseKey(b"k" * 32)
 
 CLASSIFICATION = DataClassification(
     classification_id="vector-test",
@@ -149,22 +152,22 @@ class VectorClipTests(unittest.TestCase):
 
 
 class VectorNoiseTests(unittest.TestCase):
-    """``add_noise:s`` adds seeded Gaussian noise to each coordinate."""
+    """``add_noise:s`` adds secret Gaussian noise to each coordinate."""
 
     def test_noise_is_reproducible_from_the_seed(self) -> None:
         vector = {"w.a": 0.1, "w.b": -0.2, "bias": 0.0}
-        first = EthicalGuard._transform(vector, "add_noise", 0.5, seed="req:model_update:0")
-        second = EthicalGuard._transform(vector, "add_noise", 0.5, seed="req:model_update:0")
-        other = EthicalGuard._transform(vector, "add_noise", 0.5, seed="req:model_update:1")
+        first = EthicalGuard._transform(vector, "add_noise", 0.5, seed="req:model_update:0", noise=KEY)
+        second = EthicalGuard._transform(vector, "add_noise", 0.5, seed="req:model_update:0", noise=KEY)
+        other = EthicalGuard._transform(vector, "add_noise", 0.5, seed="req:model_update:1", noise=KEY)
         self.assertEqual(first, second)
         self.assertNotEqual(first, other)
         self.assertNotEqual(first, vector)
 
     def test_dict_noise_is_keyed_by_coordinate_name(self) -> None:
         """Reordering or adding coordinates does not change another coordinate's noise."""
-        base = EthicalGuard._transform({"a": 0.0, "b": 0.0}, "add_noise", 0.5, seed="s")
-        reordered = EthicalGuard._transform({"b": 0.0, "a": 0.0}, "add_noise", 0.5, seed="s")
-        widened = EthicalGuard._transform({"a": 0.0, "c": 0.0, "b": 0.0}, "add_noise", 0.5, seed="s")
+        base = EthicalGuard._transform({"a": 0.0, "b": 0.0}, "add_noise", 0.5, seed="s", noise=KEY)
+        reordered = EthicalGuard._transform({"b": 0.0, "a": 0.0}, "add_noise", 0.5, seed="s", noise=KEY)
+        widened = EthicalGuard._transform({"a": 0.0, "c": 0.0, "b": 0.0}, "add_noise", 0.5, seed="s", noise=KEY)
         self.assertEqual(base["a"], reordered["a"])
         self.assertEqual(base["b"], reordered["b"])
         self.assertEqual(base["a"], widened["a"])
@@ -172,18 +175,21 @@ class VectorNoiseTests(unittest.TestCase):
         self.assertNotEqual(base["a"], base["b"])
 
     def test_list_noise_is_keyed_by_position(self) -> None:
-        short = EthicalGuard._transform([0.0, 0.0], "add_noise", 0.5, seed="s")
-        longer = EthicalGuard._transform([0.0, 0.0, 0.0], "add_noise", 0.5, seed="s")
+        short = EthicalGuard._transform([0.0, 0.0], "add_noise", 0.5, seed="s", noise=KEY)
+        longer = EthicalGuard._transform([0.0, 0.0, 0.0], "add_noise", 0.5, seed="s", noise=KEY)
         self.assertEqual(short, longer[:2])
 
     def test_noise_scale_follows_the_parameter(self) -> None:
-        noised = EthicalGuard._transform([0.0] * 4000, "add_noise", 0.5, seed="scale")
+        noised = EthicalGuard._transform([0.0] * 4000, "add_noise", 0.5, seed="scale", noise=KEY)
         self.assertAlmostEqual(statistics.fmean(noised), 0.0, delta=0.05)
         self.assertAlmostEqual(statistics.pstdev(noised), 0.5, delta=0.05)
 
     def test_scalar_noise_is_unchanged(self) -> None:
-        expected = 1.0 + random.Random("s").gauss(0.0, 0.5)
-        self.assertEqual(EthicalGuard._transform(1.0, "add_noise", 0.5, seed="s"), expected)
+        self.assertEqual(EthicalGuard._transform(1.0, "add_noise", 0.5, seed="s", noise=KEY), KEY.add(1.0, 0.5, "s"))
+
+    def test_without_a_key_a_value_is_withheld_instead_of_sent_without_noise(self) -> None:
+        for value in (1.0, [1.0], {"a": 1.0}):
+            self.assertIsNone(EthicalGuard._transform(value, "add_noise", 0.5, seed="s"))
 
 
 class UnboundableValueTests(unittest.TestCase):
@@ -197,7 +203,7 @@ class UnboundableValueTests(unittest.TestCase):
     def test_noise_withholds_what_it_cannot_bound(self) -> None:
         for value in UNBOUNDABLE:
             with self.subTest(value=repr(value)):
-                self.assertIsNone(EthicalGuard._transform(value, "add_noise", 0.5, seed="s"))
+                self.assertIsNone(EthicalGuard._transform(value, "add_noise", 0.5, seed="s", noise=KEY))
 
     def test_the_norm_helper_rejects_the_same_values(self) -> None:
         for value in UNBOUNDABLE:
@@ -214,7 +220,7 @@ class GuardedUpdateTests(unittest.TestCase):
     """Vector updates through the real planner, with privacy accounting in the audit log."""
 
     def setUp(self) -> None:
-        self.guard = EthicalGuard(DagentscRestrictionPlanner(), InMemoryAuditLog())
+        self.guard = EthicalGuard(DagentscRestrictionPlanner(), InMemoryAuditLog(), KEY)
 
     def test_a_vector_update_leaves_clipped_and_is_accounted(self) -> None:
         decision = self.guard.enforce(update_request(), [{"model_update": {"w.a": 3.0, "w.b": 4.0}}])
@@ -297,11 +303,11 @@ class GuardedUpdateTests(unittest.TestCase):
         self.assertEqual(decision.transformed_fields, ["group"])
         self.assertEqual(decision.payload, [{"group": 0.25}])
 
-    def test_moderate_trust_adds_reproducible_noise(self) -> None:
+    def test_moderate_trust_adds_noise_the_key_reproduces(self) -> None:
         request = update_request(requester=MODERATE_TRUST)
         update = {"w.a": 0.3, "w.b": -0.4}
         first = self.guard.enforce(request, [{"model_update": dict(update)}])
-        replay = EthicalGuard(DagentscRestrictionPlanner(), InMemoryAuditLog()).enforce(
+        replay = EthicalGuard(DagentscRestrictionPlanner(), InMemoryAuditLog(), KEY).enforce(
             request, [{"model_update": dict(update)}]
         )
         self.assertEqual(first.payload, replay.payload)
@@ -310,6 +316,7 @@ class GuardedUpdateTests(unittest.TestCase):
         self.assertNotEqual(noised, update)
 
         record = self.guard.audit.list_recent(1)[0]
+        self.assertEqual(KEY.key_id, record.noise_key_id)
         self.assertEqual(record.contribution_strategies, ["add_noise:0.5"])
         self.assertAlmostEqual(record.contribution_norm_before, 0.5)
         self.assertAlmostEqual(record.contribution_norm_after, math.hypot(*noised.values()))

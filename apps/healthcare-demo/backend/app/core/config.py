@@ -232,6 +232,13 @@ class Settings:
         default_factory=lambda: os.getenv("HEALTHCARE_DEMO_GMA_APPROVER_TOKEN", ""), repr=False
     )
 
+    #: In process: the secret that gives each agent the key behind its Guard's
+    #: noise and the key that signs its audit records
+    #: (``app.services.agents.agent_keys``). Set it in the environment, never in
+    #: a committed file, and keep it: records signed under another secret no
+    #: longer verify. In network mode only the start scripts read it.
+    agent_secret: str = field(default_factory=lambda: os.getenv("HEALTHCARE_DEMO_AGENT_SECRET", ""), repr=False)
+
     #: Most public requests the app works on at once. A request waits up to
     #: ``in_flight_wait_seconds`` for a slot, then gets 503 "busy". In process,
     #: each request can hold several of the agents' threads while agents call

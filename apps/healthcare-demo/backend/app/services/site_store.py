@@ -76,6 +76,7 @@ import re
 import threading
 from typing import Any, Iterable, Mapping, Protocol
 
+from dagents.common.application.audit_signing import AuditKeys
 from dagents.common.application.ethical_guard import AuditSink, InMemoryAuditLog
 from dagents.common.domain.errors import StoreNotSetUpError, StoreUnavailableError
 from dagents.common.infrastructure.postgres_audit import PostgresAuditSink
@@ -486,7 +487,12 @@ class MemorySiteStore:
     lease: KeptConnection | None = None
 
     def __init__(
-        self, site: Site, records: Iterable[Mapping[str, Any]], *, max_entered: int = DEFAULT_MAX_ENTERED
+        self,
+        site: Site,
+        records: Iterable[Mapping[str, Any]],
+        *,
+        max_entered: int = DEFAULT_MAX_ENTERED,
+        audit_keys: AuditKeys | None = None,
     ) -> None:
         self.site = site
         self.site_id = site.site_id
@@ -502,7 +508,7 @@ class MemorySiteStore:
         _check_unique(rows)
         self._rows: list[dict[str, Any]] = sorted(rows, key=_sort_key)
         self._writes = 0
-        self._audit = InMemoryAuditLog()
+        self._audit = InMemoryAuditLog(audit_keys)
 
     @property
     def write_count(self) -> int:
@@ -680,6 +686,7 @@ class PostgresSiteStore(_LeasedStore):
         max_entered: int = DEFAULT_MAX_ENTERED,
         statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
         liveness_idle_seconds: float = DEFAULT_LIVENESS_IDLE_SECONDS,
+        audit_keys: AuditKeys | None = None,
     ) -> None:
         super().__init__(
             dsn,
@@ -697,6 +704,7 @@ class PostgresSiteStore(_LeasedStore):
         self.max_entered = _check_max_entered(max_entered)
         self._sql = sql
         self._table = sql.Identifier(site.schema, "encounters")
+        self._audit_keys = audit_keys
         self._audit: PostgresAuditSink | None = None
         self._audit_lock = threading.Lock()
 
@@ -825,6 +833,7 @@ class PostgresSiteStore(_LeasedStore):
                     f"{self.site.schema}.guard_audit",
                     settings=self.lease.settings,
                     anchor_table=f"{self.site.schema}.guard_audit_anchor",
+                    keys=self._audit_keys,
                 )
             return self._audit
 
@@ -938,12 +947,12 @@ class MemoryCoordinatorStore:
     role: str | None = None
     lease: KeptConnection | None = None
 
-    def __init__(self) -> None:
+    def __init__(self, audit_keys: AuditKeys | None = None) -> None:
         self.location = {"memory": "process"}
         self._lock = threading.Lock()
         # Oldest first. A dict keeps the order in which each pilot was first saved.
         self._pilot_reports: dict[str, dict[str, Any]] = {}
-        self._audit = InMemoryAuditLog()
+        self._audit = InMemoryAuditLog(audit_keys)
 
     def save_pilot_report(self, pilot_id: str, report: Mapping[str, Any]) -> None:
         stored = _check_pilot_report(pilot_id, report)
@@ -977,6 +986,7 @@ class PostgresCoordinatorStore(_LeasedStore):
         lease: KeptConnection | None = None,
         statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS,
         liveness_idle_seconds: float = DEFAULT_LIVENESS_IDLE_SECONDS,
+        audit_keys: AuditKeys | None = None,
     ) -> None:
         super().__init__(
             dsn,
@@ -987,6 +997,7 @@ class PostgresCoordinatorStore(_LeasedStore):
         )
         self.role = COORDINATOR_ROLE
         self.location = {"schema": COORDINATOR_SCHEMA, "role": COORDINATOR_ROLE}
+        self._audit_keys = audit_keys
         self._audit: PostgresAuditSink | None = None
         self._audit_lock = threading.Lock()
 
@@ -1024,5 +1035,6 @@ class PostgresCoordinatorStore(_LeasedStore):
                     "coordinator.guard_audit",
                     settings=self.lease.settings,
                     anchor_table="coordinator.guard_audit_anchor",
+                    keys=self._audit_keys,
                 )
             return self._audit

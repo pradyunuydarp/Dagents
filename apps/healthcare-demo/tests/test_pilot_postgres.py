@@ -21,6 +21,7 @@ and the planner.
 from __future__ import annotations
 
 import contextlib
+from dataclasses import replace
 from pathlib import Path
 import secrets
 import sys
@@ -32,6 +33,7 @@ sys.path.insert(0, str(APP_ROOT.parents[1]))
 
 from dagents.common.infrastructure.postgres_roles import acting_as, connect  # noqa: E402
 
+from app.core.config import settings as app_settings  # noqa: E402
 from app.domain.dataset import SITES, load_site_records  # noqa: E402
 from app.domain.model_kinds import INITIAL_VERSION, SEED_VERSION  # noqa: E402
 from app.services.agents import APPROVER_NAME, HealthcareDemo  # noqa: E402
@@ -134,13 +136,13 @@ class PostgresPilotTests(unittest.TestCase):
         with self.db.admin() as conn:
             for site in SITES:
                 count = conn.execute(f"SELECT count(*) FROM {site.schema}.guard_audit").fetchone()[0]
-                self.assertEqual(rounds * 3, count, site.site_id)
+                self.assertEqual(rounds * 3 + 1, count, site.site_id)
         for site_id, summary in self.report["site_audits"].items():
-            self.assertEqual({"site_id", "chain_intact", "record_count"}, set(summary), site_id)
+            self.assertEqual(0, summary["signed_count"], "no secret is set, so nothing is signed")
             self.assertTrue(summary["chain_intact"], site_id)
-            self.assertEqual(rounds * 3, summary["record_count"], site_id)
+            self.assertEqual(rounds * 3 + 1, summary["record_count"], site_id)
             records = self.consortium.hospital(site_id).audit_trail(limit=500)["records"]
-            self.assertEqual(rounds * 3, len(records), site_id)
+            self.assertEqual(rounds * 3 + 1, len(records), site_id)
 
     def test_the_release_audit_chain_is_in_the_coordinator_schema(self) -> None:
         with self.db.admin() as conn:
@@ -149,10 +151,13 @@ class PostgresPilotTests(unittest.TestCase):
         self.assertEqual([("before_release", self.report["release"]["guard"]["audit_id"])], checks)
         # The planner's other decisions are in the same chain.
         self.assertEqual(
-            {"before_release", "round_plan", "aggregation_readiness", "release_gates", "model_lifecycle"},
+            {"before_release", "round_plan", "round_step", "aggregation_readiness", "release_gates", "model_lifecycle"},
             {row[0] for row in rows},
         )
-        self.assertEqual({"chain_intact": True, "record_count": len(rows)}, self.report["coordinator_audit"])
+        self.assertEqual(
+            (True, len(rows)),
+            (self.report["coordinator_audit"]["chain_intact"], self.report["coordinator_audit"]["record_count"]),
+        )
         self.assertEqual("rounds", self.report["release"]["metrics_source"])
         self.assertEqual(SEED_VERSION, self.report["release"]["baseline_version"])
 
@@ -181,12 +186,18 @@ class PostgresPilotTests(unittest.TestCase):
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
 class PostgresApprovalAfterRestartTests(unittest.TestCase):
-    """An approval reads the release decision from the database, so it works after a restart."""
+    """An approval reads the release decision from the database, so it works after a restart.
+
+    Both processes hold the same ``HEALTHCARE_DEMO_AGENT_SECRET``, so the chains are signed.
+    """
 
     def test_a_new_process_approves_a_candidate_the_last_one_tested(self) -> None:
         db = _seeded_database()
         self.addCleanup(db.stop)
-        first = HealthcareDemo(database_url=db.dsn, environ={}, extension=gated_extension(_lenient_gates()))
+        settings = replace(app_settings, agent_secret="s" * 32)
+        first = HealthcareDemo(
+            database_url=db.dsn, environ={}, extension=gated_extension(_lenient_gates()), settings=settings
+        )
         try:
             report = first.pilot.run_pilot("restart", training_rounds=1)
         finally:
@@ -195,8 +206,13 @@ class PostgresApprovalAfterRestartTests(unittest.TestCase):
         self.assertEqual("release", report["release"]["gates"]["action"])
 
         # A restarted API: new stores, a new GMA, the same database.
-        restarted = HealthcareDemo(database_url=db.dsn, environ={})
+        restarted = HealthcareDemo(database_url=db.dsn, environ={}, settings=settings)
         self.addCleanup(restarted.close)
+        for client in (restarted.agents.gma(), *(restarted.agents.lma(site.site_id) for site in SITES)):
+            audit = client.audit_summary()
+            self.assertTrue(audit.chain_intact, "the new process derives the keys the last one signed with")
+            self.assertGreater(audit.signed_count, 0)
+            self.assertEqual(audit.record_count, audit.signed_count)
         self.assertEqual(SEED_VERSION, restarted.overview.model_in_use()["version"])
         listed = {model["version"]: model for model in restarted.overview.models(50)["models"]}
         self.assertEqual("release", listed[version]["release_decision"]["action"])

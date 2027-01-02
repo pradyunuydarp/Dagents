@@ -99,6 +99,20 @@ class Settings:
       sends training updates there.
     - ``site_token``, ``coordinator_token``: the tokens this LMA accepts, for
       the ``site`` and ``coordinator`` scopes.
+
+    Secrets of the Guard and its audit chain. Each is 32 random bytes in
+    base64, such as the output of ``openssl rand -base64 32``:
+
+    - ``noise_secret``: the key behind the Guard's noise. Without it the LMA
+      makes one when it starts, so nobody can reproduce the noise after a
+      restart.
+    - ``audit_signing_key``: the private key that signs each audit record.
+      Without it the records are not signed.
+    - ``audit_verify_keys``: the public keys of earlier signing keys.
+
+    ``allow_inline_classifications`` lets a request bring its own
+    classification instead of the registered one. It is for local experiments,
+    and an LMA started for a site ignores it.
     """
 
     app_name: str = "dagents-lma"
@@ -127,6 +141,10 @@ class Settings:
     source_max_staleness_ms: int = DEFAULT_SOURCE_MAX_STALENESS_MS
     statement_timeout_ms: int = DEFAULT_STATEMENT_TIMEOUT_MS
     require_tokens: bool = False
+    allow_inline_classifications: bool = False
+    noise_secret: str | None = field(default=None, repr=False)
+    audit_signing_key: str | None = field(default=None, repr=False)
+    audit_verify_keys: tuple[str, ...] = ()
 
     @property
     def site_configured(self) -> bool:
@@ -177,4 +195,8 @@ class Settings:
             ),
             statement_timeout_ms=_number(environ, "LMA_STATEMENT_TIMEOUT_MS", DEFAULT_STATEMENT_TIMEOUT_MS),
             require_tokens=_flag(environ, "LMA_REQUIRE_TOKENS"),
+            allow_inline_classifications=_flag(environ, "LMA_ALLOW_INLINE_CLASSIFICATIONS"),
+            noise_secret=_text(environ, "LMA_NOISE_SECRET"),
+            audit_signing_key=_text(environ, "LMA_AUDIT_SIGNING_KEY"),
+            audit_verify_keys=_names(environ, "LMA_AUDIT_VERIFY_KEYS"),
         )

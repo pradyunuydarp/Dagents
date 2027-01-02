@@ -42,6 +42,24 @@ class AuditSummary(DagentsModel):
 
     chain_intact: bool = Field(description="Whether the audit chain's digests verify.")
     record_count: int = Field(ge=0, description="How many Guard decisions the chain holds. At least 0.")
+    signed_count: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "How many of those records carry a signature. Less than `record_count` when the agent had no signing key "
+            "for part of the chain."
+        ),
+    )
+    signing_key_id: str | None = Field(
+        default=None, description="The id of the key the agent signs with. Null when it signs nothing."
+    )
+    public_key: str | None = Field(
+        default=None,
+        description=(
+            "The Ed25519 public key for that id, in base64. Keep a copy when the agent is set up: a key read from the "
+            "agent being checked proves nothing about it."
+        ),
+    )
 
 
 class SiteSourceInfo(DagentsModel):

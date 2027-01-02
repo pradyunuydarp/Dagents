@@ -16,6 +16,7 @@ from dagents.common.application.federation import (
     SiteRegistry,
 )
 from dagents.common.application.governance_service import GovernanceService
+from dagents.common.application.noise import NoiseKey
 from dagents.common.extensions import ExtensionRegistry
 from dagents.common.infrastructure.sources import DefaultSourceResolver
 from dagents.gma.application.aggregation_service import AggregationService
@@ -41,7 +42,8 @@ def build_aggregation_service() -> AggregationService:
 def build_governance_service(
     registry: ExtensionRegistry | None = None,
     audit: AuditSink | None = None,
-    strict_classifications: bool = False,
+    strict_classifications: bool = True,
+    noise: NoiseKey | None = None,
 ) -> GovernanceService:
     """Build the GMA's Ethical Guard, which stands at the release boundary.
 
@@ -50,9 +52,11 @@ def build_governance_service(
       registry when ``None``.
     - `audit`: the audit sink; in memory when ``None``.
     - `strict_classifications`: refuse a request whose classification is not
-      the registered one (a GMA with condition packs runs strict).
+      the registered one. On by default, and always for a GMA with
+      condition packs.
+    - `noise`: the secret key behind the Guard's noise; a new one when ``None``.
     """
-    return GovernanceService(audit=audit, registry=registry, strict_classifications=strict_classifications)
+    return GovernanceService(audit=audit, registry=registry, strict_classifications=strict_classifications, noise=noise)
 
 
 def build_round_controller(

@@ -47,9 +47,12 @@ let usage () =
   prerr_endline "  dagentsc dataset transform compile|apply [--records <file|->] [--operations <file>]";
   prerr_endline "  dagentsc governance restrict [--input <file|->]";
   prerr_endline "  dagentsc governance assess [--input <file|->]";
+  prerr_endline "  dagentsc governance policy [--input <file|->]";
   prerr_endline "  dagentsc federation round plan [--input <file|->]";
   prerr_endline "  dagentsc federation round digest [--input <file|->]";
+  prerr_endline "  dagentsc federation round step [--input <file|->]";
   prerr_endline "  dagentsc federation round recover [--input <file|->]";
+  prerr_endline "  dagentsc federation job check [--input <file|->]";
   prerr_endline "  dagentsc federation aggregate readiness [--input <file|->]";
   prerr_endline "  dagentsc federation release evaluate [--input <file|->]";
   prerr_endline "  dagentsc federation model lifecycle [--input <file|->]";
@@ -351,8 +354,10 @@ let dataset_transform action args =
 
     The governance commands expose the Ethical-Restriction Rails so a service
     can ask what protection a request needs without embedding the policy in its
-    own code. Both commands are read-only: they decide, they never enforce, and
-    enforcement stays with the Ethical Guard inside the LMA and GMA. *)
+    own code. [restrict] plans the protection, [assess] scores a requester, and
+    [policy] says whether a classification may be used or registered. All three
+    are read-only: they decide, they never enforce, and enforcement stays with
+    the Ethical Guard inside the LMA and GMA. *)
 let governance action args =
   match action with
   | "restrict" ->
@@ -361,6 +366,9 @@ let governance action args =
   | "assess" ->
       let requester = Json_codec.requester_of_yojson (read_json_input args) in
       output_json (Json_codec.yojson_of_kyu_assessment (Dagents_governance_compiler.assess_requester requester))
+  | "policy" ->
+      let use = Json_codec.policy_use_of_yojson (read_json_input args) in
+      output_json (Json_codec.yojson_of_policy_answer (Dagents_governance_compiler.decide_policy_use use))
   | _ -> usage ()
 
 (** Read the round manifest from the [manifest] key of an input payload. *)
@@ -401,6 +409,29 @@ let federation_round action args =
 let federation_round_recover args =
   let request = Json_codec.round_recovery_request_of_yojson (read_json_input args) in
   output_json (Json_codec.yojson_of_round_recovery (Dagents_federation_compiler.decide_round_recovery request))
+
+(** Handle [dagentsc federation round step].
+
+    Reads [{"roundId", "round", "step"}] and prints whether the round takes the
+    step, the refusal and its reason. A refusal is a normal result, so it exits
+    0. [round] is [null] when the id is not stored, and then only a [dispatch]
+    step can be decided. *)
+let federation_round_step args =
+  let round_id, round, step = Json_codec.round_step_request_of_yojson (read_json_input args) in
+  output_json (Json_codec.yojson_of_step_answer (Dagents_federation_compiler.decide_round_step ~round_id round step))
+
+(** Handle [dagentsc federation job check].
+
+    Reads [{"step", "job", "model", "site"}]: a round's job and what the site
+    knows about it. Prints whether the site takes the job, the refusal and its
+    reason, whether the job's digest is the manifest's, and the fields the job
+    may touch. A refusal is a normal result, so it exits 0. *)
+let federation_job action args =
+  match action with
+  | "check" ->
+      let request = Json_codec.job_request_of_yojson (read_json_input args) in
+      output_json (Json_codec.yojson_of_job_answer (Dagents_federation_compiler.check_job request))
+  | _ -> usage ()
 
 (** Handle [dagentsc federation aggregate readiness].
 
@@ -493,7 +524,9 @@ let () =
   | "dataset" :: "transform" :: action :: rest -> dataset_transform action rest
   | "governance" :: action :: rest -> governance action rest
   | "federation" :: "round" :: "recover" :: rest -> federation_round_recover rest
+  | "federation" :: "round" :: "step" :: rest -> federation_round_step rest
   | "federation" :: "round" :: action :: rest -> federation_round action rest
+  | "federation" :: "job" :: action :: rest -> federation_job action rest
   | "federation" :: "aggregate" :: action :: rest -> federation_aggregate action rest
   | "federation" :: "release" :: action :: rest -> federation_release action rest
   | "federation" :: "model" :: action :: rest -> federation_model action rest

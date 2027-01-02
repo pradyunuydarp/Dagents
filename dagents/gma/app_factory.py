@@ -10,7 +10,7 @@ What the app holds (``app.state.gma``, a :class:`GmaState`):
 | Part | Built from |
 |---|---|
 | Extension registry | ``deps.registry``; otherwise a new registry with ``GMA_EXTENSIONS``; otherwise the default registry |
-| Governance | A Guard over ``deps.audit``, the Postgres audit chain in ``GMA_AUDIT_TABLE``, or memory. Strict about classifications when a configured registry has condition packs |
+| Governance | A Guard over ``deps.audit``, the Postgres audit chain in ``GMA_AUDIT_TABLE``, or memory. Accepts only registered classifications, unless ``GMA_ALLOW_INLINE_CLASSIFICATIONS=1`` and no extension contributes a condition pack |
 | Model registry | ``deps.model_store``, the Postgres table in ``GMA_MODEL_TABLE``, or memory |
 | Round records, site enrolments, update store | ``deps.rounds``, ``deps.enrolments`` and ``deps.updates``; otherwise the Postgres tables in ``GMA_ROUND_TABLE``, ``GMA_ENROLMENT_TABLE`` and ``GMA_UPDATE_TABLE`` (the last acting as ``GMA_UPDATE_ROLE``); otherwise in memory. The update store is write-only |
 | Coordinator connection | ``deps.coordinator_lease``, or one kept connection to ``GMA_DATABASE_URL``. Every store built from a table setting uses it, and building the app opens no connection |
@@ -54,8 +54,10 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from dagents.common.application.decision_log import COORDINATOR, DecisionLog
-from dagents.common.application.ethical_guard import AuditSink
+from dagents.common.application.audit_signing import AuditKeys, warn_if_keys_missing
+from dagents.common.application.decision_log import COORDINATOR
+from dagents.common.application.noise import NoiseKey
+from dagents.common.application.ethical_guard import AuditSink, InMemoryAuditLog
 from dagents.common.application.federation import (
     FederatedRoundController,
     FederationEngine,
@@ -509,15 +511,15 @@ def _access(settings: Settings) -> AgentAccess:
     return access
 
 
-def _extensions(settings: Settings, deps: GmaDeps) -> tuple[ExtensionRegistry, bool]:
-    """The registry to use, and whether it was configured for this GMA."""
+def _extensions(settings: Settings, deps: GmaDeps) -> ExtensionRegistry:
+    """The registry to use: the one in ``deps``, a new one for the setting's extensions, or the process's default."""
     if deps.registry is not None:
-        return deps.registry, True
+        return deps.registry
     if settings.extensions:
         registry = ExtensionRegistry()
         load_extensions(settings.extensions, registry)
-        return registry, True
-    return default_registry, False
+        return registry
+    return default_registry
 
 
 def _round_state_stores(
@@ -586,7 +588,7 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
     _check(settings, deps)
     check_planner_settings()
     access = _access(settings)
-    extensions, configured = _extensions(settings, deps)
+    extensions = _extensions(settings, deps)
     closers: list[Callable[[], None]] = []
     try:
         lease = deps.coordinator_lease
@@ -597,6 +599,9 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
             closers.append(lease.close)
         role = str(settings.database_role)
 
+        keys = AuditKeys.from_settings("GMA", settings.audit_signing_key, settings.audit_verify_keys)
+        if keys is not None and deps.audit is not None:
+            raise ValueError("GMA_AUDIT_SIGNING_KEY has no effect on the audit chain in GmaDeps: give that chain its keys")
         audit = deps.audit
         if audit is None and settings.audit_table:
             from dagents.common.infrastructure.postgres_audit import PostgresAuditSink
@@ -607,7 +612,9 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
                 settings.audit_table,
                 settings=lease.settings,
                 anchor_table=settings.audit_anchor_table,
+                keys=keys,
             )
+            warn_if_keys_missing(logger, "GMA", AGENT_NAME, noise=settings.noise_secret, signing=settings.audit_signing_key)
         model_store = deps.model_store
         if model_store is None and settings.model_table:
             from dagents.gma.infrastructure.postgres_models import PostgresModelStore
@@ -616,11 +623,22 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
         model_store = model_store or InMemoryModelStore()
         round_store, enrolments, updates = _round_state_stores(settings, deps, lease)
 
-        strict = configured and bool(extensions.list_condition_packs())
-        governance = build_governance_service(registry=extensions, audit=audit, strict_classifications=strict)
+        strict = not settings.allow_inline_classifications or bool(extensions.list_condition_packs())
+        governance = build_governance_service(
+            registry=extensions,
+            audit=audit or InMemoryAuditLog(keys),
+            strict_classifications=strict,
+            noise=NoiseKey.from_setting("GMA_NOISE_SECRET", settings.noise_secret),
+        )
         # One chain for the coordinator: its Guard's decisions and the planner's others.
-        decisions = DecisionLog(governance.guard.audit)
-        models = ModelRegistry(model_store, extensions, decisions=decisions)
+        decisions = governance.decisions
+        models = ModelRegistry(
+            model_store,
+            extensions,
+            decisions=decisions,
+            # With named approvers the admin token never approves, whatever the setting says.
+            allow_unnamed_approver=settings.allow_unnamed_approver and not settings.approver_tokens,
+        )
 
         network = deps.network
         if network is None and (settings.site_endpoints or settings.joinable_site_endpoints):
@@ -713,7 +731,12 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
     )
     if settings.admin_token and not settings.approver_tokens:
         logger.warning(
-            "%s has no GMA_APPROVER_TOKENS: the admin token approves releases, and an approval is recorded without a name",
+            (
+                "%s runs with GMA_ALLOW_UNNAMED_APPROVER=1: the admin token approves releases, "
+                "and an approval is recorded without a name"
+                if settings.allow_unnamed_approver
+                else "%s has no GMA_APPROVER_TOKENS, so nobody can approve a release"
+            ),
             AGENT_NAME,
         )
     _install_error_handlers(app)

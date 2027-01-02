@@ -1113,6 +1113,7 @@ let passing_decision =
     recorded_guard_permitted = true;
     recorded_metrics_source = MetricsFromRounds;
     recorded_baseline_version = Some "rule-v1";
+    recorded_requester_id = Some "release-committee";
   }
 
 (** Verifies the status changes each lifecycle event makes when it is allowed,
@@ -1167,6 +1168,7 @@ let test_model_lifecycle_events () =
            status = ModelCandidate;
            decision = Some { passing_decision with recorded_baseline_version = Some "model-a" };
            released_version = Some "model-a";
+           approver = NamedApprover "reviewer-1";
          })
   in
   assert_true "an approval releases the candidate and supersedes the release"
@@ -1180,14 +1182,15 @@ let test_model_lifecycle_events () =
                status = ModelCandidate;
                decision = Some { passing_decision with recorded_baseline_version = None };
                released_version = None;
+               approver = NamedApprover "reviewer-1";
              }))
     = [ change ~from:ModelCandidate "model-b" ModelReleased ])
 
 (** Verifies each refusal, its wording, and the order of the approval checks:
     no decision, gates, Guard, metrics source, status, baseline. *)
 let test_model_lifecycle_refusals_and_order () =
-  let approve ?(status = ModelCandidate) ?(released = Some "rule-v1") decision =
-    lifecycle "logreg+round-5" (ApprovalRequested { status; decision; released_version = released })
+  let approve ?(status = ModelCandidate) ?(released = Some "rule-v1") ?(approver = NamedApprover "reviewer-1") decision =
+    lifecycle "logreg+round-5" (ApprovalRequested { status; decision; released_version = released; approver })
   in
   let check name outcome expected_kind expected_reason =
     assert_true (name ^ ": refusal kind") (refusal_of name outcome = expected_kind);
@@ -1231,6 +1234,30 @@ let test_model_lifecycle_refusals_and_order () =
     "logreg+round-5 has no record of the model it was checked against, but rule-v1 is now in use. Run the pilot again.";
   check "nothing in use any more" (approve ~released:None (Some passing_decision)) "baseline_changed"
     "logreg+round-5 was checked against rule-v1, but no model is now in use. Run the pilot again.";
+  (* The approver. *)
+  check "approver without a name" (approve ~approver:UnnamedApprover (Some passing_decision)) "approver_not_named"
+    "logreg+round-5 can only be approved with a token that names the approver";
+  check "requester not recorded"
+    (approve (Some { passing_decision with recorded_requester_id = None }))
+    "requester_not_recorded"
+    "the release decision for logreg+round-5 does not record who asked for it. Run the pilot again.";
+  check "approver asked for the release"
+    (approve ~approver:(NamedApprover "release-committee") (Some passing_decision))
+    "approver_is_requester"
+    "release-committee asked for the release of logreg+round-5, so another person must approve it";
+  assert_true "another spelling of a name is the same person"
+    (refusal_of "spelling" (approve ~approver:(NamedApprover " Release-Committee ") (Some passing_decision))
+    = "approver_is_requester");
+  assert_true "the operator can switch the name check off"
+    (changes_of "unnamed allowed"
+       (approve ~approver:UnnamedApproverAllowed (Some { passing_decision with recorded_requester_id = None }))
+    <> []);
+  assert_true "the approver comes before the baseline"
+    (refusal_of "order 6" (approve ~approver:UnnamedApprover ~released:None (Some passing_decision))
+    = "approver_not_named");
+  assert_true "the status comes before the approver"
+    (refusal_of "order 7" (approve ~approver:UnnamedApprover ~status:ModelRejected (Some passing_decision))
+    = "not_candidate");
   (* Order: each pair fails two checks, and the earlier check is the refusal. *)
   let everything_wrong =
     {
@@ -1238,6 +1265,7 @@ let test_model_lifecycle_refusals_and_order () =
       recorded_guard_permitted = false;
       recorded_metrics_source = MetricsFromRequest;
       recorded_baseline_version = Some "old";
+      recorded_requester_id = None;
     }
   in
   assert_true "no decision comes before the status"
@@ -1273,6 +1301,7 @@ let test_model_lifecycle_refusals_and_order () =
              status = ModelCandidate;
              decision = Some { passing_decision with recorded_baseline_version = Some "model-b" };
              released_version = Some "model-b";
+             approver = NamedApprover "reviewer-1";
            }))
 
 (** Verifies the lifecycle request and outcome at the JSON boundary dagentsc
@@ -1309,12 +1338,24 @@ let test_model_lifecycle_codec () =
                 recorded_guard_permitted = true;
                 recorded_metrics_source = MetricsSourceUnrecorded;
                 recorded_baseline_version = None;
+                recorded_requester_id = None;
               };
           released_version = Some "rule-v1";
+          approver = UnnamedApprover;
         });
   assert_true "a null decision is no decision"
     ((parse (request "approval_requested" [ ("status", `String "candidate"); ("decision", `Null) ])).lifecycle_event
-    = ApprovalRequested { status = ModelCandidate; decision = None; released_version = None });
+    = ApprovalRequested
+        { status = ModelCandidate; decision = None; released_version = None; approver = UnnamedApprover });
+  let approver_of keys =
+    match (parse (request "approval_requested" (("status", `String "candidate") :: keys))).lifecycle_event with
+    | ApprovalRequested { approver; _ } -> approver
+    | _ -> failwith "expected an approval"
+  in
+  assert_true "an approval names its approver" (approver_of [ ("approver", `String "ann") ] = NamedApprover "ann");
+  assert_true "an empty name is no name" (approver_of [ ("approver", `String " ") ] = UnnamedApprover);
+  assert_true "the name check is off only when the event says so"
+    (approver_of [ ("approver", `Null); ("unnamedApproverAllowed", `Bool true) ] = UnnamedApproverAllowed);
   assert_true "an aggregation names its parent"
     ((parse (request "aggregated" [ ("parentVersion", `String "model-1"); ("parentStatus", `String "superseded") ]))
        .lifecycle_event
@@ -1355,7 +1396,7 @@ let test_model_lifecycle_codec () =
         ]);
   let refused =
     encoded
-      (lifecycle "model-2" (ApprovalRequested { status = ModelCandidate; decision = None; released_version = None }))
+      (lifecycle "model-2" (ApprovalRequested { status = ModelCandidate; decision = None; released_version = None; approver = UnnamedApprover }))
   in
   assert_true "a refused event names its refusal and changes nothing"
     (List.assoc "allowed" refused = `Bool false
@@ -2139,6 +2180,369 @@ let test_governance_and_federation_codec_roundtrip () =
             ("requestedFields", `List []);
             ("granularity", `String "galaxy");
           ]))
+
+(** Verifies that the strategy lookup is monotone in sensitivity: a field marked
+    more sensitive is never protected less, for every trust level and
+    granularity. *)
+let test_strategy_is_monotone_in_sensitivity () =
+  List.iter
+    (fun granularity ->
+      List.iter
+        (fun trust ->
+          let weight sensitivity =
+            Dagents_governance_compiler.strategy_weight
+              (Dagents_governance_compiler.select_strategy sensitivity trust granularity 20)
+          in
+          let name = string_of_trust_level trust ^ "/" ^ string_of_granularity granularity in
+          assert_true (name ^ ": medium sensitivity protects at least as much as low")
+            (weight MediumSensitivity >= weight LowSensitivity);
+          assert_true (name ^ ": high sensitivity protects at least as much as medium")
+            (weight HighSensitivity >= weight MediumSensitivity))
+        [ LowTrust; ModerateTrust; HighTrust ])
+    [ CellGrain; RowGrain; ColumnGrain; TableGrain; ModelUpdateGrain ]
+
+(** A classification for the policy tests. *)
+let orders_policy =
+  {
+    classification_id = "orders";
+    field_sensitivity = [ ("amount", HighSensitivity); ("region", LowSensitivity) ];
+    default_sensitivity = HighSensitivity;
+    regulations = [ "GDPR" ];
+    minimum_cohort = 20;
+  }
+
+(** Verifies that only the registered policy is used, and that an extension's
+    policy is never replaced. *)
+let test_policy_use () =
+  let refusal use = (Dagents_governance_compiler.decide_policy_use use).policy_refusal in
+  let weaker =
+    [
+      { orders_policy with field_sensitivity = [ ("amount", LowSensitivity); ("region", LowSensitivity) ] };
+      { orders_policy with field_sensitivity = [ ("amount", HighSensitivity) ] };
+      { orders_policy with default_sensitivity = LowSensitivity };
+      { orders_policy with regulations = [] };
+      { orders_policy with minimum_cohort = 0 };
+    ]
+  in
+  let reordered = { orders_policy with field_sensitivity = List.rev orders_policy.field_sensitivity } in
+  assert_true "the registered policy may be used"
+    (refusal (UsePolicy { registered = Some orders_policy; sent = reordered }) = None);
+  assert_true "a policy that is not registered may not"
+    (refusal (UsePolicy { registered = None; sent = orders_policy }) = Some PolicyNotRegistered);
+  assert_true "no part of the policy may differ"
+    (List.for_all
+       (fun sent -> refusal (UsePolicy { registered = Some orders_policy; sent }) = Some PolicyDiffers)
+       weaker);
+  assert_true "a new policy may be registered"
+    (refusal (RegisterPolicy { contributed = None; offered = orders_policy }) = None);
+  assert_true "an extension's policy may be registered again unchanged"
+    (refusal (RegisterPolicy { contributed = Some orders_policy; offered = reordered }) = None);
+  assert_true "an extension's policy is never replaced"
+    (List.for_all
+       (fun offered ->
+         refusal (RegisterPolicy { contributed = Some orders_policy; offered }) = Some PolicyContributed)
+       weaker)
+
+(** A training round's manifest for the job and step tests. *)
+let job_manifest =
+  {
+    round_id = "round-7";
+    study_id = "study";
+    condition_id = "returns";
+    phase = TrainingRound;
+    model_version = "model-1";
+    model_artifact_digest = "sha256:model";
+    training_code_digest = "sha256:code";
+    feature_contract_version = "orders-v1";
+    privacy_profile = "strict";
+    aggregation = FedAvg;
+    minimum_participants = 2;
+    minimum_cohort_per_site = 20;
+    required_capabilities = [];
+    stop_conditions = [];
+    invited_sites = [ "a"; "b" ];
+  }
+
+(** A job that site [a] takes. *)
+let good_job =
+  {
+    job_step = OfferJob { already_offered = false };
+    job_round_id = "round-7";
+    job_site_id = "a";
+    job_task = TrainTask;
+    job_digest = Dagents_federation_compiler.round_digest job_manifest;
+    job_fields = [ "amount"; "region"; "email" ];
+    job_manifest;
+    job_model =
+      ModelGiven
+        {
+          given_version = "model-1";
+          given_digest = "sha256:model";
+          given_kind = "linear";
+          runtime = KnownKind { parameter_digest = "sha256:model"; code_digest = "sha256:code"; trainable = true };
+        };
+    serving_site = "a";
+    serving_condition = Some "returns";
+    serving_contract_version = "orders-v1";
+    site_approved_fields = [ "region"; "amount" ];
+    site_has_label = Some true;
+    site_digest = None;
+  }
+
+(** The refusal kind of a job, or ["permitted"]. *)
+let job_verdict request =
+  match (Dagents_federation_compiler.check_job request).job_refusal with
+  | Some refusal -> string_of_job_refusal refusal
+  | None -> "permitted"
+
+(** Verifies each job refusal and the order of the checks. *)
+let test_job_check () =
+  let answer = Dagents_federation_compiler.check_job good_job in
+  assert_true "a matching job is permitted" (answer.job_refusal = None && answer.digest_verified);
+  assert_true "the fields are narrowed to what the site approved, in the job's order"
+    (answer.permitted_fields = [ "amount"; "region" ]);
+  let given ?(version = "model-1") ?(digest = "sha256:model") runtime =
+    ModelGiven { given_version = version; given_digest = digest; given_kind = "linear"; runtime }
+  in
+  let known ?(parameters = "sha256:model") ?(code = "sha256:code") ?(trainable = true) () =
+    KnownKind { parameter_digest = parameters; code_digest = code; trainable }
+  in
+  (* Each row fails its own check and every later one that it can, so the list
+     also fixes the order. *)
+  let bad = { good_job with job_fields = [ "email" ]; serving_contract_version = "orders-v2"; job_digest = "fnv1a:other" } in
+  List.iter
+    (fun (expected, request) ->
+      let got = job_verdict request in
+      assert_true (Printf.sprintf "expected %s, got %s" expected got) (got = expected);
+      assert_true (expected ^ " permits no field")
+        ((Dagents_federation_compiler.check_job request).permitted_fields = []))
+    [
+      ("already_offered", { bad with job_step = OfferJob { already_offered = true }; job_site_id = "b" });
+      ("not_accepted", { bad with job_step = RunJob NoJobAccepted; job_site_id = "b" });
+      ("job_differs", { bad with job_step = RunJob AnotherJobAccepted; job_site_id = "b" });
+      ("another_site", { bad with job_site_id = "b"; job_round_id = "round-8" });
+      ("round_id_differs", { bad with job_round_id = "round-8"; serving_condition = Some "refunds" });
+      ("another_condition", { bad with serving_condition = Some "refunds"; job_task = ProfileTask });
+      ("task_differs", { bad with job_task = ProfileTask; job_model = ModelMissing });
+      ("model_missing", { bad with job_model = ModelMissing; site_has_label = Some false });
+      ("model_malformed", { bad with job_model = ModelMalformed });
+      ("model_version_differs", { bad with job_model = given ~version:"model-2" ~digest:"x" UnknownKind });
+      ("model_digest_differs", { bad with job_model = given ~digest:"x" UnknownKind });
+      ("model_kind_unknown", { bad with job_model = given UnknownKind });
+      ("parameters_invalid", { bad with job_model = given (InvalidParameters "a name is missing") });
+      ("parameters_differ", { bad with job_model = given (known ~parameters:"x" ~code:"y" ()) });
+      ("code_differs", { bad with job_model = given (known ~code:"y" ~trainable:false ()) });
+      ("model_not_trainable", { bad with job_model = given (known ~trainable:false ()); site_has_label = Some false });
+      ("label_missing", { bad with site_has_label = Some false });
+      ("digest_differs", bad);
+      ("digest_differs", { good_job with site_digest = Some "fnv1a:other" });
+      ("digest_differs", { good_job with job_manifest = { job_manifest with minimum_participants = 1 } });
+      ("contract_differs", { bad with job_digest = good_job.job_digest });
+      ("fields_not_approved", { good_job with job_fields = [ "email" ] });
+    ];
+  assert_true "a run of the accepted job is permitted" (job_verdict { good_job with job_step = RunJob ThisJobAccepted } = "permitted");
+  assert_true "what the caller does not state is not checked"
+    (job_verdict { good_job with job_model = ModelNotChecked; serving_condition = None; site_has_label = None } = "permitted");
+  let fields ~approved ~requested =
+    (Dagents_federation_compiler.check_job { good_job with site_approved_fields = approved; job_fields = requested })
+      .permitted_fields
+  in
+  assert_true "a site without a list gives what the job asks for" (fields ~approved:[] ~requested:[ "email" ] = [ "email" ]);
+  assert_true "a job without a list gets what the site approved" (fields ~approved:[ "region" ] ~requested:[] = [ "region" ])
+
+(** A collecting training round that selected sites [a] and [b]. *)
+let open_round =
+  {
+    stored_status = RoundCollecting;
+    stored_phase = TrainingRound;
+    stored_discard_reason = None;
+    stored_selected_sites = [ "a"; "b" ];
+    stored_digest = "fnv1a:round";
+    stored_decided = false;
+  }
+
+(** Verifies every step a stored round takes or refuses. *)
+let test_round_steps () =
+  let decide round step = Dagents_federation_compiler.decide_round_step ~round_id:"round-7" round step in
+  let check name expected round step =
+    let answer = decide round step in
+    let got = match answer.step_refusal with Some refusal -> string_of_step_refusal refusal | None -> "permitted" in
+    assert_true (Printf.sprintf "%s: expected %s, got %s" name expected got) (got = expected);
+    assert_true (name ^ ": the reason names the round") (contains answer.step_reason "round")
+  in
+  let post ?engine site = PostResult { posting_site = site; collecting_engine = engine } in
+  let upload ?(site = "a") ?(digest = "fnv1a:round") ?(stored = false) ?(trainable = true) () =
+    StoreUpdate
+      {
+        uploading_site = site;
+        upload_digest = digest;
+        already_stored = stored;
+        update_kind = "linear";
+        kind_trainable = trainable;
+      }
+  in
+  let finished = [ RoundAggregated; RoundClosed ] in
+  check "new round id" "permitted" None (DispatchRound { being_dispatched = false });
+  check "round being dispatched" "being_dispatched" None (DispatchRound { being_dispatched = true });
+  List.iter
+    (fun status ->
+      check "used round id" "round_id_used"
+        (Some { open_round with stored_status = status })
+        (DispatchRound { being_dispatched = false }))
+    [ RoundPlanned; RoundDispatched; RoundCollecting; RoundAggregated; RoundClosed ];
+  List.iter
+    (fun step ->
+      expect_invalid_argument "a round that is not stored takes only a dispatch" (fun () -> decide None step))
+    [ post "a"; upload (); AggregateRound; DecideRelease None ];
+  check "posted result" "permitted" (Some open_round) (post "a");
+  check "result of another site" "site_not_selected" (Some { open_round with stored_status = RoundClosed }) (post "c");
+  check "result of a collecting engine" "engine_collects_results" (Some open_round) (post ~engine:"http" "a");
+  List.iter
+    (fun status ->
+      let round = Some { open_round with stored_status = status } in
+      check "late result" "round_finished" round (post ~engine:"http" "a");
+      check "late update" "round_finished" round (upload ()))
+    finished;
+  check "update" "permitted" (Some open_round) (upload ());
+  check "update while dispatching" "permitted" (Some { open_round with stored_status = RoundDispatched }) (upload ());
+  check "update of another site" "site_not_selected" (Some { open_round with stored_phase = EvaluationRound })
+    (upload ~site:"c" ());
+  check "update for an evaluation" "not_a_training_round"
+    (Some { open_round with stored_phase = EvaluationRound; stored_discard_reason = Some "x" })
+    (upload ());
+  check "update for a discarded round" "round_discarded"
+    (Some { open_round with stored_discard_reason = Some "x"; stored_status = RoundClosed })
+    (upload ());
+  check "update with another digest" "digest_differs" (Some open_round) (upload ~digest:"x" ~trainable:false ());
+  check "update of a fixed model" "model_not_trainable" (Some open_round) (upload ~trainable:false ~stored:true ());
+  check "second update" "update_already_stored" (Some open_round) (upload ~stored:true ());
+  check "aggregate" "permitted" (Some open_round) AggregateRound;
+  check "aggregate a discarded round" "round_discarded"
+    (Some { open_round with stored_discard_reason = Some "x"; stored_status = RoundClosed })
+    AggregateRound;
+  List.iter
+    (fun status -> check "aggregate again" "round_finished" (Some { open_round with stored_status = status }) AggregateRound)
+    finished;
+  let subject =
+    {
+      asked_candidate = "model-2";
+      produced_candidate = Some "model-2";
+      asked_condition = "returns";
+      round_condition = "returns";
+      measured = Some ("round-8", "model-2");
+    }
+  in
+  let aggregated = { open_round with stored_status = RoundAggregated } in
+  check "release decision" "permitted" (Some aggregated) (DecideRelease (Some subject));
+  check "release decision without a subject" "permitted" (Some aggregated) (DecideRelease None);
+  check "release of a round that is closed" "round_finished"
+    (Some { aggregated with stored_status = RoundClosed })
+    (DecideRelease (Some subject));
+  check "second release decision" "already_decided"
+    (Some { aggregated with stored_status = RoundClosed; stored_decided = true })
+    (DecideRelease (Some subject));
+  List.iter
+    (fun (expected, subject) ->
+      check "release of the wrong thing" expected
+        (Some { aggregated with stored_decided = true })
+        (DecideRelease (Some subject)))
+    [
+      ("not_the_candidate", { subject with produced_candidate = None; asked_condition = "x" });
+      ("not_the_candidate", { subject with produced_candidate = Some "model-3" });
+      ("another_condition", { subject with asked_condition = "x"; measured = Some ("round-8", "model-1") });
+      ("metrics_of_another_model", { subject with measured = Some ("round-8", "model-1") });
+    ]
+
+(** Verifies that the JSON of the three questions reads back as the typed
+    question, and that a missing key is refused instead of skipped. *)
+let test_refusal_questions_codec () =
+  let parse text = Yojson.Safe.from_string text in
+  let manifest =
+    {|{"roundId":"round-7","studyId":"study","conditionId":"returns","phase":"training","modelVersion":"model-1",
+       "modelArtifactDigest":"sha256:model","trainingCodeDigest":"sha256:code","featureContractVersion":"orders-v1",
+       "privacyProfile":"strict","aggregation":{"kind":"fedavg"},"minimumParticipants":2,"minimumCohortPerSite":20,
+       "invitedSites":["a","b"]}|}
+  in
+  let job ?(step = {|{"kind":"offer","alreadyOffered":false}|})
+      ?(model =
+        {|{"state":"given","version":"model-1","digest":"sha256:model","kind":"linear","runtime":"known_kind",
+           "parameterDigest":"sha256:model","codeDigest":"sha256:code","trainable":true}|}) () =
+    parse
+      (Printf.sprintf
+         {|{"step":%s,"job":{"roundId":"round-7","siteId":"a","task":"train","manifestDigest":"%s",
+            "featureFields":["amount","region","email"],"manifest":%s},"model":%s,
+            "site":{"siteId":"a","conditionId":"returns","featureContractVersion":"orders-v1",
+            "approvedFields":["region","amount"],"hasLabel":true,"roundDigest":null}}|}
+         step good_job.job_digest manifest model)
+  in
+  assert_true "a job question reads back as the typed one" (Json_codec.job_request_of_yojson (job ()) = good_job);
+  assert_true "a run reads its acceptance"
+    ((Json_codec.job_request_of_yojson (job ~step:{|{"kind":"run","accepted":"none"}|} ())).job_step
+    = RunJob NoJobAccepted);
+  List.iter
+    (fun (name, json) ->
+      expect_invalid_argument name (fun () -> Json_codec.job_request_of_yojson json))
+    [
+      ("a model without a state is refused", job ~model:{|{"version":"model-1"}|} ());
+      ("a model kind without its code digest is refused",
+        job ~model:{|{"state":"given","version":"v","digest":"d","kind":"k","runtime":"known_kind","parameterDigest":"p","trainable":true}|} ());
+      ("an offer that does not say whether it is the first is refused", job ~step:{|{"kind":"offer"}|} ());
+    ];
+  (match Json_codec.yojson_of_job_answer (Dagents_federation_compiler.check_job good_job) with
+  | `Assoc fields ->
+      assert_true "a permitted job's answer"
+        (List.assoc "allowed" fields = `Bool true
+        && List.assoc "refusal" fields = `Null
+        && List.assoc "permittedFields" fields = `List [ `String "amount"; `String "region" ])
+  | _ -> failwith "expected an object");
+  let round =
+    {|{"status":"collecting","phase":"training","discardReason":null,"selectedSites":["a","b"],"roundDigest":"fnv1a:round","decided":false}|}
+  in
+  let step_question round step = parse (Printf.sprintf {|{"roundId":"round-7","round":%s,"step":%s}|} round step) in
+  assert_true "a step question reads back as the typed one"
+    (Json_codec.round_step_request_of_yojson
+       (step_question round
+          {|{"kind":"store_update","siteId":"a","jobDigest":"fnv1a:round","alreadyStored":false,"modelKind":"linear","trainable":true}|})
+    = ( "round-7",
+        Some open_round,
+        StoreUpdate
+          {
+            uploading_site = "a";
+            upload_digest = "fnv1a:round";
+            already_stored = false;
+            update_kind = "linear";
+            kind_trainable = true;
+          } ));
+  assert_true "a release subject reads its metrics round"
+    (Json_codec.round_step_request_of_yojson
+       (step_question round
+          {|{"kind":"decide_release","subject":{"candidateVersion":"m2","producedCandidate":null,"conditionId":"c","roundConditionId":"c","metricsRound":"r","measuredVersion":"m2"}}|})
+    = ( "round-7",
+        Some open_round,
+        DecideRelease
+          (Some
+             {
+               asked_candidate = "m2";
+               produced_candidate = None;
+               asked_condition = "c";
+               round_condition = "c";
+               measured = Some ("r", "m2");
+             }) ));
+  List.iter
+    (fun (name, round, step) ->
+      expect_invalid_argument name (fun () -> Json_codec.round_step_request_of_yojson (step_question round step)))
+    [
+      ("a stored round needs its decided key", {|{"status":"collecting","phase":"training","discardReason":null,"selectedSites":[],"roundDigest":"d"}|}, {|{"kind":"aggregate"}|});
+      ("an unknown step is refused", round, {|{"kind":"reopen"}|});
+      ("a release step needs its subject key", round, {|{"kind":"decide_release"}|});
+    ];
+  let policy = {|{"classificationId":"orders","fieldSensitivity":{"amount":"high","region":"low"},"defaultSensitivity":"high","regulations":["GDPR"],"minimumCohort":20}|} in
+  assert_true "a policy question reads back as the typed one"
+    (Json_codec.policy_use_of_yojson
+       (parse (Printf.sprintf {|{"use":"request","classification":%s,"registered":%s}|} policy policy))
+    = UsePolicy { registered = Some orders_policy; sent = orders_policy });
+  expect_invalid_argument "a policy question needs its use" (fun () ->
+      Json_codec.policy_use_of_yojson (parse (Printf.sprintf {|{"classification":%s}|} policy)))
 
 (** Verifies the companion objects a component can ask for on its own.
 
@@ -3445,6 +3849,11 @@ let () =
       ("KYU trust assessment", test_kyu_assessment);
       ("model updates are never released raw", test_model_update_is_never_allowed_raw);
       ("restriction strategy is monotone in trust", test_strategy_is_monotone_in_trust);
+      ("restriction strategy is monotone in sensitivity", test_strategy_is_monotone_in_sensitivity);
+      ("policy use", test_policy_use);
+      ("job check", test_job_check);
+      ("round steps", test_round_steps);
+      ("policy, job and step questions JSON codec", test_refusal_questions_codec);
       ("high sensitivity with low trust is refused", test_high_sensitivity_low_trust_is_refused);
       ("restriction plan permits bounded egress", test_restriction_plan_permits_bounded_egress);
       ("restriction plan request-level gates", test_restriction_plan_request_level_gates);

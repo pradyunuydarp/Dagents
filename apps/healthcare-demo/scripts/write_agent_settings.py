@@ -11,7 +11,9 @@ which each service reads with ``sh`` (``set -a && . file``), so values are
 quoted for ``sh``. Each file holds only the tokens of its own service and is
 readable by its owner only. The tokens are made once per volume and kept in
 ``tokens.json``, readable by root only, so a service that restarts gets the
-tokens the others still hold. The addresses are written on every start,
+tokens the others still hold. The secret behind each agent's Guard noise and
+audit signing key is kept the same way, in ``agent-secret``, unless
+``HEALTHCARE_DEMO_AGENT_SECRET`` is set. The addresses are written on every start,
 because a port may have changed.
 
 With ``HEALTHCARE_DEMO_DEPLOYER=compose`` (``docker-compose.deploy.yml``) it
@@ -43,6 +45,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+import secrets
 import shlex
 import sys
 
@@ -67,11 +70,11 @@ def _port(site_id: str, environ: dict[str, str]) -> str:
         raise SystemExit(f"{name} is not set. Run docker compose with --env-file env/.env.healthcare-demo.") from None
 
 
-def compose_files(environ: dict[str, str], tokens: object) -> dict[str, dict[str, str]]:
+def compose_files(environ: dict[str, str], tokens: object, secret: str) -> dict[str, dict[str, str]]:
     """The settings of each service on the Compose network, by file name without ``.env``."""
     from app.core.config import lma_token_variable, lma_url_variable, settings
     from app.domain.dataset import JOINING_SITES, SITES
-    from app.services.agents import APPROVER_NAME, gma_environment, lma_environment
+    from app.services.agents import APPROVER_NAME, GMA_AGENT, agent_keys, gma_environment, lma_environment
 
     deploy = environ.get("HEALTHCARE_DEMO_DEPLOYER", "off").strip().lower() == "compose"
     joining = list(JOINING_SITES) if deploy else []
@@ -90,6 +93,7 @@ def compose_files(environ: dict[str, str], tokens: object) -> dict[str, dict[str
         "GMA_SITE_TOKENS": _site_map({site_id: tokens.gma_site[site_id] for site_id in every}),
         "GMA_ADMIN_TOKEN": tokens.gma_admin,
         "GMA_APPROVER_TOKENS": f"{APPROVER_NAME}={tokens.gma_approver}",
+        **{f"GMA_{name}": value for name, value in agent_keys(secret, GMA_AGENT).items()},
     }
     if joining_urls:
         gma["GMA_JOINABLE_SITE_ENDPOINTS"] = _site_map(joining_urls)
@@ -105,19 +109,20 @@ def compose_files(environ: dict[str, str], tokens: object) -> dict[str, dict[str
         url = (lma_urls | joining_urls)[site.site_id]
         api[lma_url_variable(site.site_id)] = url
         api[lma_token_variable(site.site_id)] = tokens.lma_site[site.site_id]
-        secrets = {
+        private = {
             "LMA_DATABASE_URL": database,
             "LMA_GMA_ENDPOINT": gma_url,
             "LMA_GMA_TOKEN": tokens.gma_site[site.site_id],
             "LMA_SITE_TOKEN": tokens.lma_site[site.site_id],
             "LMA_COORDINATOR_TOKEN": tokens.lma_coordinator[site.site_id],
+            **{f"LMA_{name}": value for name, value in agent_keys(secret, site.site_id).items()},
         }
         if site in SITES:
-            files[f"lma-{site.site_id}"] = {**lma_environment(site, database=True), **secrets}
+            files[f"lma-{site.site_id}"] = {**lma_environment(site, database=True), **private}
         else:
             # The new LMA's Compose file sets its LMA_* settings; the env file
             # holds only what must not be in that file.
-            files[f"lma-{site.site_id}"] = secrets
+            files[f"lma-{site.site_id}"] = private
     return files
 
 
@@ -149,7 +154,7 @@ def write_compose(out: Path, environ: dict[str, str], owner: str | None) -> str:
 
         account = pwd.getpwnam(owner)
         ids = (account.pw_uid, account.pw_gid)
-    files = compose_files(environ, tokens)
+    files = compose_files(environ, tokens, _agent_secret(out, environ))
     joining = {f"lma-{site.site_id}" for site in JOINING_SITES}
     for name, values in files.items():
         if name in joining:
@@ -158,6 +163,22 @@ def write_compose(out: Path, environ: dict[str, str], owner: str | None) -> str:
             text = "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
             write_raw(out / f"{name}.env", text, owner=ids)
     return f"Wrote the settings of {len(files)} services. The tokens are {made}."
+
+
+def _agent_secret(out: Path, environ: dict[str, str]) -> str:
+    """``HEALTHCARE_DEMO_AGENT_SECRET``, or the one made for this volume.
+
+    It is kept apart from the tokens, which are made again when a kind of
+    token or a hospital is added: a new secret would stop the audit records
+    signed so far from verifying.
+    """
+    given = environ.get("HEALTHCARE_DEMO_AGENT_SECRET", "").strip()
+    if given:
+        return given
+    kept = out / "agent-secret"
+    if not kept.exists():
+        write_raw(kept, secrets.token_urlsafe(32))
+    return kept.read_text(encoding="utf-8").strip()
 
 
 def write_raw(path: Path, text: str, owner: tuple[int, int] | None = None) -> None:

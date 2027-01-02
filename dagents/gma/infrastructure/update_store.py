@@ -14,15 +14,19 @@ dispatch: a round the planner closes loses its updates, and the old updates
 of a finished round are deleted. No route reads an update back, and a ``SiteResult`` never carries
 one.
 
-``put`` checks each upload against the round as the controller stored it:
+Whether the round takes the upload is the planner's decision
+(``dagentsc federation round step``): the plan selected the site, the round is
+an open training round, the upload names the round's digest, the model kind
+can be trained, and the site has sent no update before.
+:class:`~dagents.gma.application.update_intake.UpdateIntake` asks it and
+records the answer before it calls ``put``, so call the intake, not ``put``.
+``put`` itself checks the data, and what only its own atomic step can settle:
 
 | Check | Error |
 |---|---|
-| The plan selected the site | :class:`NotSelected` (403) |
-| The round is a training round that is ``dispatched`` or ``collecting`` and was not discarded | :class:`RoundConflict` (409) |
-| ``job_digest`` equals the plan's ``round_digest`` | :class:`RoundConflict` (409) |
-| No update from this site is stored for the round yet | :class:`RoundConflict` (409) |
 | The model kind's ``check_update`` accepts the update | :class:`RoundConflict` (409) |
+| The round's updates were not discarded meanwhile | :class:`RoundConflict` (409) |
+| No update from this site was stored meanwhile | :class:`RoundConflict` (409) |
 
 The store answers with the digest the model kind computes for the stored
 update. The site compares it with its own, so a store that changed an update
@@ -55,13 +59,9 @@ import threading
 import time
 from typing import Callable, Protocol, runtime_checkable
 
-from dagents.common.domain.errors import NotSelected, RoundConflict
+from dagents.common.domain.errors import RoundConflict
 from dagents.common.domain.federation import RoundRecord, UpdateReceipt, UpdateUpload
 from dagents.common.extensions.registry import ModelKind
-
-#: Round statuses in which a site may still upload its update.
-_OPEN_STATUSES = ("dispatched", "collecting")
-
 
 @dataclass(frozen=True)
 class StoredUpdate:
@@ -128,33 +128,14 @@ class UpdateStore(Protocol):
         """
 
 
-def checked_update(
-    record: RoundRecord, site_id: str, upload: UpdateUpload, kind: ModelKind
-) -> tuple[dict[str, float], str]:
-    """Check an upload against the round, as every store's ``put`` does first, and return the update and its digest.
+def checked_update(record: RoundRecord, upload: UpdateUpload, kind: ModelKind) -> tuple[dict[str, float], str]:
+    """Check an upload's values, as every store's ``put`` does first, and return the update and its digest.
 
-    Makes the checks in the module docstring that need only the round and the
-    upload: the site was selected, the round is a training round that is
-    ``dispatched`` or ``collecting`` and was not discarded, the job digest is
-    the plan's round digest, and the model kind accepts the update. Raises
-    :class:`NotSelected` or :class:`RoundConflict`. Returns the update as
-    floats and the digest the model kind computes for it.
+    The model kind checks the names and the values and computes the digest.
+    Raises :class:`RoundConflict` when it refuses the update. Returns the
+    update as floats.
     """
     round_id = record.manifest.round_id
-    if site_id not in record.plan.selected_sites:
-        raise NotSelected(f"site {site_id} was not selected for round {round_id}")
-    if record.manifest.phase != "training":
-        raise RoundConflict(
-            f"round {round_id} is in the {record.manifest.phase} phase; only a training round takes updates"
-        )
-    if record.abandoned_reason is not None:
-        raise RoundConflict(f"round {round_id} was discarded; it takes no more updates")
-    if record.status not in _OPEN_STATUSES:
-        raise RoundConflict(f"round {round_id} is {record.status}; it takes no more updates")
-    if upload.job_digest != record.plan.round_digest:
-        raise RoundConflict(f"the job digest does not match the round digest of {round_id}")
-    if not getattr(kind, "trainable", False):
-        raise RoundConflict(f"round {round_id} starts from a {kind.kind} model, which cannot be trained")
     try:
         vector = {name: float(value) for name, value in kind.check_update(upload.update).items()}
         digest = kind.update_digest(vector)
@@ -193,7 +174,7 @@ class InMemoryUpdateStore:
         - `kind`: the model kind of the round's starting model. It checks the
           update's names and computes the digest.
         """
-        vector, digest = checked_update(record, site_id, upload, kind)
+        vector, digest = checked_update(record, upload, kind)
         round_id = record.manifest.round_id
         key = (round_id, site_id)
         with self._lock:

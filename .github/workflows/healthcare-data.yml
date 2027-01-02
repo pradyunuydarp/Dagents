@@ -239,6 +239,7 @@ jobs:
             --require-ran dagents.tests.test_postgres_roles.ConnectTests \
             --require-ran dagents.tests.test_postgres_roles.AdapterRoleTests \
             --require-ran dagents.tests.test_postgres_roles.PostgresAuditSinkTests \
+            --require-ran dagents.tests.test_postgres_roles.PostgresSignedChainTests \
             --require-ran dagents.tests.test_postgres_lease.KeptConnectionPostgresTests \
             --require-ran dagents.tests.test_postgres_lease.LeaseErrorTextPostgresTests \
             --require-ran dagents.tests.test_postgres_lease.LeaseAuditSinkPostgresTests \

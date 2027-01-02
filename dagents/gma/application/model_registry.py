@@ -248,6 +248,7 @@ def _planner_decision(decision: ModelReleaseDecision | None) -> dict[str, Any] |
         "guard_permitted": decision.guard_permitted,
         "metrics_source": decision.metrics_source,
         "baseline_version": decision.baseline_version,
+        "requester_id": decision.requester_id,
     }
 
 
@@ -270,7 +271,15 @@ class ModelRegistry:
       ``ExtensionRegistry``.
     """
 
-    def __init__(self, store: ModelStore, kinds: ModelKindSource, *, decisions: DecisionLog | None = None) -> None:
+    def __init__(
+        self,
+        store: ModelStore,
+        kinds: ModelKindSource,
+        *,
+        decisions: DecisionLog | None = None,
+        allow_unnamed_approver: bool = False,
+    ) -> None:
+        self._allow_unnamed_approver = allow_unnamed_approver
         self._store = store
         self._kinds = kinds
         self._decisions = decisions if decisions is not None else DecisionLog(InMemoryAuditLog())
@@ -529,13 +538,14 @@ class ModelRegistry:
         ``None`` when it has none. It is stored with the release decision, in
         the same step as the status change, and it is the ``requester_id`` of
         the audit record. A refused approval is recorded with the name too.
-        The planner does not read it: who may approve is decided by the token,
-        before this method runs.
+        The planner reads it: an approver without a name is refused, unless
+        the registry was built with ``allow_unnamed_approver``, and so is the
+        person who asked for the release.
 
         The planner checks the stored release decision in this order: there
         is one, the gates decided ``release``, the Guard permitted it, its
-        metrics came from the rounds, the version is a candidate, and the
-        version released now is the one the gates compared it with. The
+        metrics came from the rounds, the version is a candidate, the approver
+        may approve it, and the version released now is the one the gates compared it with. The
         released version and the version it replaces change in one step.
 
         Raises :class:`UnknownModelVersion`, :class:`ModelLifecycleRefused`
@@ -554,6 +564,8 @@ class ModelRegistry:
                 "status": model.status,
                 "decision": _planner_decision(model.release_decision),
                 "released_version": released.version if released is not None else None,
+                "approver": approved_by,
+                "unnamed_approver_allowed": self._allow_unnamed_approver,
             },
             requester_id=approved_by if approved_by is not None else UNNAMED_APPROVER,
         )

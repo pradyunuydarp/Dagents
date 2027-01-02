@@ -794,6 +794,25 @@ module Governance_types : sig
     obligations : string list;
     plan_violations : string list;
   }
+
+  (** What a caller wants to do with a data classification.
+
+      [UsePolicy]: a governance request carries [sent]; [registered] is the
+      classification the agent has under that id, if any.
+      [RegisterPolicy]: an operator registers [offered] while the agent runs;
+      [contributed] is the one an extension gives under that id, if any. *)
+  type policy_use =
+    | UsePolicy of { registered : data_classification option; sent : data_classification }
+    | RegisterPolicy of { contributed : data_classification option; offered : data_classification }
+
+  (** Why a classification may not be used or registered. *)
+  type policy_refusal =
+    | PolicyNotRegistered  (** The agent has no classification with this id. *)
+    | PolicyDiffers  (** The request's classification is not the registered one. *)
+    | PolicyContributed  (** An extension gives a different one with this id. *)
+
+  (** The answer: [None] allows the use. The reason is one sentence. *)
+  type policy_answer = { policy_refusal : policy_refusal option; policy_reason : string }
 end
 
 include module type of Governance_types
@@ -986,6 +1005,8 @@ module Federation_types : sig
     recorded_metrics_source : metrics_source;
     recorded_baseline_version : string option;
         (** The released version the gates compared the candidate with. *)
+    recorded_requester_id : string option;
+        (** Who asked for the release. [None] for a decision stored before this was recorded. *)
   }
 
   (** The status a caller may ask for when it registers a version. *)
@@ -1007,6 +1028,13 @@ module Federation_types : sig
     decided_metrics_source : metrics_source;
     decided_gate_results : gate_result list;
   }
+
+  (** Who asks to approve a release.
+
+      [NamedApprover]: the name their token was granted under.
+      [UnnamedApprover]: the token has no name. [UnnamedApproverAllowed]: it
+      has no name, and the operator switched the name check off. *)
+  type approver = NamedApprover of string | UnnamedApprover | UnnamedApproverAllowed
 
   (** Something that happened to one model version, with what the rule needs
       to decide the status changes that follow. *)
@@ -1030,6 +1058,7 @@ module Federation_types : sig
         status : model_status;
         decision : recorded_release_decision option;
         released_version : string option;
+        approver : approver;
       }
         (** A person asked to release the version. *)
 
@@ -1054,6 +1083,9 @@ module Federation_types : sig
     | GuardDenied
     | MetricsNotFromRounds  (** The decision's metrics did not come from the rounds. *)
     | BaselineChanged of { checked_against : string option; in_use : string option }
+    | ApproverNotNamed
+    | RequesterNotRecorded
+    | ApproverIsRequester of string  (** The name both have. *)
     | DecisionDiffers of { differing_round_id : string; differing_fields : decision_field list }
         (** The version holds another decision for the same round. The fields
             that differ are in field order. *)
@@ -1098,6 +1130,141 @@ module Federation_types : sig
 
   (** The verdict with a sentence that explains it. *)
   type round_recovery = { recovery_verdict : recovery_verdict; recovery_message : string }
+
+  (** What a site does for a round's phase. *)
+  type job_task = ProfileTask | EvaluateTask | TrainTask
+
+  (** What the site can say about the kind of the job's model. *)
+  type model_runtime =
+    | UnknownKind  (** No extension of the site contributes the kind. *)
+    | InvalidParameters of string  (** The kind refused the parameters, and why. *)
+    | KnownKind of { parameter_digest : string; code_digest : string; trainable : bool }
+        (** The digests the site computed for the parameters and for the code it runs. *)
+
+  (** The model a job carries, as the site read it. *)
+  type job_model =
+    | ModelNotChecked
+        (** The caller checks no model: a worker that an application runs with
+            its own runner. *)
+    | ModelMissing
+    | ModelMalformed
+    | ModelGiven of { given_version : string; given_digest : string; given_kind : string; runtime : model_runtime }
+
+  (** Whether the site accepted the job it is asked to run. *)
+  type job_acceptance = ThisJobAccepted | AnotherJobAccepted | NoJobAccepted
+
+  (** What the coordinator asks of the site. *)
+  type job_step =
+    | OfferJob of { already_offered : bool }  (** Take the job, or refuse it. *)
+    | RunJob of job_acceptance  (** Run a job the site accepted. *)
+
+  (** One job and what the site knows about it. [None] in
+      [serving_condition], [site_has_label] or [site_digest] means the caller
+      does not state it, and the check that reads it is not made. *)
+  type job_request = {
+    job_step : job_step;
+    job_round_id : string;
+    job_site_id : string;
+    job_task : job_task;
+    job_digest : string;  (** The round digest the coordinator sent. *)
+    job_fields : string list;  (** The fields the job asks for. *)
+    job_manifest : round_manifest;
+    job_model : job_model;
+    serving_site : string;
+    serving_condition : string option;
+    serving_contract_version : string;
+    site_approved_fields : string list;  (** Empty: the site states no list. *)
+    site_has_label : bool option;
+    site_digest : string option;  (** A round digest the site was given by another route. *)
+  }
+
+  (** Why the site refuses a job. Each carries what its reason names. *)
+  type job_refusal =
+    | JobAlreadyOffered
+    | JobNotAccepted
+    | JobDiffers
+    | JobForAnotherSite
+    | JobRoundIdDiffers
+    | JobForAnotherCondition of string  (** The condition the site serves. *)
+    | JobTaskDiffers
+    | JobModelMalformed
+    | JobModelMissing
+    | JobModelVersionDiffers of string
+    | JobModelDigestDiffers
+    | JobModelKindUnknown of string
+    | JobParametersInvalid of string
+    | JobParametersDiffer
+    | JobCodeDiffers of string  (** The model kind. *)
+    | JobModelNotTrainable of { untrainable_version : string; untrainable_kind : string }
+    | JobNeedsLabel of string option  (** The condition the site serves. *)
+    | JobDigestDiffers
+    | JobContractDiffers
+    | JobFieldsNotApproved
+
+  (** The answer about one job. [permitted_fields] are the fields the job may
+      touch: what it asks for, narrowed to what the site approved. Empty for a
+      permitted job means that neither side named a field. *)
+  type job_answer = {
+    job_refusal : job_refusal option;
+    job_reason : string;
+    digest_verified : bool;  (** Whether the job's digest is the one computed from its manifest. *)
+    permitted_fields : string list;
+  }
+
+  (** A round as the coordinator stores it. *)
+  type stored_round = {
+    stored_status : round_status;
+    stored_phase : round_phase;
+    stored_discard_reason : string option;
+    stored_selected_sites : string list;
+    stored_digest : string;
+    stored_decided : bool;  (** Whether it holds a release decision. *)
+  }
+
+  (** What a release evaluation names, next to what the rounds hold. *)
+  type release_subject = {
+    asked_candidate : string;
+    produced_candidate : string option;  (** The candidate the round produced. *)
+    asked_condition : string;
+    round_condition : string;
+    measured : (string * string) option;
+        (** The metrics round and the model version it measured. *)
+  }
+
+  (** A step someone asks for on a round. *)
+  type round_step =
+    | DispatchRound of { being_dispatched : bool }
+    | PostResult of { posting_site : string; collecting_engine : string option }
+        (** [collecting_engine] names the engine when it collects every result itself. *)
+    | StoreUpdate of {
+        uploading_site : string;
+        upload_digest : string;
+        already_stored : bool;
+        update_kind : string;
+        kind_trainable : bool;
+      }
+    | AggregateRound
+    | DecideRelease of release_subject option
+
+  (** Why a step is refused. *)
+  type step_refusal =
+    | RoundIdUsed
+    | RoundBeingDispatched
+    | SiteNotSelected of string
+    | RoundFinished of round_status
+    | EngineCollectsResults of string
+    | NotATrainingRound of round_phase
+    | RoundDiscarded of string
+    | UploadDigestDiffers
+    | UpdateKindNotTrainable of string
+    | UpdateAlreadyStored of string
+    | NotTheRoundsCandidate of string
+    | AnotherCondition of { condition_of_round : string; condition_asked : string }
+    | MetricsOfAnotherModel of { metrics_round : string; measured_version : string; candidate_asked : string }
+    | AlreadyDecided
+
+  (** The answer about one step: [None] permits it. *)
+  type step_answer = { step_refusal : step_refusal option; step_reason : string }
 end
 
 include module type of Federation_types
@@ -1195,6 +1362,16 @@ val string_of_round_status : round_status -> string
 val round_status_of_string : string -> round_status
 (** Convert a recovery close reason to its stable JSON/API string, such as ["updates_expired"]. *)
 val string_of_recovery_close_reason : recovery_close_reason -> string
+(** Convert a policy refusal to its stable JSON/API string, such as ["not_registered"]. *)
+val string_of_policy_refusal : policy_refusal -> string
+(** Convert a job task to ["profile"], ["evaluate"] or ["train"]. *)
+val string_of_job_task : job_task -> string
+(** Parse a job-task string; raises [Invalid_argument] on unknown input. *)
+val job_task_of_string : string -> job_task
+(** Convert a job refusal to its stable JSON/API kind, such as ["digest_differs"]. *)
+val string_of_job_refusal : job_refusal -> string
+(** Convert a step refusal to its stable JSON/API kind, such as ["round_id_used"]. *)
+val string_of_step_refusal : step_refusal -> string
 (** Convert a recovery verdict to ["keep"] or ["close"]. *)
 val string_of_recovery_verdict : recovery_verdict -> string
 (** Parse a release-action string; raises [Invalid_argument] on unknown input. *)

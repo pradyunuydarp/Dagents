@@ -22,7 +22,8 @@ What the app may import from the framework:
   runs. They make no decision and read no data.
 
 The store keeps each hospital's audit chain, which the LMA writes to, so it
-imports the audit sink's interface and its in-memory twin from
+imports the keys that sign its records (``audit_signing``; ``services/agents.py``
+makes them) and the audit sink's interface and its in-memory twin from
 ``ethical_guard``. Those two names are allowed there, and nothing else from
 that module: not the Guard itself.
 
@@ -72,10 +73,12 @@ ALLOWED_IN = {
         "dagents.common.infrastructure.postgres_lease",
         "dagents.common.infrastructure.postgres_roles",
         "dagents.common.infrastructure.postgres_audit",
+        "dagents.common.application.audit_signing",
     ),
     "services/deployment.py": ("dagents.common.infrastructure.compose_apply",),
     "services/agents.py": (
         "dagents.common.infrastructure.agent_client",
+        "dagents.common.application.audit_signing",
         "dagents.lma.app_factory",
         "dagents.lma.config",
         "dagents.lma.infrastructure.job_log",

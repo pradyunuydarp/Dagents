@@ -54,6 +54,7 @@ from dagents.gma.infrastructure.postgres_models import InMemoryModelStore
 from dagents.gma.infrastructure.update_store import InMemoryUpdateStore
 from dagents.tests.fixtures.gma_fixtures import (
     ADMIN_TOKEN,
+    APPROVER_TOKEN,
     INITIAL_VERSION,
     SITE_TOKENS,
     THRESHOLD_VERSION,
@@ -735,16 +736,16 @@ class ReleaseCrashWindowTests(StudyTestCase):
         self.assertEqual(audit_before + 6, summary.record_count)
         self.assertTrue(summary.chain_intact)
         self.assertTrue(self.study.state.governance.audit_chain_intact())
-        # The round is decided now, so a third request is refused before the Guard.
+        # The round is decided now, so a third request is refused before the Guard: one record, the refusal.
         self.assert_agent_error(lambda: self.evaluate(pilot, **overrides), 409, "conflict")
-        self.assertEqual(audit_before + 6, self.gma.audit_summary().record_count)
+        self.assertEqual(audit_before + 7, self.gma.audit_summary().record_count)
         return evaluation
 
     def test_a_release_retried_after_a_failed_round_write_is_saved_once(self) -> None:
         pilot = run_pilot(self.gma, self.digests, "pilot-release")
         evaluation = self.retry_after_a_failed_decided_write(pilot)
         self.assertEqual(("release", True, "candidate"), (evaluation.decision.action, evaluation.guard.permitted, evaluation.candidate_status))
-        self.assertEqual(pilot.candidate_version, self.gma.approve(pilot.candidate_version).released.version)
+        self.assertEqual(pilot.candidate_version, self.study.gma(APPROVER_TOKEN).approve(pilot.candidate_version).released.version)
 
     def test_a_rejection_retried_after_a_failed_round_write_is_saved_once(self) -> None:
         # Without a validation aggregate every gate is not evaluated, and the gates decide reject.
@@ -768,7 +769,7 @@ class ReleaseCrashWindowTests(StudyTestCase):
 
         # Another candidate is released before the retry, so the retry compares with that one.
         self.assertEqual("release", self.evaluate(second).decision.action)
-        self.gma.approve(second.candidate_version)
+        self.study.gma(APPROVER_TOKEN).approve(second.candidate_version)
         audit_before = self.gma.audit_summary().record_count
 
         client = TestClient(self.study.gma_app, headers={"Authorization": f"Bearer {ADMIN_TOKEN}"})

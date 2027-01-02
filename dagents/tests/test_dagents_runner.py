@@ -351,6 +351,7 @@ PASSING_DECISION = {
     # Keys the rule does not read are ignored, nested ones included.
     "gate_results": [{"gate_id": "auc", "outcome": "passed"}],
     "round_id": "pilot-training-5",
+    "requester_id": "committee",
 }
 
 CANDIDATE = "logreg+pilot-training-5"
@@ -360,12 +361,13 @@ CANDIDATE = "logreg+pilot-training-5"
 class ModelLifecycleTests(unittest.TestCase):
     """Every model status change comes from ``dagentsc federation model lifecycle``."""
 
-    def approve(self, *, status: str = "candidate", released: str | None = "rule-v1", **decision) -> dict:
+    def approve(self, *, status: str = "candidate", released: str | None = "rule-v1", approver: str | None = "reviewer-7", **decision) -> dict:
         event = {
             "kind": "approval_requested",
             "status": status,
             "decision": {**PASSING_DECISION, **decision},
             "released_version": released,
+            "approver": approver,
         }
         return dagents_runner.model_lifecycle(CANDIDATE, event)
 
@@ -434,6 +436,14 @@ class ModelLifecycleTests(unittest.TestCase):
                 f"the release decision for {CANDIDATE} did not take its metrics from the rounds",
             ),
             "not_candidate": (self.approve(status="rejected"), f"{CANDIDATE} is rejected, not a candidate"),
+            "approver_not_named": (
+                self.approve(approver=None),
+                f"{CANDIDATE} can only be approved with a token that names the approver",
+            ),
+            "requester_not_recorded": (
+                self.approve(requester_id=None),
+                f"the release decision for {CANDIDATE} does not record who asked for it. Run the pilot again.",
+            ),
             "baseline_changed": (
                 self.approve(released="logreg+pilot-training-9"),
                 f"{CANDIDATE} was checked against rule-v1, but logreg+pilot-training-9 is now in use. "

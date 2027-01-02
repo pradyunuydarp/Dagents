@@ -214,7 +214,7 @@
        "method": "GET",
        "path": "/api/v1/federation/sites/summaries",
        "status": 200,
-       "ms": 37.41,
+       "ms": 42.9,
        "via": "app"
       },
       {
@@ -223,7 +223,7 @@
        "method": "PUT",
        "path": "/api/v1/model-versions/{version}",
        "status": 201,
-       "ms": 8.75,
+       "ms": 5.36,
        "via": "app"
       },
       {
@@ -232,7 +232,7 @@
        "method": "PUT",
        "path": "/api/v1/model-versions/{version}",
        "status": 201,
-       "ms": 4.9,
+       "ms": 4.84,
        "via": "app"
       }
      ]
@@ -261,6 +261,7 @@
     ]
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict",
     "federation model lifecycle"
    ]
@@ -517,7 +518,7 @@
        "method": "GET",
        "path": "/api/v1/extensions",
        "status": 200,
-       "ms": 1.64,
+       "ms": 1.73,
        "via": "app"
       }
      ]
@@ -1305,7 +1306,7 @@
       "digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
       "status": "released",
       "parent_version": null,
-      "created_at": "2026-12-28T06:03:44.343187+00:00",
+      "created_at": "2027-01-02T06:16:20.488672+00:00",
       "release_decision": null
      },
      "contributions": [],
@@ -1316,7 +1317,7 @@
        "method": "GET",
        "path": "/api/v1/site/summary",
        "status": 200,
-       "ms": 1.38,
+       "ms": 1.44,
        "via": "app"
       },
       {
@@ -1325,7 +1326,7 @@
        "method": "GET",
        "path": "/api/v1/site/profile",
        "status": 200,
-       "ms": 1.44,
+       "ms": 1.71,
        "via": "app"
       },
       {
@@ -1334,7 +1335,7 @@
        "method": "POST",
        "path": "/api/v1/site/model:evaluate",
        "status": 200,
-       "ms": 7.3,
+       "ms": 8.33,
        "via": "app"
       }
      ]
@@ -1498,7 +1499,7 @@
        "method": "GET",
        "path": "/api/v1/site/model",
        "status": 200,
-       "ms": 3.3,
+       "ms": 2.83,
        "via": "app"
       }
      ]
@@ -1589,7 +1590,7 @@
        "method": "GET",
        "path": "/api/v1/site/model",
        "status": 200,
-       "ms": 3.27,
+       "ms": 2.9,
        "via": "app"
       }
      ]
@@ -1742,7 +1743,7 @@
       "atrial_fibrillation": true,
       "onset_on_waking": false,
       "stroke_subtype": "PACS",
-      "recorded_at": "2026-12-28T06:03:44.425652+00:00"
+      "recorded_at": "2027-01-02T06:16:20.562837+00:00"
      },
      "assessment": {
       "model_version": "stroke-outcome-rule-v1",
@@ -2001,7 +2002,7 @@
        "method": "POST",
        "path": "/api/v1/site/source:refresh",
        "status": 200,
-       "ms": 5.71,
+       "ms": 4.78,
        "via": "app"
       },
       {
@@ -2010,7 +2011,7 @@
        "method": "GET",
        "path": "/api/v1/site/profile",
        "status": 200,
-       "ms": 2.29,
+       "ms": 1.75,
        "via": "app"
       },
       {
@@ -2019,7 +2020,7 @@
        "method": "GET",
        "path": "/api/v1/site/model",
        "status": 200,
-       "ms": 4.76,
+       "ms": 2.8,
        "via": "app"
       }
      ]
@@ -2095,7 +2096,7 @@
       "atrial_fibrillation": true,
       "onset_on_waking": false,
       "stroke_subtype": "PACS",
-      "recorded_at": "2026-12-28T06:03:44.425652+00:00"
+      "recorded_at": "2027-01-02T06:16:20.562837+00:00"
      },
      "assessment": {
       "model_version": "stroke-outcome-rule-v1",
@@ -2354,7 +2355,7 @@
        "method": "POST",
        "path": "/api/v1/site/source:refresh",
        "status": 200,
-       "ms": 1.96,
+       "ms": 1.57,
        "via": "app"
       },
       {
@@ -2363,7 +2364,7 @@
        "method": "GET",
        "path": "/api/v1/site/profile",
        "status": 200,
-       "ms": 2.32,
+       "ms": 1.66,
        "via": "app"
       },
       {
@@ -2372,7 +2373,7 @@
        "method": "GET",
        "path": "/api/v1/site/model",
        "status": 200,
-       "ms": 3.97,
+       "ms": 2.83,
        "via": "app"
       }
      ]
@@ -2530,7 +2531,7 @@
        "atrial_fibrillation": true,
        "onset_on_waking": false,
        "stroke_subtype": "PACS",
-       "recorded_at": "2026-12-28T06:03:44.425652+00:00",
+       "recorded_at": "2027-01-02T06:16:20.562837+00:00",
        "assessment": {
         "model_version": "stroke-outcome-rule-v1",
         "score": 0.9241,
@@ -2571,7 +2572,7 @@
        "method": "GET",
        "path": "/api/v1/site/model",
        "status": 200,
-       "ms": 3.42,
+       "ms": 3.55,
        "via": "app"
       }
      ]
@@ -2624,8 +2625,8 @@
       "onset_on_waking": false,
       "stroke_subtype": "PACS",
       "poor_outcome_6m": true,
-      "recorded_at": "2026-12-28T06:03:44.425652+00:00",
-      "outcome_recorded_at": "2026-12-28T06:03:44.467779+00:00"
+      "recorded_at": "2027-01-02T06:16:20.562837+00:00",
+      "outcome_recorded_at": "2027-01-02T06:16:20.594744+00:00"
      },
      "counts": {
       "total": 199,
@@ -2860,7 +2861,7 @@
        "method": "POST",
        "path": "/api/v1/site/source:refresh",
        "status": 200,
-       "ms": 4.54,
+       "ms": 4.52,
        "via": "app"
       },
       {
@@ -2869,7 +2870,7 @@
        "method": "GET",
        "path": "/api/v1/site/profile",
        "status": 200,
-       "ms": 1.9,
+       "ms": 1.81,
        "via": "app"
       }
      ]
@@ -2984,11 +2985,11 @@
     },
     "body": {
      "site_id": "uk-134",
-     "request_id": "probe:uk-134:36a493f99f974058a422b554c3e042b7",
+     "request_id": "probe:uk-134:670d9f97800d4a93a3ddd279728a5dde",
      "boundary": "before_read",
      "permitted": true,
      "plan": {
-      "request_id": "probe:uk-134:36a493f99f974058a422b554c3e042b7",
+      "request_id": "probe:uk-134:670d9f97800d4a93a3ddd279728a5dde",
       "boundary": "before_read",
       "assessment": {
        "requester_id": "demo-operator",
@@ -3026,7 +3027,7 @@
       "decision": "narrow",
       "filtering_score": 0.11666666666666665,
       "obligations": [
-       "record the decision, reason, and request id probe:uk-134:36a493f99f974058a422b554c3e042b7 in the audit log",
+       "record the decision, reason, and request id probe:uk-134:670d9f97800d4a93a3ddd279728a5dde in the audit log",
        "enforce at boundary before_read",
        "apply controls required by each hospital's national data protection law"
       ],
@@ -3042,7 +3043,7 @@
      "transformed_fields": [
       "systolic_bp"
      ],
-     "audit_id": "bdaa2dfb4ebe4658aa79d8daf991c0b5",
+     "audit_id": "310ec77d6cb140f0acb534ba1a4611eb",
      "message": "permitted with restrictions",
      "framework_calls": [
       {
@@ -3051,7 +3052,7 @@
        "method": "POST",
        "path": "/api/v1/governance/restrictions:probe",
        "status": 200,
-       "ms": 6.41,
+       "ms": 6.12,
        "via": "app"
       }
      ]
@@ -3102,11 +3103,11 @@
     },
     "body": {
      "site_id": "uk-134",
-     "request_id": "probe:uk-134:822fa3830806495397be7eee7487a62e",
+     "request_id": "probe:uk-134:211a2fe6da0f4581ae9584f83d6a7ad2",
      "boundary": "before_send",
      "permitted": false,
      "plan": {
-      "request_id": "probe:uk-134:822fa3830806495397be7eee7487a62e",
+      "request_id": "probe:uk-134:211a2fe6da0f4581ae9584f83d6a7ad2",
       "boundary": "before_send",
       "assessment": {
        "requester_id": "demo-operator",
@@ -3138,7 +3139,7 @@
       "decision": "deny",
       "filtering_score": 1.0,
       "obligations": [
-       "record the decision, reason, and request id probe:uk-134:822fa3830806495397be7eee7487a62e in the audit log",
+       "record the decision, reason, and request id probe:uk-134:211a2fe6da0f4581ae9584f83d6a7ad2 in the audit log",
        "enforce at boundary before_send",
        "apply controls required by each hospital's national data protection law",
        "suppress results describing fewer than 20 subjects"
@@ -3154,7 +3155,7 @@
       "age_band"
      ],
      "transformed_fields": [],
-     "audit_id": "559995feaf7e49c4a8dae8098602f9c2",
+     "audit_id": "db8b945bb52b4fb2a43cf95b7c359dd2",
      "message": "cohort_size 12 is below minimum_cohort 20",
      "framework_calls": [
       {
@@ -3163,7 +3164,7 @@
        "method": "POST",
        "path": "/api/v1/governance/restrictions:probe",
        "status": 200,
-       "ms": 5.17,
+       "ms": 4.72,
        "via": "app"
       }
      ]
@@ -3223,7 +3224,9 @@
     "/records/*/planner_sha256",
     "/records/*/request_id",
     "/records/*/obligations/0",
-    "/framework_calls/*/ms"
+    "/framework_calls/*/ms",
+    "/records/*/signing_key_id",
+    "/records/*/signature"
    ],
    "request": {
     "method": "GET",
@@ -3243,10 +3246,10 @@
      "chain_intact": true,
      "records": [
       {
-       "audit_id": "559995feaf7e49c4a8dae8098602f9c2",
-       "recorded_at": 1798437824,
+       "audit_id": "db8b945bb52b4fb2a43cf95b7c359dd2",
+       "recorded_at": 1798870580,
        "boundary": "before_send",
-       "request_id": "probe:uk-134:822fa3830806495397be7eee7487a62e",
+       "request_id": "probe:uk-134:211a2fe6da0f4581ae9584f83d6a7ad2",
        "requester_id": "demo-operator",
        "decision": "deny",
        "permitted": false,
@@ -3257,7 +3260,7 @@
         "age_band"
        ],
        "obligations": [
-        "record the decision, reason, and request id probe:uk-134:822fa3830806495397be7eee7487a62e in the audit log",
+        "record the decision, reason, and request id probe:uk-134:211a2fe6da0f4581ae9584f83d6a7ad2 in the audit log",
         "enforce at boundary before_send",
         "apply controls required by each hospital's national data protection law",
         "suppress results describing fewer than 20 subjects"
@@ -3270,17 +3273,20 @@
        "contribution_norm_after": null,
        "contribution_strategies": [],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
-       "previous_digest": "ac05a9adb80a5a2d8b8085ff90b4d42da0bcc6fc67ebef55ba6528ba3a155d2c",
-       "digest": "44f57b0c7cc909d5b2f50ca4c28b16092e37cbacb3537dd2f6ce37c30aefe0d5"
+       "noise_key_id": null,
+       "signing_key_id": "0eba62cea1bf29ed",
+       "previous_digest": "bd56e62204753722b152d23e1e39f561236054c418c285100c0cf885349890ea",
+       "digest": "b08aace370ba22dd71609a67346b747800f400cce3b3f7c2160cc7686db585c8",
+       "signature": "J0Bqeektm3PSHuVgGRfpwFQW5ttdljN+RyHhiqrEW7s8C6ct5qVzNzrTjHlTrQ7ZWbpAGRSz9WNDa6yPvX7CCw=="
       },
       {
-       "audit_id": "bdaa2dfb4ebe4658aa79d8daf991c0b5",
-       "recorded_at": 1798437824,
+       "audit_id": "310ec77d6cb140f0acb534ba1a4611eb",
+       "recorded_at": 1798870580,
        "boundary": "before_read",
-       "request_id": "probe:uk-134:36a493f99f974058a422b554c3e042b7",
+       "request_id": "probe:uk-134:670d9f97800d4a93a3ddd279728a5dde",
        "requester_id": "demo-operator",
        "decision": "narrow",
        "permitted": true,
@@ -3288,7 +3294,7 @@
        "filtering_score": 0.11666666666666665,
        "withheld_fields": [],
        "obligations": [
-        "record the decision, reason, and request id probe:uk-134:36a493f99f974058a422b554c3e042b7 in the audit log",
+        "record the decision, reason, and request id probe:uk-134:670d9f97800d4a93a3ddd279728a5dde in the audit log",
         "enforce at boundary before_read",
         "apply controls required by each hospital's national data protection law"
        ],
@@ -3298,11 +3304,14 @@
        "contribution_norm_after": null,
        "contribution_strategies": [],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
-       "previous_digest": "",
-       "digest": "ac05a9adb80a5a2d8b8085ff90b4d42da0bcc6fc67ebef55ba6528ba3a155d2c"
+       "noise_key_id": null,
+       "signing_key_id": "0eba62cea1bf29ed",
+       "previous_digest": "e2df36ed784c2a8b166d53c3c20f5df4268e6a46d3bbc2058154c444b8c4aba5",
+       "digest": "bd56e62204753722b152d23e1e39f561236054c418c285100c0cf885349890ea",
+       "signature": "RZ2YPITYVeLF64u+m9X2t2W+2Nh50xkNdn1N6kpmuthYstnMx6f3UhW/RUOQ7biUM79u8us9W34GlgjGD8xEAw=="
       }
      ],
      "framework_calls": [
@@ -3312,7 +3321,7 @@
        "method": "GET",
        "path": "/api/v1/governance/audit",
        "status": 200,
-       "ms": 2.28,
+       "ms": 2.27,
        "via": "app"
       }
      ]
@@ -3486,7 +3495,7 @@
        "method": "GET",
        "path": "/api/v1/federation/sites/summaries",
        "status": 200,
-       "ms": 10.12,
+       "ms": 9.57,
        "via": "app"
       }
      ]
@@ -3786,7 +3795,7 @@
        "method": "GET",
        "path": "/api/v1/site/model",
        "status": 200,
-       "ms": 3.72,
+       "ms": 3.02,
        "via": "app"
       }
      ]
@@ -3929,7 +3938,11 @@
     "/rounds/*/acceptances/*/round_id",
     "/rounds/training/*/acceptances/*/round_id",
     "/rounds/*/dispatch",
-    "/rounds/training/*/dispatch"
+    "/rounds/training/*/dispatch",
+    "/site_audits/*/signing_key_id",
+    "/site_audits/*/public_key",
+    "/coordinator_audit/signing_key_id",
+    "/coordinator_audit/public_key"
    ],
    "trim": {
     "items": 3,
@@ -3950,7 +3963,7 @@
     },
     "body": {
      "study_id": "stroke-triage-pilot",
-     "pilot_id": "api-20261228T060345Z-91dc57",
+     "pilot_id": "api-20270102T061621Z-85c2bf",
      "condition": {
       "condition_id": "suspected_stroke",
       "display_name": "Suspected stroke",
@@ -4010,19 +4023,19 @@
       "digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
       "status": "released",
       "parent_version": null,
-      "created_at": "2026-12-28T06:03:44.343187+00:00",
+      "created_at": "2027-01-02T06:16:20.488672+00:00",
       "release_decision": null
      },
      "rounds": {
       "analytics": {
-       "round_id": "api-20261228T060345Z-91dc57-analytics",
+       "round_id": "api-20270102T061621Z-85c2bf-analytics",
        "phase": "analytics",
        "model_version": "stroke-outcome-rule-v1",
        "model_artifact_digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
        "training_code_digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
-       "digest": "fnv1a:5d29656a550cd4dc",
+       "digest": "fnv1a:338083a7c8fcb3c8",
        "plan": {
-        "round_id": "api-20261228T060345Z-91dc57-analytics",
+        "round_id": "api-20270102T061621Z-85c2bf-analytics",
         "study_id": "stroke-triage-pilot",
         "phase": "analytics",
         "selected_sites": [
@@ -4040,13 +4053,13 @@
          "threshold": 3
         },
         "stop_reason": null,
-        "round_digest": "fnv1a:5d29656a550cd4dc"
+        "round_digest": "fnv1a:338083a7c8fcb3c8"
        },
        "results": [
         {
-         "round_id": "api-20261228T060345Z-91dc57-analytics",
+         "round_id": "api-20270102T061621Z-85c2bf-analytics",
          "site_id": "ch-245",
-         "job_digest": "fnv1a:5d29656a550cd4dc",
+         "job_digest": "fnv1a:338083a7c8fcb3c8",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4059,12 +4072,12 @@
           "label_coverage": 1.0,
           "outcome_rate": 0.6884422110552764
          },
-         "local_evidence_pointer": "site-local://ch-245/rounds/api-20261228T060345Z-91dc57-analytics/evidence"
+         "local_evidence_pointer": "site-local://ch-245/rounds/api-20270102T061621Z-85c2bf-analytics/evidence"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-analytics",
+         "round_id": "api-20270102T061621Z-85c2bf-analytics",
          "site_id": "it-002",
-         "job_digest": "fnv1a:5d29656a550cd4dc",
+         "job_digest": "fnv1a:338083a7c8fcb3c8",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4077,12 +4090,12 @@
           "label_coverage": 1.0,
           "outcome_rate": 0.5993150684931506
          },
-         "local_evidence_pointer": "site-local://it-002/rounds/api-20261228T060345Z-91dc57-analytics/evidence"
+         "local_evidence_pointer": "site-local://it-002/rounds/api-20270102T061621Z-85c2bf-analytics/evidence"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-analytics",
+         "round_id": "api-20270102T061621Z-85c2bf-analytics",
          "site_id": "uk-134",
-         "job_digest": "fnv1a:5d29656a550cd4dc",
+         "job_digest": "fnv1a:338083a7c8fcb3c8",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4095,11 +4108,11 @@
           "label_coverage": 1.0,
           "outcome_rate": 0.7977099236641222
          },
-         "local_evidence_pointer": "site-local://uk-134/rounds/api-20261228T060345Z-91dc57-analytics/evidence"
+         "local_evidence_pointer": "site-local://uk-134/rounds/api-20270102T061621Z-85c2bf-analytics/evidence"
         }
        ],
        "readiness": {
-        "round_id": "api-20261228T060345Z-91dc57-analytics",
+        "round_id": "api-20270102T061621Z-85c2bf-analytics",
         "accepted_sites": [
          "ch-245",
          "it-002",
@@ -4118,7 +4131,7 @@
        "status": "collecting",
        "acceptances": [
         {
-         "round_id": "api-20261228T060345Z-91dc57-analytics",
+         "round_id": "api-20270102T061621Z-85c2bf-analytics",
          "site_id": "ch-245",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4126,7 +4139,7 @@
          "feature_contract_version": "stroke-triage-features-v3"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-analytics",
+         "round_id": "api-20270102T061621Z-85c2bf-analytics",
          "site_id": "it-002",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4134,7 +4147,7 @@
          "feature_contract_version": "stroke-triage-features-v3"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-analytics",
+         "round_id": "api-20270102T061621Z-85c2bf-analytics",
          "site_id": "uk-134",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4144,37 +4157,37 @@
        ],
        "dispatch": [
         {
-         "site_id": "it-002",
-         "step": "run",
-         "status_code": 200,
-         "ms": 38.58,
-         "outcome": "completed"
-        },
-        {
          "site_id": "ch-245",
          "step": "run",
          "status_code": 200,
-         "ms": 41.49,
+         "ms": 42.63,
          "outcome": "completed"
         },
         {
          "site_id": "uk-134",
          "step": "run",
          "status_code": 200,
-         "ms": 38.5,
+         "ms": 42.21,
+         "outcome": "completed"
+        },
+        {
+         "site_id": "it-002",
+         "step": "run",
+         "status_code": 200,
+         "ms": 43.96,
          "outcome": "completed"
         }
        ]
       },
       "evaluation": {
-       "round_id": "api-20261228T060345Z-91dc57-evaluation",
+       "round_id": "api-20270102T061621Z-85c2bf-evaluation",
        "phase": "evaluation",
        "model_version": "stroke-outcome-rule-v1",
        "model_artifact_digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
        "training_code_digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
-       "digest": "fnv1a:f2f231c6e68dd1dc",
+       "digest": "fnv1a:e11919197524c4f0",
        "plan": {
-        "round_id": "api-20261228T060345Z-91dc57-evaluation",
+        "round_id": "api-20270102T061621Z-85c2bf-evaluation",
         "study_id": "stroke-triage-pilot",
         "phase": "evaluation",
         "selected_sites": [
@@ -4192,13 +4205,13 @@
          "threshold": 3
         },
         "stop_reason": null,
-        "round_digest": "fnv1a:f2f231c6e68dd1dc"
+        "round_digest": "fnv1a:e11919197524c4f0"
        },
        "results": [
         {
-         "round_id": "api-20261228T060345Z-91dc57-evaluation",
+         "round_id": "api-20270102T061621Z-85c2bf-evaluation",
          "site_id": "ch-245",
-         "job_digest": "fnv1a:f2f231c6e68dd1dc",
+         "job_digest": "fnv1a:e11919197524c4f0",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4213,12 +4226,12 @@
           "subgroup_auc_gap": 0.03298577136333991,
           "log_loss": 0.48960233041952855
          },
-         "local_evidence_pointer": "site-local://ch-245/rounds/api-20261228T060345Z-91dc57-evaluation/evidence"
+         "local_evidence_pointer": "site-local://ch-245/rounds/api-20270102T061621Z-85c2bf-evaluation/evidence"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-evaluation",
+         "round_id": "api-20270102T061621Z-85c2bf-evaluation",
          "site_id": "it-002",
-         "job_digest": "fnv1a:f2f231c6e68dd1dc",
+         "job_digest": "fnv1a:e11919197524c4f0",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4233,12 +4246,12 @@
           "subgroup_auc_gap": 0.021132997582031576,
           "log_loss": 0.5189562055766382
          },
-         "local_evidence_pointer": "site-local://it-002/rounds/api-20261228T060345Z-91dc57-evaluation/evidence"
+         "local_evidence_pointer": "site-local://it-002/rounds/api-20270102T061621Z-85c2bf-evaluation/evidence"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-evaluation",
+         "round_id": "api-20270102T061621Z-85c2bf-evaluation",
          "site_id": "uk-134",
-         "job_digest": "fnv1a:f2f231c6e68dd1dc",
+         "job_digest": "fnv1a:e11919197524c4f0",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4253,11 +4266,11 @@
           "subgroup_auc_gap": 0.01468341846631327,
           "log_loss": 0.5383729433015968
          },
-         "local_evidence_pointer": "site-local://uk-134/rounds/api-20261228T060345Z-91dc57-evaluation/evidence"
+         "local_evidence_pointer": "site-local://uk-134/rounds/api-20270102T061621Z-85c2bf-evaluation/evidence"
         }
        ],
        "readiness": {
-        "round_id": "api-20261228T060345Z-91dc57-evaluation",
+        "round_id": "api-20270102T061621Z-85c2bf-evaluation",
         "accepted_sites": [
          "ch-245",
          "it-002",
@@ -4276,7 +4289,7 @@
        "status": "collecting",
        "acceptances": [
         {
-         "round_id": "api-20261228T060345Z-91dc57-evaluation",
+         "round_id": "api-20270102T061621Z-85c2bf-evaluation",
          "site_id": "ch-245",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4284,7 +4297,7 @@
          "feature_contract_version": "stroke-triage-features-v3"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-evaluation",
+         "round_id": "api-20270102T061621Z-85c2bf-evaluation",
          "site_id": "it-002",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4292,7 +4305,7 @@
          "feature_contract_version": "stroke-triage-features-v3"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-evaluation",
+         "round_id": "api-20270102T061621Z-85c2bf-evaluation",
          "site_id": "uk-134",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4302,38 +4315,38 @@
        ],
        "dispatch": [
         {
-         "site_id": "uk-134",
+         "site_id": "it-002",
          "step": "run",
          "status_code": 200,
-         "ms": 55.42,
+         "ms": 64.2,
          "outcome": "completed"
         },
         {
          "site_id": "ch-245",
          "step": "run",
          "status_code": 200,
-         "ms": 61.04,
+         "ms": 66.78,
          "outcome": "completed"
         },
         {
-         "site_id": "it-002",
+         "site_id": "uk-134",
          "step": "run",
          "status_code": 200,
-         "ms": 63.22,
+         "ms": 67.95,
          "outcome": "completed"
         }
        ]
       },
       "training": [
        {
-        "round_id": "api-20261228T060345Z-91dc57-training-1",
+        "round_id": "api-20270102T061621Z-85c2bf-training-1",
         "phase": "training",
         "model_version": "stroke-outcome-logreg-init",
         "model_artifact_digest": "sha256:aa3d97c86ae04f1598eba39e3224607034579ba621fd11c00eba4b11d4aaf974",
         "training_code_digest": "sha256:cf1c962b4001c40d2eddd2cd06a7f1144fcccd12f2011afd76f948997f8ba662",
-        "digest": "fnv1a:9ec09c606af67447",
+        "digest": "fnv1a:0a01a5ed72dd26db",
         "plan": {
-         "round_id": "api-20261228T060345Z-91dc57-training-1",
+         "round_id": "api-20270102T061621Z-85c2bf-training-1",
          "study_id": "stroke-triage-pilot",
          "phase": "training",
          "selected_sites": [
@@ -4351,13 +4364,13 @@
           "threshold": 3
          },
          "stop_reason": null,
-         "round_digest": "fnv1a:9ec09c606af67447"
+         "round_digest": "fnv1a:0a01a5ed72dd26db"
         },
         "results": [
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-1",
+          "round_id": "api-20270102T061621Z-85c2bf-training-1",
           "site_id": "ch-245",
-          "job_digest": "fnv1a:9ec09c606af67447",
+          "job_digest": "fnv1a:0a01a5ed72dd26db",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4369,12 +4382,12 @@
            "train_loss": 0.47885711271675885,
            "record_count": 199.0
           },
-          "local_evidence_pointer": "site-local://ch-245/rounds/api-20261228T060345Z-91dc57-training-1/evidence"
+          "local_evidence_pointer": "site-local://ch-245/rounds/api-20270102T061621Z-85c2bf-training-1/evidence"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-1",
+          "round_id": "api-20270102T061621Z-85c2bf-training-1",
           "site_id": "it-002",
-          "job_digest": "fnv1a:9ec09c606af67447",
+          "job_digest": "fnv1a:0a01a5ed72dd26db",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4386,12 +4399,12 @@
            "train_loss": 0.5085733094127751,
            "record_count": 292.0
           },
-          "local_evidence_pointer": "site-local://it-002/rounds/api-20261228T060345Z-91dc57-training-1/evidence"
+          "local_evidence_pointer": "site-local://it-002/rounds/api-20270102T061621Z-85c2bf-training-1/evidence"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-1",
+          "round_id": "api-20270102T061621Z-85c2bf-training-1",
           "site_id": "uk-134",
-          "job_digest": "fnv1a:9ec09c606af67447",
+          "job_digest": "fnv1a:0a01a5ed72dd26db",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4400,14 +4413,14 @@
           "update_digest": "sha256:877fb57f04340503a27831ccc96b0f300995ecbd16270ac13e2762e05fc62530",
           "metrics": {
            "start_loss": 0.6931471805599468,
-           "train_loss": 0.4415364670160477,
+           "train_loss": 0.44153646701604776,
            "record_count": 524.0
           },
-          "local_evidence_pointer": "site-local://uk-134/rounds/api-20261228T060345Z-91dc57-training-1/evidence"
+          "local_evidence_pointer": "site-local://uk-134/rounds/api-20270102T061621Z-85c2bf-training-1/evidence"
          }
         ],
         "readiness": {
-         "round_id": "api-20261228T060345Z-91dc57-training-1",
+         "round_id": "api-20270102T061621Z-85c2bf-training-1",
          "accepted_sites": [
           "ch-245",
           "it-002",
@@ -4426,7 +4439,7 @@
         "status": "collecting",
         "acceptances": [
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-1",
+          "round_id": "api-20270102T061621Z-85c2bf-training-1",
           "site_id": "ch-245",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4434,7 +4447,7 @@
           "feature_contract_version": "stroke-triage-features-v3"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-1",
+          "round_id": "api-20270102T061621Z-85c2bf-training-1",
           "site_id": "it-002",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4442,7 +4455,7 @@
           "feature_contract_version": "stroke-triage-features-v3"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-1",
+          "round_id": "api-20270102T061621Z-85c2bf-training-1",
           "site_id": "uk-134",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4452,38 +4465,38 @@
         ],
         "dispatch": [
          {
+          "site_id": "it-002",
+          "step": "run",
+          "status_code": 200,
+          "ms": 131.43,
+          "outcome": "completed"
+         },
+         {
           "site_id": "uk-134",
           "step": "run",
           "status_code": 200,
-          "ms": 111.67,
+          "ms": 130.45,
           "outcome": "completed"
          },
          {
           "site_id": "ch-245",
           "step": "run",
           "status_code": 200,
-          "ms": 119.97,
-          "outcome": "completed"
-         },
-         {
-          "site_id": "it-002",
-          "step": "run",
-          "status_code": 200,
-          "ms": 120.75,
+          "ms": 134.63,
           "outcome": "completed"
          }
         ],
-        "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-1"
+        "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-1"
        },
        {
-        "round_id": "api-20261228T060345Z-91dc57-training-2",
+        "round_id": "api-20270102T061621Z-85c2bf-training-2",
         "phase": "training",
-        "model_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-1",
+        "model_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-1",
         "model_artifact_digest": "sha256:ae9586dd59d018195458b106267fe66afb536051687fc839236b8fa48ffe20fa",
         "training_code_digest": "sha256:cf1c962b4001c40d2eddd2cd06a7f1144fcccd12f2011afd76f948997f8ba662",
-        "digest": "fnv1a:156f660e2da14631",
+        "digest": "fnv1a:c1da64947d842a71",
         "plan": {
-         "round_id": "api-20261228T060345Z-91dc57-training-2",
+         "round_id": "api-20270102T061621Z-85c2bf-training-2",
          "study_id": "stroke-triage-pilot",
          "phase": "training",
          "selected_sites": [
@@ -4501,13 +4514,13 @@
           "threshold": 3
          },
          "stop_reason": null,
-         "round_digest": "fnv1a:156f660e2da14631"
+         "round_digest": "fnv1a:c1da64947d842a71"
         },
         "results": [
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-2",
+          "round_id": "api-20270102T061621Z-85c2bf-training-2",
           "site_id": "ch-245",
-          "job_digest": "fnv1a:156f660e2da14631",
+          "job_digest": "fnv1a:c1da64947d842a71",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4519,12 +4532,12 @@
            "train_loss": 0.47470914270850384,
            "record_count": 199.0
           },
-          "local_evidence_pointer": "site-local://ch-245/rounds/api-20261228T060345Z-91dc57-training-2/evidence"
+          "local_evidence_pointer": "site-local://ch-245/rounds/api-20270102T061621Z-85c2bf-training-2/evidence"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-2",
+          "round_id": "api-20270102T061621Z-85c2bf-training-2",
           "site_id": "it-002",
-          "job_digest": "fnv1a:156f660e2da14631",
+          "job_digest": "fnv1a:c1da64947d842a71",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4532,16 +4545,16 @@
           "update_norm": 0.7653865892100221,
           "update_digest": "sha256:9bb4da260573e46756a8597e5be3dd3052a10b2623e4f5ac8ef52626fdfc6781",
           "metrics": {
-           "start_loss": 0.5665236960071542,
-           "train_loss": 0.5045093708422604,
+           "start_loss": 0.5665236960071544,
+           "train_loss": 0.5045093708422603,
            "record_count": 292.0
           },
-          "local_evidence_pointer": "site-local://it-002/rounds/api-20261228T060345Z-91dc57-training-2/evidence"
+          "local_evidence_pointer": "site-local://it-002/rounds/api-20270102T061621Z-85c2bf-training-2/evidence"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-2",
+          "round_id": "api-20270102T061621Z-85c2bf-training-2",
           "site_id": "uk-134",
-          "job_digest": "fnv1a:156f660e2da14631",
+          "job_digest": "fnv1a:c1da64947d842a71",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4553,11 +4566,11 @@
            "train_loss": 0.43534447046284047,
            "record_count": 524.0
           },
-          "local_evidence_pointer": "site-local://uk-134/rounds/api-20261228T060345Z-91dc57-training-2/evidence"
+          "local_evidence_pointer": "site-local://uk-134/rounds/api-20270102T061621Z-85c2bf-training-2/evidence"
          }
         ],
         "readiness": {
-         "round_id": "api-20261228T060345Z-91dc57-training-2",
+         "round_id": "api-20270102T061621Z-85c2bf-training-2",
          "accepted_sites": [
           "ch-245",
           "it-002",
@@ -4576,7 +4589,7 @@
         "status": "collecting",
         "acceptances": [
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-2",
+          "round_id": "api-20270102T061621Z-85c2bf-training-2",
           "site_id": "ch-245",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4584,7 +4597,7 @@
           "feature_contract_version": "stroke-triage-features-v3"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-2",
+          "round_id": "api-20270102T061621Z-85c2bf-training-2",
           "site_id": "it-002",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4592,7 +4605,7 @@
           "feature_contract_version": "stroke-triage-features-v3"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-2",
+          "round_id": "api-20270102T061621Z-85c2bf-training-2",
           "site_id": "uk-134",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4605,35 +4618,35 @@
           "site_id": "it-002",
           "step": "run",
           "status_code": 200,
-          "ms": 86.28,
+          "ms": 127.19,
           "outcome": "completed"
          },
          {
           "site_id": "ch-245",
           "step": "run",
           "status_code": 200,
-          "ms": 117.18,
+          "ms": 131.22,
           "outcome": "completed"
          },
          {
           "site_id": "uk-134",
           "step": "run",
           "status_code": 200,
-          "ms": 120.74,
+          "ms": 131.09,
           "outcome": "completed"
          }
         ],
-        "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-2"
+        "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-2"
        },
        {
-        "round_id": "api-20261228T060345Z-91dc57-training-3",
+        "round_id": "api-20270102T061621Z-85c2bf-training-3",
         "phase": "training",
-        "model_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-2",
+        "model_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-2",
         "model_artifact_digest": "sha256:a4f8d0ee7d135fa0f022c88527db955ab697f5d418fc44566eed4994006e0b6e",
         "training_code_digest": "sha256:cf1c962b4001c40d2eddd2cd06a7f1144fcccd12f2011afd76f948997f8ba662",
-        "digest": "fnv1a:53b666afc5c5cda9",
+        "digest": "fnv1a:ca62cc374dacd635",
         "plan": {
-         "round_id": "api-20261228T060345Z-91dc57-training-3",
+         "round_id": "api-20270102T061621Z-85c2bf-training-3",
          "study_id": "stroke-triage-pilot",
          "phase": "training",
          "selected_sites": [
@@ -4651,13 +4664,13 @@
           "threshold": 3
          },
          "stop_reason": null,
-         "round_digest": "fnv1a:53b666afc5c5cda9"
+         "round_digest": "fnv1a:ca62cc374dacd635"
         },
         "results": [
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-3",
+          "round_id": "api-20270102T061621Z-85c2bf-training-3",
           "site_id": "ch-245",
-          "job_digest": "fnv1a:53b666afc5c5cda9",
+          "job_digest": "fnv1a:ca62cc374dacd635",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4665,16 +4678,16 @@
           "update_norm": 0.4734522158301203,
           "update_digest": "sha256:be702748fc26f68cd1012a800d2f8daa961b6cb277c2944da0df89ec4a3bdba1",
           "metrics": {
-           "start_loss": 0.4957655745472494,
+           "start_loss": 0.4957655745472495,
            "train_loss": 0.4723369282927214,
            "record_count": 199.0
           },
-          "local_evidence_pointer": "site-local://ch-245/rounds/api-20261228T060345Z-91dc57-training-3/evidence"
+          "local_evidence_pointer": "site-local://ch-245/rounds/api-20270102T061621Z-85c2bf-training-3/evidence"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-3",
+          "round_id": "api-20270102T061621Z-85c2bf-training-3",
           "site_id": "it-002",
-          "job_digest": "fnv1a:53b666afc5c5cda9",
+          "job_digest": "fnv1a:ca62cc374dacd635",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4686,12 +4699,12 @@
            "train_loss": 0.5023013786678774,
            "record_count": 292.0
           },
-          "local_evidence_pointer": "site-local://it-002/rounds/api-20261228T060345Z-91dc57-training-3/evidence"
+          "local_evidence_pointer": "site-local://it-002/rounds/api-20270102T061621Z-85c2bf-training-3/evidence"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-3",
+          "round_id": "api-20270102T061621Z-85c2bf-training-3",
           "site_id": "uk-134",
-          "job_digest": "fnv1a:53b666afc5c5cda9",
+          "job_digest": "fnv1a:ca62cc374dacd635",
           "participation": "completed",
           "code_verified": true,
           "privacy_checks_passed": true,
@@ -4703,11 +4716,11 @@
            "train_loss": 0.4320619610922388,
            "record_count": 524.0
           },
-          "local_evidence_pointer": "site-local://uk-134/rounds/api-20261228T060345Z-91dc57-training-3/evidence"
+          "local_evidence_pointer": "site-local://uk-134/rounds/api-20270102T061621Z-85c2bf-training-3/evidence"
          }
         ],
         "readiness": {
-         "round_id": "api-20261228T060345Z-91dc57-training-3",
+         "round_id": "api-20270102T061621Z-85c2bf-training-3",
          "accepted_sites": [
           "ch-245",
           "it-002",
@@ -4726,7 +4739,7 @@
         "status": "collecting",
         "acceptances": [
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-3",
+          "round_id": "api-20270102T061621Z-85c2bf-training-3",
           "site_id": "ch-245",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4734,7 +4747,7 @@
           "feature_contract_version": "stroke-triage-features-v3"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-3",
+          "round_id": "api-20270102T061621Z-85c2bf-training-3",
           "site_id": "it-002",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4742,7 +4755,7 @@
           "feature_contract_version": "stroke-triage-features-v3"
          },
          {
-          "round_id": "api-20261228T060345Z-91dc57-training-3",
+          "round_id": "api-20270102T061621Z-85c2bf-training-3",
           "site_id": "uk-134",
           "accepted": true,
           "reason": "job verified and permitted by local governance",
@@ -4755,36 +4768,36 @@
           "site_id": "it-002",
           "step": "run",
           "status_code": 200,
-          "ms": 114.97,
-          "outcome": "completed"
-         },
-         {
-          "site_id": "uk-134",
-          "step": "run",
-          "status_code": 200,
-          "ms": 114.05,
+          "ms": 128.2,
           "outcome": "completed"
          },
          {
           "site_id": "ch-245",
           "step": "run",
           "status_code": 200,
-          "ms": 117.93,
+          "ms": 129.88,
+          "outcome": "completed"
+         },
+         {
+          "site_id": "uk-134",
+          "step": "run",
+          "status_code": 200,
+          "ms": 130.94,
           "outcome": "completed"
          }
         ],
-        "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-3"
+        "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-3"
        }
       ],
       "candidate_validation": {
-       "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+       "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
        "phase": "evaluation",
-       "model_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5",
+       "model_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5",
        "model_artifact_digest": "sha256:05237605cac4f2bcaa7579fa7f9e6d1e30e07ed2860f7a3228a6ecd0244cd2ff",
        "training_code_digest": "sha256:cf1c962b4001c40d2eddd2cd06a7f1144fcccd12f2011afd76f948997f8ba662",
-       "digest": "fnv1a:aaed4853a57144ef",
+       "digest": "fnv1a:7c8f8d85955c91f7",
        "plan": {
-        "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+        "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
         "study_id": "stroke-triage-pilot",
         "phase": "evaluation",
         "selected_sites": [
@@ -4802,13 +4815,13 @@
          "threshold": 3
         },
         "stop_reason": null,
-        "round_digest": "fnv1a:aaed4853a57144ef"
+        "round_digest": "fnv1a:7c8f8d85955c91f7"
        },
        "results": [
         {
-         "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+         "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
          "site_id": "ch-245",
-         "job_digest": "fnv1a:aaed4853a57144ef",
+         "job_digest": "fnv1a:7c8f8d85955c91f7",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4823,12 +4836,12 @@
           "subgroup_auc_gap": 0.05633244545915783,
           "log_loss": 0.49256247337099424
          },
-         "local_evidence_pointer": "site-local://ch-245/rounds/api-20261228T060345Z-91dc57-candidate-validation/evidence"
+         "local_evidence_pointer": "site-local://ch-245/rounds/api-20270102T061621Z-85c2bf-candidate-validation/evidence"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+         "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
          "site_id": "it-002",
-         "job_digest": "fnv1a:aaed4853a57144ef",
+         "job_digest": "fnv1a:7c8f8d85955c91f7",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4843,12 +4856,12 @@
           "subgroup_auc_gap": 0.00566149373611069,
           "log_loss": 0.5588721133727008
          },
-         "local_evidence_pointer": "site-local://it-002/rounds/api-20261228T060345Z-91dc57-candidate-validation/evidence"
+         "local_evidence_pointer": "site-local://it-002/rounds/api-20270102T061621Z-85c2bf-candidate-validation/evidence"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+         "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
          "site_id": "uk-134",
-         "job_digest": "fnv1a:aaed4853a57144ef",
+         "job_digest": "fnv1a:7c8f8d85955c91f7",
          "participation": "completed",
          "code_verified": true,
          "privacy_checks_passed": true,
@@ -4861,13 +4874,13 @@
           "sensitivity": 0.8827751196172249,
           "specificity": 0.330188679245283,
           "subgroup_auc_gap": 0.01913067373593691,
-          "log_loss": 0.4619806263649448
+          "log_loss": 0.46198062636494475
          },
-         "local_evidence_pointer": "site-local://uk-134/rounds/api-20261228T060345Z-91dc57-candidate-validation/evidence"
+         "local_evidence_pointer": "site-local://uk-134/rounds/api-20270102T061621Z-85c2bf-candidate-validation/evidence"
         }
        ],
        "readiness": {
-        "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+        "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
         "accepted_sites": [
          "ch-245",
          "it-002",
@@ -4886,7 +4899,7 @@
        "status": "collecting",
        "acceptances": [
         {
-         "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+         "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
          "site_id": "ch-245",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4894,7 +4907,7 @@
          "feature_contract_version": "stroke-triage-features-v3"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+         "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
          "site_id": "it-002",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4902,7 +4915,7 @@
          "feature_contract_version": "stroke-triage-features-v3"
         },
         {
-         "round_id": "api-20261228T060345Z-91dc57-candidate-validation",
+         "round_id": "api-20270102T061621Z-85c2bf-candidate-validation",
          "site_id": "uk-134",
          "accepted": true,
          "reason": "job verified and permitted by local governance",
@@ -4915,21 +4928,21 @@
          "site_id": "it-002",
          "step": "run",
          "status_code": 200,
-         "ms": 55.25,
-         "outcome": "completed"
-        },
-        {
-         "site_id": "uk-134",
-         "step": "run",
-         "status_code": 200,
-         "ms": 55.94,
+         "ms": 68.58,
          "outcome": "completed"
         },
         {
          "site_id": "ch-245",
          "step": "run",
          "status_code": 200,
-         "ms": 58.68,
+         "ms": 72.01,
+         "outcome": "completed"
+        },
+        {
+         "site_id": "uk-134",
+         "step": "run",
+         "status_code": 200,
+         "ms": 73.13,
          "outcome": "completed"
         }
        ]
@@ -4938,7 +4951,7 @@
      "training_curve": [
       {
        "round": 1,
-       "round_id": "api-20261228T060345Z-91dc57-training-1",
+       "round_id": "api-20270102T061621Z-85c2bf-training-1",
        "loss": 0.5161499333433959,
        "start_loss": 0.6931471805599467,
        "local_loss": 0.4681389955621422,
@@ -4954,14 +4967,14 @@
         "uk-134"
        ],
        "contributed_examples": 1015,
-       "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-1"
+       "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-1"
       },
       {
        "round": 2,
-       "round_id": "api-20261228T060345Z-91dc57-training-2",
-       "loss": 0.49955296532736865,
+       "round_id": "api-20270102T061621Z-85c2bf-training-2",
+       "loss": 0.4995529653273687,
        "start_loss": 0.5161499333433959,
-       "local_loss": 0.46295995882508445,
+       "local_loss": 0.4629599588250844,
        "update_norms": {
         "ch-245": 0.5987341614149108,
         "it-002": 0.7653865892100221,
@@ -4974,13 +4987,13 @@
         "uk-134"
        ],
        "contributed_examples": 1015,
-       "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-2"
+       "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-2"
       },
       {
        "round": 3,
-       "round_id": "api-20261228T060345Z-91dc57-training-3",
+       "round_id": "api-20270102T061621Z-85c2bf-training-3",
        "loss": 0.4970526201245551,
-       "start_loss": 0.49955296532736865,
+       "start_loss": 0.4995529653273687,
        "local_loss": 0.46016504326463537,
        "update_norms": {
         "ch-245": 0.4734522158301203,
@@ -4994,7 +5007,7 @@
         "uk-134"
        ],
        "contributed_examples": 1015,
-       "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-3"
+       "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-3"
       }
      ],
      "training_settings": {
@@ -5005,9 +5018,9 @@
       "initial_version": "stroke-outcome-logreg-init"
      },
      "candidate": {
-      "round_id": "api-20261228T060345Z-91dc57-training-5",
-      "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5",
-      "parent_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-4",
+      "round_id": "api-20270102T061621Z-85c2bf-training-5",
+      "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5",
+      "parent_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-4",
       "aggregation_method": "secure_aggregation",
       "contributing_sites": [
        "ch-245",
@@ -5023,23 +5036,23 @@
       "metrics": {
        "alerts_per_1000": 852.2167487684728,
        "auc": 0.7860978586124153,
-       "log_loss": 0.49585067736048033,
+       "log_loss": 0.4958506773604803,
        "sensitivity": 0.9224630151579996,
        "specificity": 0.31624934881173467,
        "subgroup_auc_gap": 0.022549542714234157
       },
-      "artifact_uri": "registry://models/stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5",
+      "artifact_uri": "registry://models/stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5",
       "artifact_digest": "sha256:05237605cac4f2bcaa7579fa7f9e6d1e30e07ed2860f7a3228a6ecd0244cd2ff",
-      "produced_at": 1798437826,
+      "produced_at": 1798870582,
       "status": "rejected"
      },
      "release": {
       "guard": {
-       "request_id": "api-20261228T060345Z-91dc57-training-5:release:stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5",
+       "request_id": "api-20270102T061621Z-85c2bf-training-5:release:stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5",
        "boundary": "before_release",
        "permitted": true,
        "plan": {
-        "request_id": "api-20261228T060345Z-91dc57-training-5:release:stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5",
+        "request_id": "api-20270102T061621Z-85c2bf-training-5:release:stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5",
         "boundary": "before_release",
         "assessment": {
          "requester_id": "stroke-consortium-release-committee",
@@ -5063,7 +5076,7 @@
         "decision": "narrow",
         "filtering_score": 0.45,
         "obligations": [
-         "record the decision, reason, and request id api-20261228T060345Z-91dc57-training-5:release:stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5 in the audit log",
+         "record the decision, reason, and request id api-20270102T061621Z-85c2bf-training-5:release:stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5 in the audit log",
          "enforce at boundary before_release",
          "apply controls required by each hospital's national data protection law"
         ],
@@ -5078,12 +5091,12 @@
        "transformed_fields": [
         "model_update"
        ],
-       "audit_id": "6e47828894264ff3b45fab3d12efc80e",
+       "audit_id": "5190c8fe165e46e59ebbd02346e7a177",
        "message": "permitted with restrictions"
       },
       "gates": {
-       "round_id": "api-20261228T060345Z-91dc57-training-5",
-       "candidate_version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-5",
+       "round_id": "api-20270102T061621Z-85c2bf-training-5",
+       "candidate_version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-5",
        "gate_results": [
         {
          "gate_id": "discrimination",
@@ -5117,7 +5130,7 @@
       "baseline_version": "stroke-outcome-rule-v1"
      },
      "baseline_metrics": {
-      "alerts_per_1000": 766.5024630541873,
+      "alerts_per_1000": 766.5024630541872,
       "auc": 0.777166770319355,
       "log_loss": 0.5232251212531047,
       "sensitivity": 0.8612031802500095,
@@ -5129,22 +5142,34 @@
       "uk-134": {
        "site_id": "uk-134",
        "chain_intact": true,
-       "record_count": 26
+       "record_count": 27,
+       "signed_count": 27,
+       "signing_key_id": "0eba62cea1bf29ed",
+       "public_key": "NlVjc5m+tMZ5KygZ/xmIY9A/Rixtvfw+q6j0ZPAHzRU="
       },
       "it-002": {
        "site_id": "it-002",
        "chain_intact": true,
-       "record_count": 24
+       "record_count": 25,
+       "signed_count": 25,
+       "signing_key_id": "a008e554560ac6e4",
+       "public_key": "Xwxtlu1TYFWjFsygScSppZnAlQCQ7TDU00M0RMuZlZM="
       },
       "ch-245": {
        "site_id": "ch-245",
        "chain_intact": true,
-       "record_count": 24
+       "record_count": 26,
+       "signed_count": 26,
+       "signing_key_id": "be6becb836b68d01",
+       "public_key": "O9+4ASxuWj70q0d/9rdGHptoLZZJ/sxwJVT9F49d7Zs="
       }
      },
      "coordinator_audit": {
       "chain_intact": true,
-      "record_count": 33
+      "record_count": 48,
+      "signed_count": 48,
+      "signing_key_id": "74982619ab4fbe86",
+      "public_key": "Sof9+j7jbX9khqSq0Jg2VEKeOh7Vs8aEoTVsT771t+E="
      },
      "notice": "The records are real, de-identified patient records from the International Stroke Trial, recruited in 1991-1996. They are used here to show how the framework works. The seed rule and the federated mod…",
      "dataset_notice": "Contains information from the International Stroke Trial database (version 2) (https://doi.org/10.7488/ds/104), made available under the ODC Attribution License (https://opendatacommons.org/licenses/b…",
@@ -5155,7 +5180,7 @@
        "method": "POST",
        "path": "/api/v1/federation/sites:refresh",
        "status": 200,
-       "ms": 9.74,
+       "ms": 6.89,
        "via": "app"
       },
       {
@@ -5164,7 +5189,7 @@
        "method": "GET",
        "path": "/api/v1/model-versions:released",
        "status": 200,
-       "ms": 1.81,
+       "ms": 1.61,
        "via": "app"
       },
       {
@@ -5173,7 +5198,7 @@
        "method": "GET",
        "path": "/api/v1/health",
        "status": 200,
-       "ms": 1.66,
+       "ms": 1.2,
        "via": "app"
       }
      ]
@@ -5230,11 +5255,13 @@
     ]
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan",
-    "federation round digest",
+    "federation job check",
     "governance restrict",
     "federation aggregate readiness",
     "federation model lifecycle",
+    "governance policy",
     "federation release evaluate"
    ]
   },
@@ -5297,7 +5324,7 @@
       "digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
       "status": "released",
       "parent_version": null,
-      "created_at": "2026-12-28T06:03:44.343187+00:00",
+      "created_at": "2027-01-02T06:16:20.488672+00:00",
       "release_decision": null
      },
      "models": [
@@ -5307,7 +5334,7 @@
        "digest": "sha256:04177e54a0c7c829a484a962f37eb0945a39f1ff7e5dc3319b266842fc3bd416",
        "status": "released",
        "parent_version": null,
-       "created_at": "2026-12-28T06:03:44.343187+00:00",
+       "created_at": "2027-01-02T06:16:20.488672+00:00",
        "release_decision": null
       },
       {
@@ -5316,16 +5343,16 @@
        "digest": "sha256:aa3d97c86ae04f1598eba39e3224607034579ba621fd11c00eba4b11d4aaf974",
        "status": "superseded",
        "parent_version": null,
-       "created_at": "2026-12-28T06:03:44.347883+00:00",
+       "created_at": "2027-01-02T06:16:20.493648+00:00",
        "release_decision": null
       },
       {
-       "version": "stroke-outcome-logreg+api-20261228T060345Z-91dc57-training-1",
+       "version": "stroke-outcome-logreg+api-20270102T061621Z-85c2bf-training-1",
        "kind": "logistic_regression",
        "digest": "sha256:ae9586dd59d018195458b106267fe66afb536051687fc839236b8fa48ffe20fa",
        "status": "superseded",
        "parent_version": "stroke-outcome-logreg-init",
-       "created_at": "2026-12-28T06:03:45.460770+00:00",
+       "created_at": "2027-01-02T06:16:21.601923+00:00",
        "release_decision": null
       }
      ],
@@ -5336,7 +5363,7 @@
        "method": "GET",
        "path": "/api/v1/model-versions",
        "status": 200,
-       "ms": 3.0,
+       "ms": 2.64,
        "via": "app"
       }
      ]
@@ -5638,16 +5665,7 @@
        "method": "GET",
        "path": "/api/v1/federation/sites/summaries",
        "status": 200,
-       "ms": 8.23,
-       "via": "app"
-      },
-      {
-       "service": "gma",
-       "site_id": null,
-       "method": "GET",
-       "path": "/api/v1/health",
-       "status": 200,
-       "ms": 5.89,
+       "ms": 7.38,
        "via": "app"
       },
       {
@@ -5656,7 +5674,16 @@
        "method": "GET",
        "path": "/api/v1/health",
        "status": 200,
-       "ms": 5.82,
+       "ms": 4.81,
+       "via": "app"
+      },
+      {
+       "service": "gma",
+       "site_id": null,
+       "method": "GET",
+       "path": "/api/v1/health",
+       "status": 200,
+       "ms": 6.0,
        "via": "app"
       },
       {
@@ -5665,7 +5692,7 @@
        "method": "GET",
        "path": "/api/v1/health",
        "status": 200,
-       "ms": 5.31,
+       "ms": 3.84,
        "via": "app"
       },
       {
@@ -5674,7 +5701,7 @@
        "method": "GET",
        "path": "/api/v1/health",
        "status": 200,
-       "ms": 3.77,
+       "ms": 2.94,
        "via": "app"
       }
      ]

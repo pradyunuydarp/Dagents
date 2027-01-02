@@ -46,6 +46,7 @@ from dagents.common.infrastructure.compose_apply import parse_env_file  # noqa: 
 
 from app.core.config import lma_token_variable, lma_url_variable  # noqa: E402
 from app.domain.dataset import JOINING_SITES, SITES  # noqa: E402
+from app.services.agents import agent_keys  # noqa: E402
 from tests.support import dagentsc_available  # noqa: E402
 from tests.test_network_mode import _AgentProcesses, http_call  # noqa: E402
 
@@ -361,6 +362,28 @@ class NetworkScriptDeployTests(unittest.TestCase):
         output = self.stop(process)
         self.assert_no_token_printed(output, entries)
         self.assertFalse(folder.exists(), "the script left the env file behind")
+
+    def test_each_agent_gets_its_own_lasting_keys_and_no_process_gets_the_secret(self) -> None:
+        secret = "a secret of at least thirty-two characters"
+        process = self.start("--deploy", environ=self.environ(HEALTHCARE_DEMO_AGENT_SECRET=secret))
+        entries = self.wait_for(process, "api")
+        for name, entry in entries.items():
+            self.assertNotIn(secret, json.dumps(entry["env"]), name)
+        folder = Path(entries["api"]["env"]["HEALTHCARE_DEMO_DEPLOY_ENV_DIR"])
+        joining = parse_env_file((folder / f"lma-{JOINING.site_id}.env").read_text(encoding="utf-8"))
+        expected = {"gma": entries["gma"]["env"], JOINING.site_id: joining}
+        expected.update({site_id: entries[f"lma-{site_id}"]["env"] for site_id in SITE_IDS})
+        seen: set[str] = set()
+        for agent, env in expected.items():
+            prefix = "GMA" if agent == "gma" else "LMA"
+            for key, value in agent_keys(secret, agent).items():
+                self.assertEqual(value, env[f"{prefix}_{key}"], agent)
+                seen.add(value)
+        self.assertEqual(2 * len(expected), len(seen))
+        for name in ("api", "core-service"):
+            self.assertFalse(seen & set(entries[name]["env"].values()), name)
+        output = self.stop(process)
+        self.assertFalse([value for value in (secret, *seen) if value in output])
 
     def test_deploy_implies_network_mode_and_refuses_the_agents_in_process(self) -> None:
         result = subprocess.run(

@@ -489,11 +489,12 @@ class RuntimeClassificationTests(unittest.TestCase):
         self.assertEqual(service.list_classifications(), [CLASSIFICATION])
 
 
+@unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
 class StrictClassificationRefusalTests(unittest.TestCase):
-    """Strict mode refuses a request before the planner runs, so these need no planner."""
+    """Strict mode is the default: the planner refuses a policy of the caller's, and the refusal is recorded."""
 
     def setUp(self) -> None:
-        self.service = GovernanceService(registry=registry_with(CLASSIFICATION), strict_classifications=True)
+        self.service = GovernanceService(registry=registry_with(CLASSIFICATION))
 
     def test_a_differing_inline_classification_is_refused(self) -> None:
         for call in (
@@ -503,7 +504,9 @@ class StrictClassificationRefusalTests(unittest.TestCase):
             with self.assertRaises(ClassificationConflict) as caught:
                 call()
             self.assertIn("stroke-triage-v1", str(caught.exception))
-        self.assertEqual(self.service.audit_record_count(), 0)
+        # plan() is a preview and records nothing; enforce() records its refusal.
+        [record] = self.service.recent_audit()
+        self.assertEqual(("policy_check", "deny", False), (record.boundary, record.decision, record.permitted))
 
     def test_an_unknown_classification_id_is_refused(self) -> None:
         """Otherwise a caller could choose a new id and send any policy it likes."""
@@ -511,10 +514,9 @@ class StrictClassificationRefusalTests(unittest.TestCase):
         with self.assertRaises(ClassificationConflict) as caught:
             self.service.enforce(request_for(classification=unknown), RECORDS)
         self.assertIn("made-up", str(caught.exception))
-        self.assertEqual(self.service.audit_record_count(), 0)
+        self.assertEqual(["policy_check"], [record.boundary for record in self.service.recent_audit()])
 
-    def test_strict_mode_is_off_by_default(self) -> None:
-        self.assertFalse(GovernanceService(registry=registry_with(CLASSIFICATION)).strict_classifications)
+    def test_strict_mode_is_on_by_default(self) -> None:
         self.assertTrue(self.service.strict_classifications)
 
 
@@ -535,8 +537,8 @@ class StrictClassificationTests(unittest.TestCase):
         self.assertTrue(service.enforce(request_for(), RECORDS).permitted)
 
     def test_without_strict_mode_the_inline_classification_is_used(self) -> None:
-        """Today's behaviour, kept for agents with no site or condition pack."""
-        service = GovernanceService(registry=registry_with(CLASSIFICATION))
+        """An agent for local experiments can turn strict mode off."""
+        service = GovernanceService(registry=registry_with(CLASSIFICATION), strict_classifications=False)
         decision = service.enforce(request_for(request_id="low", classification=ALL_LOW), RECORDS)
         self.assertEqual(decision.plan.decision, "permit")
 

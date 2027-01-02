@@ -86,7 +86,8 @@ class OutcomeRateReleaseTests(unittest.TestCase):
         consortium, site_id = self.consortium_with(25)
         governance = built_demo(consortium)[f"lma:{site_id}"].state.site.governance
         hospital = consortium.hospital(site_id)
-        real = governance.plan
+        planner = governance.guard._planner  # noqa: SLF001 - the Guard asks it for every decision
+        real = planner.plan
 
         def denied(request):
             plan = real(request)
@@ -94,7 +95,7 @@ class OutcomeRateReleaseTests(unittest.TestCase):
                 {**plan.model_dump(mode="json"), "decision": "deny", "violations": ["declared purpose is not approved"]}
             )
 
-        with mock.patch.object(governance, "plan", side_effect=denied):
+        with mock.patch.object(planner, "plan", side_effect=denied):
             summary = hospital.summary()
         self.assertIsNone(summary["outcome_rate"])
         self.assertEqual("denied", summary["outcome_rate_status"])
@@ -110,14 +111,16 @@ class OutcomeRateReleaseTests(unittest.TestCase):
                 metrics = site.profile_metrics(hospital.records())
                 self.assertEqual(expected, "label_rate" in metrics, metrics)
 
-    def test_asking_the_planner_writes_no_audit_record(self) -> None:
-        # Page views call summary() often; they must not grow the audit chain.
+    def test_the_decision_is_recorded_once_however_often_the_page_is_viewed(self) -> None:
+        # The rate leaves the hospital, so its decision is in the chain. Page views must not grow it.
         consortium, site_id = self.consortium_with(25)
         hospital = consortium.hospital(site_id)
         before = len(hospital.audit_trail(500)["records"])
         for _ in range(3):
             hospital.summary()
-        self.assertEqual(before, len(hospital.audit_trail(500)["records"]))
+        records = hospital.audit_trail(500)["records"]
+        self.assertEqual(before + 1, len(records))
+        self.assertEqual(("before_send", True), (records[0]["boundary"], records[0]["permitted"]))
 
     def test_without_a_planner_no_rate_is_reported(self) -> None:
         consortium, site_id = self.consortium_with(25)

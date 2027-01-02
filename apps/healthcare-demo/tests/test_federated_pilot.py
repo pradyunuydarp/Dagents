@@ -72,6 +72,9 @@ CLIP_BOUND = 1.0
 SITE_SIZES = {site.site_id: site.expected_rows for site in SITES}
 SITE_IDS = [site.site_id for site in SITES]
 
+#: What an audit chain's summary holds, and never a record.
+AUDIT_SUMMARY = {"chain_intact", "record_count", "signed_count", "signing_key_id", "public_key"}
+
 #: One gate the federated candidate clears, so the planner decides ``release``.
 LENIENT_GATES = [
     ReleaseGate(gate_id="discrimination", metric="auc", comparison=GateComparison(kind="at_least", value=0.5))
@@ -316,7 +319,7 @@ class PilotTests(unittest.TestCase):
             audit = self.demo.hospital(site_id).audit_trail(limit=500)
             self.assertTrue(audit["chain_intact"], site_id)
             boundaries = [record["boundary"] for record in audit["records"]]
-            self.assertEqual(rounds * 3, len(boundaries), "three Guard decisions per round")
+            self.assertEqual(rounds * 3 + 1, len(boundaries), "three Guard decisions per round, and the outcome rate's")
             self.assertEqual({"before_train", "before_read", "before_send"}, set(boundaries))
         self.assertTrue(self.report["coordinator_audit"]["chain_intact"])
 
@@ -325,16 +328,18 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(SITE_IDS, list(self.report["site_audits"]))
         rounds = len(_rounds(self.report))
         for site_id, summary in self.report["site_audits"].items():
-            self.assertEqual({"site_id", "chain_intact", "record_count"}, set(summary), site_id)
+            self.assertEqual({"site_id", *AUDIT_SUMMARY}, set(summary), site_id)
             self.assertEqual(site_id, summary["site_id"])
             self.assertIs(True, summary["chain_intact"])
-            self.assertEqual(rounds * 3, summary["record_count"], "the count is not capped at a page of records")
-        self.assertEqual({"chain_intact", "record_count"}, set(self.report["coordinator_audit"]))
+            self.assertEqual(summary["record_count"], summary["signed_count"])
+            self.assertEqual(rounds * 3 + 1, summary["record_count"], "the count is not capped at a page of records")
+        self.assertEqual(AUDIT_SUMMARY, set(self.report["coordinator_audit"]))
         # Each round's plan; its readiness when the results are in and again before they are combined
-        # (the analytics round is not aggregated); each training round's candidate; the two models the
+        # (the analytics round is not aggregated); each training round's candidate and the update each
+        # hospital stored for it; the two models the
         # app registers; and the release's Guard, gates and verdict.
         training = len(self.report["rounds"]["training"])
-        expected = rounds + (2 * rounds - 1) + training + 2 + 3
+        expected = rounds + (2 * rounds - 1) + training * (1 + len(SITE_IDS)) + 2 + 3
         self.assertEqual(expected, self.report["coordinator_audit"]["record_count"])
         text = json.dumps(self.report)
         for site_id in SITE_IDS:
@@ -700,6 +705,10 @@ class ApprovalTests(DemoCase):
         self.assertEqual("candidate", report["candidate"]["status"])
         self.assertEqual(SEED_VERSION, demo.overview.model_in_use()["version"], "a passing candidate is not yet released")
 
+        with self.assertRaises(AgentError) as operator:
+            demo.agents.gma().approve(version)
+        self.assertEqual(409, operator.exception.status)
+        self.assertIn("a token that names the approver", operator.exception.detail)
         approved = demo.overview.approve(version)
         self.assertEqual("released", approved["released"]["status"])
         self.assertEqual(APPROVER_NAME, approved["released"]["release_decision"]["approval"]["approved_by"])

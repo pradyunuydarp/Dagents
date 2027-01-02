@@ -660,12 +660,12 @@ class PostgresUpdateStore:
     def put(self, record: RoundRecord, site_id: str, upload: UpdateUpload, kind: ModelKind) -> UpdateReceipt:
         """Check one site's upload against the round, store it, and return its digest.
 
-        Params as :meth:`InMemoryUpdateStore.put`. Raises :class:`NotSelected`
-        and :class:`RoundConflict` for the checks in
+        Params as :meth:`InMemoryUpdateStore.put`. Raises
+        :class:`RoundConflict` for the checks in
         ``dagents/gma/infrastructure/update_store.py``, before anything is
         written.
         """
-        vector, digest = checked_update(record, site_id, upload, kind)
+        vector, digest = checked_update(record, upload, kind)
         round_id = record.manifest.round_id
         value = json_parameter(vector, f"the update of site {site_id} for round {round_id}")
         received_at = float(self._clock())

@@ -100,6 +100,14 @@ def upload_body() -> dict[str, Any]:
     return UpdateUpload(job_digest="fnv1a:0123456789abcdef", update=dict(UPDATE)).model_dump(mode="json")
 
 
+def release_body() -> dict[str, Any]:
+    return {
+        "candidate_version": "v2",
+        "condition_id": "a-condition",
+        "release_requester": {"requester_id": "committee", "requester_kind": "human"},
+    }
+
+
 def round_writes() -> list[tuple[str, str, dict[str, Any], int]]:
     """One request per round write route: method, path, body, and the status it gets once recovery is done.
 
@@ -114,7 +122,7 @@ def round_writes() -> list[tuple[str, str, dict[str, Any], int]]:
             ("POST", f"{prefix}/federation/rounds/{UNKNOWN}/results", result_body(UNKNOWN), 404),
             ("POST", f"{prefix}/federation/rounds/{UNKNOWN}:aggregate", {}, 404),
             ("POST", f"{prefix}/federation/rounds/{UNKNOWN}:discard", {"reason": "a test gives it up"}, 404),
-            ("POST", f"{prefix}/federation/rounds/{UNKNOWN}:evaluate-release", {"candidate_version": "v2"}, 404),
+            ("POST", f"{prefix}/federation/rounds/{UNKNOWN}:evaluate-release", release_body(), 404),
             ("PUT", f"{prefix}/federation/rounds/{UNKNOWN}/updates/hospital-a", upload_body(), 404),
         ]
     return requests

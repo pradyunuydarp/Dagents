@@ -28,6 +28,7 @@ from dagents.common.application.federation_worker import (
     UpdateChannel,
 )
 from dagents.common.application.governance_service import GovernanceService
+from dagents.common.application.noise import NoiseKey
 from dagents.common.domain.federation import (
     AggregationMethod,
     AggregationReadiness,
@@ -38,7 +39,7 @@ from dagents.common.domain.federation import (
     SiteResult,
 )
 from dagents.common.domain.governance import DataClassification
-from dagents.common.infrastructure.dagents_runner import evaluate_aggregation_readiness
+from dagents.common.infrastructure.dagents_runner import evaluate_aggregation_readiness, round_digest
 from dagents.tests.test_governance import dagentsc_available
 
 SITES = ("site-a", "site-b", "site-c")
@@ -150,7 +151,7 @@ def build_job(manifest: RoundManifest, site_id: str = "site-a") -> FederatedJob:
         round_id=manifest.round_id,
         site_id=site_id,
         manifest=manifest,
-        manifest_digest="fnv1a:test",
+        manifest_digest=str(round_digest(manifest.model_dump(mode="json"))["round_digest"]),
         task="train",
     )
 
@@ -304,12 +305,21 @@ class WorkerUpdateTests(unittest.TestCase):
         first = RecordingChannel()
         second = RecordingChannel()
         small = {"w.reading": 0.3, "w.group": -0.4}
-        result = build_worker(runner=UpdateRunner(small), update_channel=first).execute(build_job(manifest))
-        build_worker(runner=UpdateRunner(small), update_channel=second).execute(build_job(manifest))
+        key, third = NoiseKey(b"n" * 32), RecordingChannel()
+        result = None
+        for channel, noise in ((second, key), (third, None), (first, key)):
+            governance = GovernanceService(noise=noise)
+            governance.register_classification(CLASSIFICATION)
+            result = build_worker(
+                governance=governance, runner=UpdateRunner(small), update_channel=channel
+            ).execute(build_job(manifest))
+            [sent] = [record for record in governance.recent_audit() if record.boundary == "before_send"]
+            self.assertEqual(16, len(sent.noise_key_id))
 
         self.assertEqual(result.participation, "completed")
         noised = first.calls[0][2]
-        self.assertEqual(noised, second.calls[0][2])
+        self.assertEqual(noised, second.calls[0][2], "the same key gives an auditor the same noise")
+        self.assertNotEqual(noised, third.calls[0][2], "without the key nobody can compute the noise")
         self.assertNotEqual(noised, small)
         self.assertAlmostEqual(result.update_norm, math.hypot(*noised.values()))
 
@@ -667,21 +677,10 @@ class DomainContractTests(unittest.TestCase):
         self.assertIsNone(SiteResult(**result).update_norm)
         self.assertIsNone(AggregationMethod(kind="fedprox").mu)
 
-    def test_the_release_request_keeps_the_bare_flow_and_adds_the_round_flow(self) -> None:
+    def test_the_release_request_takes_no_gates_or_metrics_of_its_own(self) -> None:
         from dagents.common.domain.federation import ReleaseEvaluationRequest
 
-        bare = ReleaseEvaluationRequest.model_validate(
-            {
-                "gates": [{"gate_id": "g", "metric": "auc", "comparison": {"kind": "at_least", "value": 0.8}}],
-                "candidate_version": "v+r",
-                "candidate_metrics": {"auc": 0.9},
-            }
-        )
-        self.assertIsNone(bare.condition_id)
-        self.assertIsNone(bare.metrics_from_round)
-        self.assertIsNone(bare.release_requester)
-        rounds = ReleaseEvaluationRequest.model_validate(
-            {
+        body = {
                 "candidate_version": "toy-linear+training-5",
                 "condition_id": "toy_condition",
                 "metrics_from_round": "validation",
@@ -690,9 +689,14 @@ class DomainContractTests(unittest.TestCase):
                 "rollback_version": "toy-threshold-v1",
                 "release_requester": {"requester_id": "committee", "requester_kind": "human"},
                 "declared_purpose": "toy_research",
-            }
-        )
-        self.assertEqual(rounds.gates, [])
+        }
+        for extra in ({"gates": []}, {"candidate_metrics": {"auc": 0.9}}, {"baseline_metrics": {"auc": 0.8}}):
+            with self.subTest(extra=sorted(extra)), self.assertRaises(ValidationError):
+                ReleaseEvaluationRequest.model_validate({**body, **extra})
+        for missing in ("condition_id", "release_requester"):
+            with self.subTest(missing=missing), self.assertRaises(ValidationError):
+                ReleaseEvaluationRequest.model_validate({key: value for key, value in body.items() if key != missing})
+        rounds = ReleaseEvaluationRequest.model_validate(body)
         self.assertEqual(rounds.release_requester.requester_kind, "human")
 
     def test_model_versions_leave_parameters_out_unless_asked(self) -> None:

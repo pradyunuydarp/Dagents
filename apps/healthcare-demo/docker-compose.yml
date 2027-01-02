@@ -94,6 +94,7 @@ services:
     environment:
       SUPABASE_DB_URL: *database-url
       HEALTHCARE_DEMO_DATABASE_URL: *database-url
+      HEALTHCARE_DEMO_AGENT_SECRET: ${HEALTHCARE_DEMO_AGENT_SECRET:-}
       HEALTHCARE_DEMO_GMA_PORT: ${HEALTHCARE_DEMO_GMA_PORT:?run with --env-file apps/healthcare-demo/env/.env.healthcare-demo}
       HEALTHCARE_DEMO_LMA_UK_134_PORT: ${HEALTHCARE_DEMO_LMA_UK_134_PORT:?run with --env-file apps/healthcare-demo/env/.env.healthcare-demo}
       HEALTHCARE_DEMO_LMA_IT_002_PORT: ${HEALTHCARE_DEMO_LMA_IT_002_PORT:?run with --env-file apps/healthcare-demo/env/.env.healthcare-demo}

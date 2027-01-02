@@ -91,6 +91,8 @@ from dagents.lma.app_factory import create_app as create_lma
 from dagents.lma.config import Settings as LmaSettings
 from dagents.tests.fixtures.gma_fixtures import (
     ADMIN_TOKEN,
+    APPROVER_NAME,
+    APPROVER_TOKEN,
     COORDINATOR_TOKENS,
     INITIAL_VERSION,
     SITE_TOKENS,
@@ -231,7 +233,7 @@ def run_study(network: AgentNetwork, prefix: str, *, before: Callable[[str, Outc
         step("evaluate-release")
         outcome.release = gma.evaluate_release(outcome.training_ids[-1], release_request(prefix, outcome))
         step("approve")
-        outcome.approval = gma.approve(version)
+        outcome.approval = network.gma(APPROVER_TOKEN).approve(version)
         outcome.final_rounds = {round_id: gma.get_round(round_id) for round_id in outcome.rounds}
         for name in [THRESHOLD_VERSION, INITIAL_VERSION, *(outcome.candidates[r].candidate_version for r in outcome.training_ids)]:
             outcome.versions[name] = gma.get_model_version(name)
@@ -426,9 +428,11 @@ class Shared:
             # The coordinator chain holds each decision once: every round's plan and its readiness
             # (when the results are in, and again before they are combined), two registered models,
             # each training round's candidate, the release's Guard, gates and verdict, and the approval.
+            # It also holds each update a site uploaded, and the refusal of the late result.
             audit = self.outcome.coordinator_audit
             assert audit is not None
             expected = 3 * len(self.outcome.rounds) + 2 + len(self.outcome.training_ids) + 3 + 1
+            expected += len(SITES) * len(self.outcome.training_ids) + 1
             self.assertEqual((audit.chain_intact, audit.record_count), (True, expected))
 
         def test_each_site_uses_and_evaluates_the_released_model(self) -> None:
@@ -464,8 +468,9 @@ class Shared:
                     self.assertEqual(entry.summary.label_rate_status, "released")
                     self.assertTrue(entry.audit.chain_intact)
                     # Three Guard decisions per job (before_train, before_read and
-                    # before_send) and one for the staff's probe.
-                    self.assertEqual(entry.audit.record_count, 3 * len(self.outcome.rounds) + 1)
+                    # before_send), one for the staff's probe and one for
+                    # the label rate in the summary.
+                    self.assertEqual(entry.audit.record_count, 3 * len(self.outcome.rounds) + 2)
                     counts.add(entry.audit.record_count)
             self.assertEqual(len(counts), 1)
 
@@ -605,6 +610,7 @@ def study_gma_settings(**extra: Any) -> GmaSettings:
     return GmaSettings(
         engine="http",
         admin_token=ADMIN_TOKEN,
+        approver_tokens={APPROVER_NAME: APPROVER_TOKEN},
         site_tokens={site: SITE_TOKENS[site] for site in SITES},
         lma_tokens={site: COORDINATOR_TOKENS[site] for site in SITES},
         allow_source_reads=False,
@@ -893,6 +899,7 @@ def start_over_http(
         "GMA_EXTENSIONS": EXTENSION,
         "GMA_SITE_ENDPOINTS": _site_map(lma_urls),
         "GMA_ADMIN_TOKEN": ADMIN_TOKEN,
+        "GMA_APPROVER_TOKENS": _site_map({APPROVER_NAME: APPROVER_TOKEN}),
         "GMA_SITE_TOKENS": _site_map({site: SITE_TOKENS[site] for site in SITES}),
         "GMA_LMA_TOKENS": _site_map({site: COORDINATOR_TOKENS[site] for site in SITES}),
         "GMA_ALLOW_SOURCE_READS": "0",

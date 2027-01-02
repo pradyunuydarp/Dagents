@@ -849,7 +849,7 @@ class UpdateReceipt(DagentsModel):
 ModelStatus = Literal["candidate", "released", "rejected", "superseded"]
 
 #: Where the metrics behind a release decision came from: the stored
-#: aggregates of the study's own rounds, or numbers the caller sent.
+#: aggregates of rounds whose sites the GMA called itself, or results callers posted.
 MetricsSource = Literal["rounds", "request"]
 
 #: Why the model lifecycle rule refused an event. The planner's
@@ -865,6 +865,9 @@ LifecycleRefusal = Literal[
     "gates_decided",
     "guard_denied",
     "metrics_not_from_rounds",
+    "approver_not_named",
+    "requester_not_recorded",
+    "approver_is_requester",
     "baseline_changed",
     "decision_differs",
 ]
@@ -907,8 +910,16 @@ class ModelReleaseDecision(DagentsModel):
         default=None,
         description=(
             "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine "
-            "collected from the sites, `request` when they read metrics a caller sent or posted. Only `rounds` can "
+            "collected from the sites, `request` when they read results a caller posted. Only `rounds` can "
             "lead to an approval. Null for an older decision."
+        ),
+    )
+    requester_id: str | None = Field(
+        default=None,
+        description=(
+            "Who asked for the release: the `requester_id` of the request's `release_requester`. The person who "
+            "approves must be someone else. Null for a decision stored before this was recorded; a named approver "
+            "cannot approve such a decision."
         ),
     )
     decided_at: str | None = Field(default=None, description="When the decision was stored, in ISO 8601. Set by the store.")
@@ -1014,70 +1025,55 @@ class RoundRecoveryVerdict(DagentsModel):
 class ReleaseEvaluationRequest(DagentsModel):
     """A request to decide on a round's candidate.
 
-    Two flows use it:
-
-    - **Round flow**: ``condition_id`` names a condition pack. The GMA reads
-      the gates from the pack, the candidate's metrics from
-      ``metrics_from_round`` and the baseline from ``baseline_from_round``,
-      and runs the ``before_release`` Guard for ``release_requester`` before
-      the gates. Gates in the body are refused.
-    - **Bare flow**: no ``condition_id``. The GMA evaluates ``gates`` against
-      ``candidate_metrics`` and ``baseline_metrics`` as sent, and runs no Guard.
+    ``condition_id`` names a condition pack. The GMA reads the gates from the
+    pack, the candidate's metrics from ``metrics_from_round`` and the baseline
+    from ``baseline_from_round``, and runs the ``before_release`` Guard for
+    ``release_requester`` before the gates. A caller cannot send gates or
+    metrics: an unknown key is refused.
     """
 
-    gates: list[ReleaseGate] = Field(
-        default_factory=list,
-        description=(
-            "Bare flow only: the gates to evaluate, in order, usually a condition pack's `release_gates`. With "
-            "no gates the decision is `release`."
-        ),
-    )
+    model_config = ConfigDict(extra="forbid")
+
     candidate_version: str = Field(
         description=(
             "The candidate's version, as `POST /api/v1/federation/rounds/{round_id}:aggregate` returned it. "
-            "When the round holds a candidate, the two must be equal, or the GMA answers 409."
+            "It must be the candidate the round produced, or the GMA answers 409."
         )
     )
-    candidate_metrics: dict[str, float] = Field(
-        default_factory=dict,
-        description="Bare flow only: the candidate's measured metrics, by name. The gates read these values as sent.",
+    condition_id: str = Field(
+        description="The condition pack whose gates, classification and purposes apply. It must be the round's condition."
     )
-    baseline_metrics: dict[str, float] = Field(
-        default_factory=dict,
-        description="Bare flow only: the released model's metrics, by name. Only `improves_on_baseline` gates read them.",
+    release_requester: Requester = Field(
+        description=(
+            "Who asks for the release, as the `before_release` Guard assesses them. Their `requester_id` is stored "
+            "with the decision, and the same person cannot approve the release."
+        )
     )
-    rollback_version: str | None = Field(
+    declared_purpose: str | None = Field(
         default=None,
-        description="The version to keep using if the candidate is not released. Default: the round's `model_version`.",
-    )
-    condition_id: str | None = Field(
-        default=None,
-        description="Round flow: the condition pack whose gates, classification and purposes apply. Null for the bare flow.",
+        description="Why the release is wanted. It must be one of the condition pack's approved purposes.",
     )
     metrics_from_round: str | None = Field(
         default=None,
         description=(
-            "Round flow: the round whose stored aggregate holds the candidate's metrics, usually a validation "
-            "round. A round that was not aggregated gives no metrics, so every gate is `not_evaluated`."
+            "The round whose stored aggregate holds the candidate's metrics, usually a validation round. A round "
+            "that was not aggregated gives no metrics, so every gate is `not_evaluated`."
         ),
     )
     baseline_from_round: str | None = Field(
         default=None,
-        description="Round flow: the round whose stored aggregate holds the released model's metrics, usually an evaluation round.",
+        description="The round whose stored aggregate holds the released model's metrics, usually an evaluation round.",
     )
     change_from_version: str | None = Field(
         default=None,
         description=(
-            "Round flow: the version the release Guard measures the candidate's change from. The Guard's "
-            "payload is the model kind's `parameter_change` between the two."
+            "The version the release Guard measures the candidate's change from. The Guard's payload is the model "
+            "kind's `parameter_change` between the two."
         ),
     )
-    release_requester: Requester | None = Field(
-        default=None, description="Round flow: who asks for the release, as the `before_release` Guard assesses them."
-    )
-    declared_purpose: str | None = Field(
+    rollback_version: str | None = Field(
         default=None,
-        description="Round flow: why the release is wanted. It must be one of the condition pack's approved purposes.",
+        description="The version to keep using if the candidate is not released. Default: the round's `model_version`.",
     )
 
 
@@ -1113,9 +1109,7 @@ class ReleaseEvaluation(DagentsModel):
     """The GMA's answer to a release evaluation."""
 
     decision: ReleaseDecision = Field(description="The release gates' decision. It is also saved in the round's `decision` field.")
-    guard: ReleaseGuardCheck | None = Field(
-        default=None, description="The `before_release` Guard's decision. Null in the bare flow, which runs no Guard."
-    )
+    guard: ReleaseGuardCheck = Field(description="The `before_release` Guard's decision.")
     candidate_status: ModelStatus | None = Field(
         default=None,
         description="The candidate's status in the model registry after the decision. Null when the registry does not hold the candidate.",
@@ -1123,9 +1117,8 @@ class ReleaseEvaluation(DagentsModel):
     metrics_source: MetricsSource = Field(
         description=(
             "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine "
-            "collected from the sites. `request` when they read metrics from the body (the bare flow), or "
-            "aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead "
-            "to an approval."
+            "collected from the sites. `request` when they read aggregates of rounds whose results callers posted "
+            "(a GMA on the simulator). Only `rounds` can lead to an approval."
         )
     )
     baseline_version: str | None = Field(

@@ -583,7 +583,7 @@
      },
      "plan_token": "plan-7a989362f8d0",
      "config_digest": "7a989362f8d032dec7ab01062f7361c2ef738fb38ea6215db9d8620164ec8cd4",
-     "created_at": 1798439160
+     "created_at": 1798870523
     },
     "trimmed": []
    },
@@ -624,7 +624,7 @@
      },
      "plan_token": "plan-bafb345eb050",
      "config_digest": "bafb345eb050a5eee8163cd680d67ce53ef468e94485263fd6a77d5d63e4f4b2",
-     "created_at": 1798439160
+     "created_at": 1798870523
     },
     "trimmed": []
    },
@@ -878,7 +878,7 @@
       },
       "plan_token": "plan-7a989362f8d0",
       "config_digest": "7a989362f8d032dec7ab01062f7361c2ef738fb38ea6215db9d8620164ec8cd4",
-      "created_at": 1798439160
+      "created_at": 1798870523
      },
      {
       "agent_id": "lma-store-south",
@@ -890,7 +890,7 @@
       },
       "plan_token": "plan-bafb345eb050",
       "config_digest": "bafb345eb050a5eee8163cd680d67ce53ef468e94485263fd6a77d5d63e4f4b2",
-      "created_at": 1798439160
+      "created_at": 1798870523
      }
     ],
     "trimmed": []
@@ -1022,7 +1022,7 @@
       "scope": {
        "table": "orders"
       },
-      "dispatched_at": 1798439160,
+      "dispatched_at": 1798870523,
       "status": "QUEUED"
      }
     ],
@@ -1836,7 +1836,7 @@
       ]
      },
      "run": {
-      "run_id": "gma-returns-all-stores-1798439160",
+      "run_id": "gma-returns-all-stores-1798870523",
       "agent_role": "GMA",
       "scope_id": "returns-all-stores",
       "scope_kind": "assimilated",
@@ -1852,8 +1852,8 @@
        "feature_coverage": 0.75
       },
       "artifact_uri": "artifacts/gma/returns-all-stores/random_forest-v2.json",
-      "started_at": 1798439160,
-      "completed_at": 1798439160
+      "started_at": 1798870523,
+      "completed_at": 1798870523
      }
     },
     "trimmed": []
@@ -1922,7 +1922,7 @@
       ]
      },
      "run": {
-      "run_id": "gma-returns-sample-1798439160",
+      "run_id": "gma-returns-sample-1798870523",
       "agent_role": "GMA",
       "scope_id": "returns-sample",
       "scope_kind": "assimilated",
@@ -1938,8 +1938,8 @@
        "feature_coverage": 1.0
       },
       "artifact_uri": "artifacts/gma/returns-sample/autoencoder-v1.json",
-      "started_at": 1798439160,
-      "completed_at": 1798439160
+      "started_at": 1798870523,
+      "completed_at": 1798870523
      }
     },
     "trimmed": []
@@ -2009,7 +2009,7 @@
     },
     "body": [
      {
-      "run_id": "gma-returns-sample-1798439160",
+      "run_id": "gma-returns-sample-1798870523",
       "agent_role": "GMA",
       "scope_id": "returns-sample",
       "scope_kind": "assimilated",
@@ -2025,11 +2025,11 @@
        "feature_coverage": 1.0
       },
       "artifact_uri": "artifacts/gma/returns-sample/autoencoder-v1.json",
-      "started_at": 1798439160,
-      "completed_at": 1798439160
+      "started_at": 1798870523,
+      "completed_at": 1798870523
      },
      {
-      "run_id": "gma-returns-all-stores-1798439160",
+      "run_id": "gma-returns-all-stores-1798870523",
       "agent_role": "GMA",
       "scope_id": "returns-all-stores",
       "scope_kind": "assimilated",
@@ -2045,8 +2045,8 @@
        "feature_coverage": 0.75
       },
       "artifact_uri": "artifacts/gma/returns-all-stores/random_forest-v2.json",
-      "started_at": 1798439160,
-      "completed_at": 1798439160
+      "started_at": 1798870523,
+      "completed_at": 1798870523
      }
     ],
     "trimmed": []
@@ -2332,6 +2332,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -2442,6 +2443,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -2647,12 +2649,13 @@
      "transformed_fields": [
       "model_update"
      ],
-     "audit_id": "d4e46121a89f48f7922a18afdea35fb2",
+     "audit_id": "1053e4c2f9a74e5980cb110c69a0cf0e",
      "message": "permitted with restrictions"
     },
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -2776,7 +2779,7 @@
       "model_update"
      ],
      "transformed_fields": [],
-     "audit_id": "2cf0b1533179499394d25875bf9a8ada",
+     "audit_id": "1c32b2ebc8e948a1ba7160dd8b788f0b",
      "message": "declared_purpose marketing is not an approved purpose"
     },
     "trimmed": []
@@ -2851,8 +2854,8 @@
      "chain_intact": true,
      "records": [
       {
-       "audit_id": "2cf0b1533179499394d25875bf9a8ada",
-       "recorded_at": 1798439160,
+       "audit_id": "1c32b2ebc8e948a1ba7160dd8b788f0b",
+       "recorded_at": 1798870523,
        "boundary": "before_release",
        "request_id": "returns-round-1:release-2",
        "requester_id": "returns-release-committee",
@@ -2877,15 +2880,18 @@
        "contribution_norm_after": null,
        "contribution_strategies": [],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
-       "previous_digest": "398575e20d4da85e5a3bb6a10a72870164fc427a1dd7f5376e9979729c708f20",
-       "digest": "f08cec33ca935a0f346ba17fdbf7a2d433cccca27ffa8276839803b6c25b91fd"
+       "noise_key_id": null,
+       "signing_key_id": null,
+       "previous_digest": "9a172f33b1efefdb11713b28957e7e607bc5ee69481d0ee812eb5eaea165ff37",
+       "digest": "d5566959cfc3a19cda5c726635d33ab79bad4de569806e39b8ad03d9efc11abc",
+       "signature": null
       },
       {
-       "audit_id": "d4e46121a89f48f7922a18afdea35fb2",
-       "recorded_at": 1798439160,
+       "audit_id": "1053e4c2f9a74e5980cb110c69a0cf0e",
+       "recorded_at": 1798870523,
        "boundary": "before_release",
        "request_id": "returns-round-1:release",
        "requester_id": "returns-release-committee",
@@ -2907,11 +2913,14 @@
        "contribution_norm_after": null,
        "contribution_strategies": [],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
+       "noise_key_id": null,
+       "signing_key_id": null,
        "previous_digest": "",
-       "digest": "398575e20d4da85e5a3bb6a10a72870164fc427a1dd7f5376e9979729c708f20"
+       "digest": "9a172f33b1efefdb11713b28957e7e607bc5ee69481d0ee812eb5eaea165ff37",
+       "signature": null
       }
      ]
     },
@@ -3796,8 +3805,8 @@
      "results": [],
      "readiness": null,
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "closed",
      "acceptances": [],
      "candidate": null,
@@ -3807,6 +3816,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan"
    ]
   },
@@ -3968,8 +3978,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -4004,6 +4014,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan"
    ]
   },
@@ -4228,8 +4239,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -4264,6 +4275,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan"
    ]
   },
@@ -4410,8 +4422,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -4445,7 +4457,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "submit-south",
@@ -4593,8 +4607,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -4628,7 +4642,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "submit-east-unverified",
@@ -4779,8 +4795,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -4819,7 +4835,9 @@
      }
     ]
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "submit-400",
@@ -5060,11 +5078,12 @@
      },
      "artifact_uri": "memory://candidates/returns-round-1",
      "artifact_digest": "",
-     "produced_at": 1798439160
+     "produced_at": 1798870524
     },
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation aggregate readiness"
    ]
   },
@@ -5087,7 +5106,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "aggregate-404",
@@ -5110,286 +5131,10 @@
    "planner_calls": []
   },
   {
-   "id": "evaluate-release-missing-metric",
-   "endpoint": "POST /federation/rounds/{round_id}:evaluate-release",
-   "title": "A blocking gate on a metric the candidate does not report",
-   "description": "A gate whose metric is missing is not evaluated, and a blocking gate that is not evaluated rejects the candidate.",
-   "request": {
-    "method": "POST",
-    "path": "/federation/rounds/returns-round-2:evaluate-release",
-    "json": {
-     "gates": [
-      {
-       "gate_id": "accuracy-floor",
-       "metric": "accuracy",
-       "comparison": {
-        "kind": "at_least",
-        "value": 0.8
-       },
-       "blocking": true
-      },
-      {
-       "gate_id": "recall-gain",
-       "metric": "recall",
-       "comparison": {
-        "kind": "improves_on_baseline",
-        "margin": 0.02
-       },
-       "blocking": false
-      },
-      {
-       "gate_id": "false-alert-cap",
-       "metric": "false_alert_rate",
-       "comparison": {
-        "kind": "at_most",
-        "value": 0.1
-       },
-       "blocking": true
-      }
-     ],
-     "candidate_version": "returns-rule-1.0+returns-round-2",
-     "candidate_metrics": {
-      "accuracy": 0.844,
-      "recall": 0.728
-     },
-     "baseline_metrics": {
-      "accuracy": 0.81,
-      "recall": 0.7
-     }
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json"
-    },
-    "body": {
-     "decision": {
-      "round_id": "returns-round-2",
-      "candidate_version": "returns-rule-1.0+returns-round-2",
-      "gate_results": [
-       {
-        "gate_id": "accuracy-floor",
-        "outcome": "passed",
-        "observed": 0.844,
-        "threshold": 0.8,
-        "detail": "accuracy=0.844 required >= 0.8"
-       },
-       {
-        "gate_id": "recall-gain",
-        "outcome": "passed",
-        "observed": 0.728,
-        "threshold": 0.72,
-        "detail": "recall=0.728 required >= baseline 0.7 + margin 0.02"
-       },
-       {
-        "gate_id": "false-alert-cap",
-        "outcome": "not_evaluated",
-        "observed": null,
-        "threshold": 0.1,
-        "detail": "candidate reported no metric named false_alert_rate"
-       }
-      ],
-      "action": "reject",
-      "blocking_failures": [
-       "false-alert-cap: candidate reported no metric named false_alert_rate"
-      ],
-      "rollback_version": "returns-rule-1.0"
-     },
-     "guard": null,
-     "candidate_status": null,
-     "metrics_source": "request",
-     "baseline_version": null
-    },
-    "trimmed": []
-   },
-   "planner_calls": [
-    "federation release evaluate"
-   ]
-  },
-  {
-   "id": "evaluate-release",
-   "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-   "title": "Evaluate the release gates for round 1",
-   "description": "The candidate metrics are the ones the aggregate call returned, rounded to three places. Both gates pass, so the action is release: a recommendation, not a deployment.",
-   "request": {
-    "method": "POST",
-    "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
-    "json": {
-     "gates": [
-      {
-       "gate_id": "accuracy-floor",
-       "metric": "accuracy",
-       "comparison": {
-        "kind": "at_least",
-        "value": 0.8
-       },
-       "blocking": true
-      },
-      {
-       "gate_id": "recall-gain",
-       "metric": "recall",
-       "comparison": {
-        "kind": "improves_on_baseline",
-        "margin": 0.02
-       },
-       "blocking": false
-      }
-     ],
-     "candidate_version": "returns-rule-1.0+returns-round-1",
-     "candidate_metrics": {
-      "accuracy": 0.844,
-      "recall": 0.728
-     },
-     "baseline_metrics": {
-      "accuracy": 0.81,
-      "recall": 0.7
-     },
-     "rollback_version": "returns-rule-1.0"
-    }
-   },
-   "response": {
-    "status": 200,
-    "headers": {
-     "content-type": "application/json"
-    },
-    "body": {
-     "decision": {
-      "round_id": "returns-round-1",
-      "candidate_version": "returns-rule-1.0+returns-round-1",
-      "gate_results": [
-       {
-        "gate_id": "accuracy-floor",
-        "outcome": "passed",
-        "observed": 0.844,
-        "threshold": 0.8,
-        "detail": "accuracy=0.844 required >= 0.8"
-       },
-       {
-        "gate_id": "recall-gain",
-        "outcome": "passed",
-        "observed": 0.728,
-        "threshold": 0.72,
-        "detail": "recall=0.728 required >= baseline 0.7 + margin 0.02"
-       }
-      ],
-      "action": "release",
-      "blocking_failures": [],
-      "rollback_version": "returns-rule-1.0"
-     },
-     "guard": null,
-     "candidate_status": null,
-     "metrics_source": "request",
-     "baseline_version": null
-    },
-    "trimmed": []
-   },
-   "planner_calls": [
-    "federation release evaluate"
-   ]
-  },
-  {
-   "id": "evaluate-release-again",
-   "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-   "title": "Evaluate round 1 a second time",
-   "description": "A round takes one release decision, so a second evaluation is refused and the first decision stays on the round.",
-   "request": {
-    "method": "POST",
-    "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
-    "json": {
-     "gates": [
-      {
-       "gate_id": "accuracy-floor",
-       "metric": "accuracy",
-       "comparison": {
-        "kind": "at_least",
-        "value": 0.8
-       },
-       "blocking": true
-      },
-      {
-       "gate_id": "recall-gain",
-       "metric": "recall",
-       "comparison": {
-        "kind": "improves_on_baseline",
-        "margin": 0.02
-       },
-       "blocking": false
-      }
-     ],
-     "candidate_version": "returns-rule-1.0+returns-round-1",
-     "candidate_metrics": {
-      "accuracy": 0.844,
-      "recall": 0.728
-     },
-     "baseline_metrics": {
-      "accuracy": 0.81,
-      "recall": 0.7
-     },
-     "rollback_version": "returns-rule-1.0"
-    }
-   },
-   "response": {
-    "status": 409,
-    "headers": {
-     "content-type": "application/json"
-    },
-    "body": {
-     "detail": "round returns-round-1 already holds a release decision; a new decision needs a new round",
-     "code": "conflict"
-    },
-    "trimmed": []
-   },
-   "planner_calls": []
-  },
-  {
-   "id": "evaluate-release-404",
-   "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-   "title": "A round that was never dispatched",
-   "request": {
-    "method": "POST",
-    "path": "/api/v1/federation/rounds/returns-round-9:evaluate-release",
-    "json": {
-     "gates": [
-      {
-       "gate_id": "accuracy-floor",
-       "metric": "accuracy",
-       "comparison": {
-        "kind": "at_least",
-        "value": 0.8
-       },
-       "blocking": true
-      },
-      {
-       "gate_id": "recall-gain",
-       "metric": "recall",
-       "comparison": {
-        "kind": "improves_on_baseline",
-        "margin": 0.02
-       },
-       "blocking": false
-      }
-     ],
-     "candidate_version": "returns-rule-1.0+returns-round-9"
-    }
-   },
-   "response": {
-    "status": 404,
-    "headers": {
-     "content-type": "application/json"
-    },
-    "body": {
-     "detail": "unknown round: returns-round-9"
-    },
-    "trimmed": []
-   },
-   "planner_calls": []
-  },
-  {
    "id": "evaluate-release-422",
    "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-   "title": "A round-flow request without a release requester",
-   "description": "A request that names a condition_id asks for the round flow, which runs the release Guard and so needs the requester.",
+   "title": "A request without a release requester",
+   "description": "The release Guard assesses who asks, so the request must name the requester.",
    "request": {
     "method": "POST",
     "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
@@ -5404,8 +5149,20 @@
      "content-type": "application/json"
     },
     "body": {
-     "detail": "a release evaluation for a condition needs release_requester, for the before_release Guard",
-     "code": "invalid_request"
+     "detail": [
+      {
+       "type": "missing",
+       "loc": [
+        "body",
+        "release_requester"
+       ],
+       "msg": "Field required",
+       "input": {
+        "candidate_version": "returns-rule-1.0+returns-round-1",
+        "condition_id": "order_returns"
+       }
+      }
+     ]
     },
     "trimmed": []
    },
@@ -5421,7 +5178,9 @@
     "path": "/api/v1/federation/rounds/returns-round-1:evaluate-release",
     "json": {
      "candidate_version": 5,
-     "gates": "nope"
+     "condition_id": [
+      "nope"
+     ]
     }
    },
    "response": {
@@ -5432,15 +5191,6 @@
     "body": {
      "detail": [
       {
-       "type": "list_type",
-       "loc": [
-        "body",
-        "gates"
-       ],
-       "msg": "Input should be a valid list",
-       "input": "nope"
-      },
-      {
        "type": "string_type",
        "loc": [
         "body",
@@ -5448,6 +5198,31 @@
        ],
        "msg": "Input should be a valid string",
        "input": 5
+      },
+      {
+       "type": "string_type",
+       "loc": [
+        "body",
+        "condition_id"
+       ],
+       "msg": "Input should be a valid string",
+       "input": [
+        "nope"
+       ]
+      },
+      {
+       "type": "missing",
+       "loc": [
+        "body",
+        "release_requester"
+       ],
+       "msg": "Field required",
+       "input": {
+        "candidate_version": 5,
+        "condition_id": [
+         "nope"
+        ]
+       }
       }
      ]
     },
@@ -5607,32 +5382,10 @@
        "store-south": 0.4
       }
      },
-     "decision": {
-      "round_id": "returns-round-1",
-      "candidate_version": "returns-rule-1.0+returns-round-1",
-      "gate_results": [
-       {
-        "gate_id": "accuracy-floor",
-        "outcome": "passed",
-        "observed": 0.844,
-        "threshold": 0.8,
-        "detail": "accuracy=0.844 required >= 0.8"
-       },
-       {
-        "gate_id": "recall-gain",
-        "outcome": "passed",
-        "observed": 0.728,
-        "threshold": 0.72,
-        "detail": "recall=0.728 required >= baseline 0.7 + margin 0.02"
-       }
-      ],
-      "action": "release",
-      "blocking_failures": [],
-      "rollback_version": "returns-rule-1.0"
-     },
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
-     "status": "closed",
+     "decision": null,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
+     "status": "aggregated",
      "acceptances": [
       {
        "round_id": "returns-round-1",
@@ -5679,7 +5432,7 @@
       },
       "artifact_uri": "memory://candidates/returns-round-1",
       "artifact_digest": "",
-      "produced_at": 1798439160
+      "produced_at": 1798870524
      },
      "dispatch": [],
      "abandoned_reason": null
@@ -5841,41 +5594,10 @@
        }
       ],
       "readiness": null,
-      "decision": {
-       "round_id": "returns-round-2",
-       "candidate_version": "returns-rule-1.0+returns-round-2",
-       "gate_results": [
-        {
-         "gate_id": "accuracy-floor",
-         "outcome": "passed",
-         "observed": 0.844,
-         "threshold": 0.8,
-         "detail": "accuracy=0.844 required >= 0.8"
-        },
-        {
-         "gate_id": "recall-gain",
-         "outcome": "passed",
-         "observed": 0.728,
-         "threshold": 0.72,
-         "detail": "recall=0.728 required >= baseline 0.7 + margin 0.02"
-        },
-        {
-         "gate_id": "false-alert-cap",
-         "outcome": "not_evaluated",
-         "observed": null,
-         "threshold": 0.1,
-         "detail": "candidate reported no metric named false_alert_rate"
-        }
-       ],
-       "action": "reject",
-       "blocking_failures": [
-        "false-alert-cap: candidate reported no metric named false_alert_rate"
-       ],
-       "rollback_version": "returns-rule-1.0"
-      },
-      "created_at": 1798439160,
-      "updated_at": 1798439160,
-      "status": "closed",
+      "decision": null,
+      "created_at": 1798870524,
+      "updated_at": 1798870524,
+      "status": "collecting",
       "acceptances": [
        {
         "round_id": "returns-round-2",
@@ -6038,32 +5760,10 @@
         "store-south": 0.4
        }
       },
-      "decision": {
-       "round_id": "returns-round-1",
-       "candidate_version": "returns-rule-1.0+returns-round-1",
-       "gate_results": [
-        {
-         "gate_id": "accuracy-floor",
-         "outcome": "passed",
-         "observed": 0.844,
-         "threshold": 0.8,
-         "detail": "accuracy=0.844 required >= 0.8"
-        },
-        {
-         "gate_id": "recall-gain",
-         "outcome": "passed",
-         "observed": 0.728,
-         "threshold": 0.72,
-         "detail": "recall=0.728 required >= baseline 0.7 + margin 0.02"
-        }
-       ],
-       "action": "release",
-       "blocking_failures": [],
-       "rollback_version": "returns-rule-1.0"
-      },
-      "created_at": 1798439160,
-      "updated_at": 1798439160,
-      "status": "closed",
+      "decision": null,
+      "created_at": 1798870524,
+      "updated_at": 1798870524,
+      "status": "aggregated",
       "acceptances": [
        {
         "round_id": "returns-round-1",
@@ -6110,7 +5810,7 @@
        },
        "artifact_uri": "memory://candidates/returns-round-1",
        "artifact_digest": "",
-       "produced_at": 1798439160
+       "produced_at": 1798870524
       },
       "dispatch": [],
       "abandoned_reason": null
@@ -6180,8 +5880,8 @@
       "results": [],
       "readiness": null,
       "decision": null,
-      "created_at": 1798439160,
-      "updated_at": 1798439160,
+      "created_at": 1798870524,
+      "updated_at": 1798870524,
       "status": "closed",
       "acceptances": [],
       "candidate": null,
@@ -6330,7 +6030,7 @@
      "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
      "status": "released",
      "parent_version": null,
-     "created_at": "2026-12-28T06:26:00.862950+00:00",
+     "created_at": "2027-01-02T06:15:24.282129+00:00",
      "params": null,
      "release_decision": null
     },
@@ -6378,7 +6078,7 @@
      "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
      "status": "released",
      "parent_version": null,
-     "created_at": "2026-12-28T06:26:00.862950+00:00",
+     "created_at": "2027-01-02T06:15:24.282129+00:00",
      "params": null,
      "release_decision": null
     },
@@ -6420,7 +6120,7 @@
      "digest": "sha256:7d78761e6f99535bde22505bff849b704310f66c782610a67fa3a29e8e44238e",
      "status": "candidate",
      "parent_version": null,
-     "created_at": "2026-12-28T06:26:00.873525+00:00",
+     "created_at": "2027-01-02T06:15:24.288677+00:00",
      "params": null,
      "release_decision": null
     },
@@ -6665,7 +6365,10 @@
       },
       "audit": {
        "chain_intact": true,
-       "record_count": 0
+       "record_count": 1,
+       "signed_count": 0,
+       "signing_key_id": null,
+       "public_key": null
       }
      },
      {
@@ -6683,13 +6386,17 @@
       },
       "audit": {
        "chain_intact": true,
-       "record_count": 0
+       "record_count": 1,
+       "signed_count": 0,
+       "signing_key_id": null,
+       "public_key": null
       }
      }
     ],
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -6850,8 +6557,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439160,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -6877,14 +6584,14 @@
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 18.48,
+       "ms": 17.98,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 11.59,
+       "ms": 16.36,
        "outcome": "completed"
       }
      ],
@@ -6893,8 +6600,9 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan",
-    "federation round digest",
+    "federation job check",
     "governance restrict",
     "federation aggregate readiness"
    ]
@@ -6949,7 +6657,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "aggregate-evaluation",
@@ -6992,11 +6702,12 @@
      },
      "artifact_uri": "",
      "artifact_digest": "",
-     "produced_at": 1798439160
+     "produced_at": 1798870524
     },
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation aggregate readiness"
    ]
   },
@@ -7037,7 +6748,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "enrol-east-by-hand",
@@ -7266,8 +6979,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439161,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -7301,21 +7014,21 @@
        "site_id": "store-east",
        "step": "run",
        "status_code": null,
-       "ms": 0.03,
+       "ms": 0.02,
        "outcome": "failed"
       },
       {
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 28.16,
+       "ms": 29.89,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 17.41,
+       "ms": 26.3,
        "outcome": "completed"
       }
      ],
@@ -7324,8 +7037,9 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan",
-    "federation round digest",
+    "federation job check",
     "governance restrict",
     "federation aggregate readiness"
    ]
@@ -7361,7 +7075,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "upload-update-again",
@@ -7394,7 +7110,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "upload-update-other-site",
@@ -7460,7 +7178,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "upload-update-unknown-round",
@@ -7579,11 +7299,12 @@
      },
      "artifact_uri": "registry://models/return-score+returns-train-1",
      "artifact_digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
-     "produced_at": 1798439161
+     "produced_at": 1798870524
     },
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation aggregate readiness",
     "federation model lifecycle"
    ]
@@ -7788,8 +7509,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798439160,
-     "updated_at": 1798439161,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "aggregated",
      "acceptances": [
       {
@@ -7838,28 +7559,28 @@
       },
       "artifact_uri": "registry://models/return-score+returns-train-1",
       "artifact_digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
-      "produced_at": 1798439161
+      "produced_at": 1798870524
      },
      "dispatch": [
       {
        "site_id": "store-east",
        "step": "run",
        "status_code": null,
-       "ms": 0.03,
+       "ms": 0.02,
        "outcome": "failed"
       },
       {
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 28.16,
+       "ms": 29.89,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 17.41,
+       "ms": 26.3,
        "outcome": "completed"
       }
      ],
@@ -8031,8 +7752,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798439161,
-     "updated_at": 1798439161,
+     "created_at": 1798870524,
+     "updated_at": 1798870524,
      "status": "collecting",
      "acceptances": [
       {
@@ -8058,14 +7779,14 @@
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 15.8,
+       "ms": 17.37,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 12.2,
+       "ms": 17.08,
        "outcome": "completed"
       }
      ],
@@ -8074,8 +7795,9 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation round plan",
-    "federation round digest",
+    "federation job check",
     "governance restrict",
     "federation aggregate readiness"
    ]
@@ -8117,7 +7839,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "submit-to-http-engine",
@@ -8157,7 +7881,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "aggregate-validation",
@@ -8200,11 +7926,12 @@
      },
      "artifact_uri": "",
      "artifact_digest": "",
-     "produced_at": 1798439161
+     "produced_at": 1798870524
     },
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
     "federation aggregate readiness"
    ]
   },
@@ -8332,14 +8059,14 @@
       },
       "payload": [
        {
-        "model_update": 0.9246759984416189
+        "model_update": 0.9246759984416187
        }
       ],
       "withheld_fields": [],
       "transformed_fields": [
        "model_update"
       ],
-      "audit_id": "cce52c5721b04834bc51a4fd1843e689",
+      "audit_id": "45e6ba11c2e34100b4db81224c94dda8",
       "message": "permitted with restrictions"
      },
      "candidate_status": "candidate",
@@ -8349,15 +8076,122 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation round step",
+    "governance policy",
     "governance restrict",
     "federation release evaluate",
     "federation model lifecycle"
    ]
   },
   {
+   "id": "evaluate-release-again",
+   "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
+   "title": "Evaluate the same round a second time",
+   "description": "A round takes one release decision, so a second evaluation is refused and the first decision stays on the round.",
+   "app": "study",
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/federation/rounds/returns-train-1:evaluate-release",
+    "headers": {
+     "Authorization": "Bearer example-study-admin-token"
+    },
+    "json": {
+     "candidate_version": "return-score+returns-train-1",
+     "condition_id": "order_returns",
+     "metrics_from_round": "returns-validate-1",
+     "baseline_from_round": "returns-eval-1",
+     "change_from_version": "return-score-v0",
+     "rollback_version": "return-check-rule-v2",
+     "release_requester": {
+      "requester_id": "returns-release-committee",
+      "requester_kind": "human",
+      "affiliation": "returns-team",
+      "stated_purpose": "order_returns",
+      "attributes": [
+       {
+        "attribute_id": "verified_identity",
+        "verified": true
+       },
+       {
+        "attribute_id": "signed_study_protocol",
+        "verified": true
+       }
+      ],
+      "compliance_history": 0.9
+     },
+     "declared_purpose": "order_returns"
+    }
+   },
+   "response": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "detail": "round returns-train-1 already holds a release decision; a new decision needs a new round",
+     "code": "conflict"
+    },
+    "trimmed": []
+   },
+   "planner_calls": [
+    "federation round step"
+   ]
+  },
+  {
+   "id": "evaluate-release-404",
+   "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
+   "title": "A round that was never dispatched",
+   "app": "study",
+   "request": {
+    "method": "POST",
+    "path": "/api/v1/federation/rounds/returns-round-9:evaluate-release",
+    "headers": {
+     "Authorization": "Bearer example-study-admin-token"
+    },
+    "json": {
+     "candidate_version": "return-score+returns-round-9",
+     "condition_id": "order_returns",
+     "metrics_from_round": "returns-validate-1",
+     "baseline_from_round": "returns-eval-1",
+     "change_from_version": "return-score-v0",
+     "rollback_version": "return-check-rule-v2",
+     "release_requester": {
+      "requester_id": "returns-release-committee",
+      "requester_kind": "human",
+      "affiliation": "returns-team",
+      "stated_purpose": "order_returns",
+      "attributes": [
+       {
+        "attribute_id": "verified_identity",
+        "verified": true
+       },
+       {
+        "attribute_id": "signed_study_protocol",
+        "verified": true
+       }
+      ],
+      "compliance_history": 0.9
+     },
+     "declared_purpose": "order_returns"
+    }
+   },
+   "response": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": {
+     "detail": "unknown round: returns-round-9"
+    },
+    "trimmed": []
+   },
+   "planner_calls": []
+  },
+  {
    "id": "evaluate-release-gates-in-body",
    "endpoint": "POST /api/v1/federation/rounds/{round_id}:evaluate-release",
-   "title": "The round flow takes no gates or metrics in the body",
+   "title": "Metrics in the body are refused",
+   "description": "The GMA reads the gates from the condition pack and the metrics from its own rounds. A request cannot bring its own.",
    "app": "study",
    "request": {
     "method": "POST",
@@ -8398,8 +8232,20 @@
      "content-type": "application/json"
     },
     "body": {
-     "detail": "a release evaluation for a condition reads its gates from the condition pack and its metrics from the rounds; leave out candidate_metrics",
-     "code": "invalid_request"
+     "detail": [
+      {
+       "type": "extra_forbidden",
+       "loc": [
+        "body",
+        "candidate_metrics"
+       ],
+       "msg": "Extra inputs are not permitted",
+       "input": {
+        "precision": 0.99,
+        "recall": 0.99
+       }
+      }
+     ]
     },
     "trimmed": []
    },
@@ -8450,7 +8296,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation round step"
+   ]
   },
   {
    "id": "list-model-versions",
@@ -8485,7 +8333,7 @@
       "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
       "status": "released",
       "parent_version": null,
-      "created_at": "2026-12-28T06:26:00.862950+00:00",
+      "created_at": "2027-01-02T06:15:24.282129+00:00",
       "params": null,
       "release_decision": null
      },
@@ -8496,7 +8344,7 @@
        "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
        "status": "candidate",
        "parent_version": "return-score-v0",
-       "created_at": "2026-12-28T06:26:01.064339+00:00",
+       "created_at": "2027-01-02T06:15:24.490108+00:00",
        "params": null,
        "release_decision": {
         "action": "release",
@@ -8527,7 +8375,8 @@
         "round_id": "returns-train-1",
         "baseline_version": "return-check-rule-v2",
         "metrics_source": "rounds",
-        "decided_at": "2026-12-28T06:26:01.135178+00:00",
+        "requester_id": "returns-release-committee",
+        "decided_at": "2027-01-02T06:15:24.581479+00:00",
         "approval": null
        }
       },
@@ -8537,7 +8386,7 @@
        "digest": "sha256:7d78761e6f99535bde22505bff849b704310f66c782610a67fa3a29e8e44238e",
        "status": "superseded",
        "parent_version": null,
-       "created_at": "2026-12-28T06:26:00.873525+00:00",
+       "created_at": "2027-01-02T06:15:24.288677+00:00",
        "params": null,
        "release_decision": null
       },
@@ -8547,7 +8396,7 @@
        "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
        "status": "released",
        "parent_version": null,
-       "created_at": "2026-12-28T06:26:00.862950+00:00",
+       "created_at": "2027-01-02T06:15:24.282129+00:00",
        "params": null,
        "release_decision": null
       }
@@ -8587,7 +8436,7 @@
      "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
      "status": "candidate",
      "parent_version": "return-score-v0",
-     "created_at": "2026-12-28T06:26:01.064339+00:00",
+     "created_at": "2027-01-02T06:15:24.490108+00:00",
      "params": null,
      "release_decision": {
       "action": "release",
@@ -8618,7 +8467,8 @@
       "round_id": "returns-train-1",
       "baseline_version": "return-check-rule-v2",
       "metrics_source": "rounds",
-      "decided_at": "2026-12-28T06:26:01.135178+00:00",
+      "requester_id": "returns-release-committee",
+      "decided_at": "2027-01-02T06:15:24.581479+00:00",
       "approval": null
      }
     },
@@ -8683,6 +8533,7 @@
    "id": "approve-as-operator",
    "endpoint": "POST /api/v1/model-versions/{version}:approve",
    "title": "The study operator's token cannot approve",
+   "description": "The operator's token names nobody, so the planner refuses the approval, and the audit chain records the refusal.",
    "app": "study",
    "request": {
     "method": "POST",
@@ -8692,17 +8543,20 @@
     }
    },
    "response": {
-    "status": 403,
+    "status": 409,
     "headers": {
      "content-type": "application/json"
     },
     "body": {
-     "detail": "only an approver's own token may approve a release",
-     "code": "forbidden"
+     "detail": "return-score+returns-train-1 can only be approved with a token that names the approver",
+     "code": "conflict",
+     "refusal": "approver_not_named"
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation model lifecycle"
+   ]
   },
   {
    "id": "approve",
@@ -8739,7 +8593,7 @@
       "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
       "status": "released",
       "parent_version": "return-score-v0",
-      "created_at": "2026-12-28T06:26:01.064339+00:00",
+      "created_at": "2027-01-02T06:15:24.490108+00:00",
       "params": null,
       "release_decision": {
        "action": "release",
@@ -8770,10 +8624,11 @@
        "round_id": "returns-train-1",
        "baseline_version": "return-check-rule-v2",
        "metrics_source": "rounds",
-       "decided_at": "2026-12-28T06:26:01.135178+00:00",
+       "requester_id": "returns-release-committee",
+       "decided_at": "2027-01-02T06:15:24.581479+00:00",
        "approval": {
         "approved_by": "release-reviewer",
-        "approved_at": "2026-12-28T06:26:01.164930+00:00"
+        "approved_at": "2027-01-02T06:15:24.618802+00:00"
        }
       }
      },
@@ -8870,7 +8725,7 @@
      "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
      "status": "released",
      "parent_version": "return-score-v0",
-     "created_at": "2026-12-28T06:26:01.064339+00:00",
+     "created_at": "2027-01-02T06:15:24.490108+00:00",
      "params": {
       "bias": -1.2918602795668273,
       "w.clothing_or_shoes_items": 1.873203603819812,
@@ -8905,10 +8760,11 @@
       "round_id": "returns-train-1",
       "baseline_version": "return-check-rule-v2",
       "metrics_source": "rounds",
-      "decided_at": "2026-12-28T06:26:01.135178+00:00",
+      "requester_id": "returns-release-committee",
+      "decided_at": "2027-01-02T06:15:24.581479+00:00",
       "approval": {
        "approved_by": "release-reviewer",
-       "approved_at": "2026-12-28T06:26:01.164930+00:00"
+       "approved_at": "2027-01-02T06:15:24.618802+00:00"
       }
      }
     },
@@ -8958,7 +8814,10 @@
     },
     "body": {
      "chain_intact": true,
-     "record_count": 19
+     "record_count": 31,
+     "signed_count": 0,
+     "signing_key_id": null,
+     "public_key": null
     },
     "trimmed": []
    },
@@ -9063,7 +8922,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "governance policy"
+   ]
   }
  ]
 }

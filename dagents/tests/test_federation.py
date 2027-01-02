@@ -15,7 +15,7 @@ import threading
 import time
 import typing
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from dagents.common.application.federation import (
     ENGINE_FAILED_REASON,
@@ -46,7 +46,7 @@ from dagents.common.domain.federation import (
     SiteResult,
 )
 from dagents.common.domain.governance import DataClassification
-from dagents.common.infrastructure.dagents_runner import PlannerUnavailableError
+from dagents.common.infrastructure.dagents_runner import PlannerUnavailableError, round_digest
 from dagents.tests.test_governance import dagentsc_available
 
 CLASSIFICATION = DataClassification(
@@ -381,7 +381,7 @@ class SiteRefusalTests(ControllerFactory, unittest.TestCase):
         """
         worker = build_worker("hospital-a")
         manifest = build_manifest()
-        digest = "d"
+        digest = str(round_digest(manifest.model_dump(mode="json"))["round_digest"])
         from dagents.common.domain.federation import FederatedJob
 
         job = FederatedJob(
@@ -403,19 +403,22 @@ class SiteRefusalTests(ControllerFactory, unittest.TestCase):
     def test_a_partially_approved_round_is_narrowed_rather_than_refused(self) -> None:
         """Asking for more than a site approved gets less, not nothing."""
         worker = build_worker("hospital-a")
-        manifest = build_manifest()
+        manifest = build_manifest(phase="evaluation")
         from dagents.common.domain.federation import FederatedJob
 
         job = FederatedJob(
             round_id=manifest.round_id,
             site_id="hospital-a",
             manifest=manifest,
-            manifest_digest="d",
+            manifest_digest=str(round_digest(manifest.model_dump(mode="json"))["round_digest"]),
             task="evaluate",
             feature_fields=["nihss_total", "ssn"],
         )
         self.assertTrue(worker.offer(job).accepted)
-        self.assertEqual(worker._fields_for(job), ["nihss_total"])  # noqa: SLF001
+        with patch.object(worker, "_runner", Mock(wraps=worker._runner)) as runner:  # noqa: SLF001
+            self.assertEqual("completed", worker.execute(job).participation)
+        [(_, records)] = [call.args for call in runner.run.call_args_list]
+        self.assertEqual({"nihss_total"}, {name for record in records for name in record})
 
     def test_a_site_with_too_few_local_records_does_not_contribute(self) -> None:
         """A site below the round's per-site floor is excluded from the aggregate."""
@@ -931,19 +934,17 @@ class RoundStateTests(ControllerFactory, unittest.TestCase):
 
 
 class PhaseTaskTests(unittest.TestCase):
-    """One map from a round's phase to the task its jobs carry, used by every engine and the LMA."""
+    """One map from a round's phase to the task its jobs carry, used by every engine. The LMA's planner checks it again."""
 
     def test_every_round_phase_has_a_job_task(self) -> None:
         self.assertEqual(set(typing.get_args(RoundPhase)), set(PHASE_TASKS))
         tasks = set(typing.get_args(FederatedJob.model_fields["task"].annotation))
         self.assertLessEqual(set(PHASE_TASKS.values()), tasks)
 
-    def test_the_http_engine_and_the_lma_read_the_shared_map(self) -> None:
+    def test_the_http_engine_reads_the_shared_map(self) -> None:
         from dagents.gma.adapters import http_federation_engine
-        from dagents.lma.application import federation_jobs
 
         self.assertIs(PHASE_TASKS, http_federation_engine.PHASE_TASKS)
-        self.assertIs(PHASE_TASKS, federation_jobs.PHASE_TASKS)
 
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")

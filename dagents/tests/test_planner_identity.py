@@ -388,7 +388,7 @@ class GuardWithoutPlannerIdentityTests(unittest.TestCase):
         record = guard.audit.list_recent()[0]
         self.assertIsNone(record.planner_version)
         self.assertIsNone(record.planner_sha256)
-        material = record.model_dump(mode="json", exclude={"digest", *DIGEST_FIELDS_LEFT_OUT_WHEN_NULL})
+        material = record.model_dump(mode="json", exclude={"digest", "signature", *DIGEST_FIELDS_LEFT_OUT_WHEN_NULL})
         expected = hashlib.sha256(
             json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()

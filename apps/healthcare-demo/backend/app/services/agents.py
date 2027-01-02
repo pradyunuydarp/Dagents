@@ -45,7 +45,10 @@ factories. The rest of the app takes the clients, the error types
 
 from __future__ import annotations
 
+import base64
 import contextvars
+import hashlib
+import hmac
 import logging
 import secrets
 import threading
@@ -53,6 +56,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
+from dagents.common.application.audit_signing import AuditKeys
 from dagents.common.domain.federation import DispatchCall
 from dagents.common.extensions import ExtensionRegistry
 from dagents.common.infrastructure.agent_client import (
@@ -254,6 +258,59 @@ class AgentTokens:
         )
 
 
+# --- Keys that outlive a run -------------------------------------------------------------------
+
+#: The fewest characters ``HEALTHCARE_DEMO_AGENT_SECRET`` may have.
+MINIMUM_SECRET_LENGTH = 32
+
+
+def agent_keys(secret: str, agent: str) -> dict[str, str]:
+    """The Guard's noise secret and the audit signing key of one agent, as settings without their prefix.
+
+    Params:
+    - `secret`: ``HEALTHCARE_DEMO_AGENT_SECRET``.
+    - `agent`: the hospital's id, or ``gma``.
+
+    Each key is an HMAC of the secret, so one secret gives every agent keys of
+    its own, the same after each start, and an agent that holds its own keys
+    cannot work out another's. A hospital that runs its own LMA makes its own
+    keys instead. Raises ``ValueError`` for a short secret, without showing it.
+    """
+    if len(secret) < MINIMUM_SECRET_LENGTH:
+        raise ValueError(
+            f"HEALTHCARE_DEMO_AGENT_SECRET must be a random secret of at least {MINIMUM_SECRET_LENGTH} characters, "
+            "such as the output of `openssl rand -base64 32`"
+        )
+
+    def derived(use: str) -> str:
+        digest = hmac.new(secret.encode("utf-8"), f"dagents:{use}:{agent}".encode("utf-8"), hashlib.sha256).digest()
+        return base64.b64encode(digest).decode("ascii")
+
+    return {"NOISE_SECRET": derived("noise"), "AUDIT_SIGNING_KEY": derived("audit-signing")}
+
+
+def in_process_secret(settings: Settings, *, database: bool) -> str:
+    """The secret the in-process agents' keys come from, or ``""`` when they get none.
+
+    Chains in memory end with the process, so a new secret each time will do.
+    Chains in Postgres outlive it: without ``HEALTHCARE_DEMO_AGENT_SECRET``
+    their records are not signed, and the log says so.
+    """
+    secret = settings.agent_secret.strip()
+    if secret or not database:
+        return secret or _token()
+    logger.warning(
+        "HEALTHCARE_DEMO_AGENT_SECRET is not set: audit records are not signed, "
+        "and the Guard's noise cannot be reproduced after a restart"
+    )
+    return ""
+
+
+def _audit_keys(secret: str, agent: str) -> AuditKeys | None:
+    """The keys the store of one agent signs its audit chain with."""
+    return AuditKeys.from_settings("LMA", agent_keys(secret, agent)["AUDIT_SIGNING_KEY"]) if secret else None
+
+
 # --- The agents ------------------------------------------------------------------------------
 
 
@@ -414,6 +471,7 @@ def build_in_process_agents(
     *,
     tokens: AgentTokens | None = None,
     extension: Any | None = None,
+    secret: str = "",
 ) -> Agents:
     """Build one LMA per hospital and a GMA in this process, on one in-process agent network.
 
@@ -423,7 +481,9 @@ def build_in_process_agents(
     and keeps the model registry and its audit chain on the coordinator
     store's connection. Every agent requires tokens.
 
-    ``extension`` is what the agents' extension registry holds; it defaults to
+    ``secret`` gives each agent its noise secret (:func:`agent_keys`). The
+    stores sign their audit chains themselves. ``extension`` is what the
+    agents' extension registry holds; it defaults to
     the app's :class:`~app.extension.HealthcareStrokeExtension`. Raises
     ``ValueError`` when the settings could leave the agents without threads
     (:meth:`Settings.check_agent_capacity`). Nothing it built is left running
@@ -452,6 +512,8 @@ def build_in_process_agents(
                 "LMA_COORDINATOR_TOKEN": tokens.lma_coordinator[site.site_id],
                 "LMA_GMA_TOKEN": tokens.gma_site[site.site_id],
             }
+            if secret:
+                env["LMA_NOISE_SECRET"] = agent_keys(secret, site.site_id)["NOISE_SECRET"]
             job_log = None
             if database:
                 from dagents.lma.infrastructure.job_log import PostgresJobLog
@@ -478,6 +540,8 @@ def build_in_process_agents(
             "GMA_LMA_TOKENS": _site_map(tokens.lma_coordinator),
             "GMA_SITE_TOKENS": _site_map(tokens.gma_site),
         }
+        if secret:
+            gma_env["GMA_NOISE_SECRET"] = agent_keys(secret, GMA_AGENT)["NOISE_SECRET"]
         gma_app = create_gma_app(
             GmaSettings.from_env(gma_env),
             GmaDeps(
@@ -643,17 +707,26 @@ def note_dispatch(calls: Sequence[DispatchCall]) -> None:
 
 
 def build_site_store(
-    site: Site, database_url: str, *, max_entered: int, environ: Mapping[str, str] | None = None
+    site: Site,
+    database_url: str,
+    *,
+    max_entered: int,
+    environ: Mapping[str, str] | None = None,
+    audit_keys: AuditKeys | None = None,
 ) -> SiteStore:
-    """The store for one hospital.
+    """The store for one hospital. ``audit_keys`` sign its audit chain.
 
     With a database URL (or the hospital's own
     ``HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL``), the hospital's schema in
     Postgres. Without one, an in-memory store loaded from the committed extract.
     """
     if database_url.strip() or site_database_url(site, "", environ):
-        return PostgresSiteStore.from_environment(site, database_url.strip(), environ, max_entered=max_entered)
-    return MemorySiteStore(site, load_site_records(site.site_id), max_entered=max_entered)
+        return PostgresSiteStore.from_environment(
+            site, database_url.strip(), environ, max_entered=max_entered, audit_keys=audit_keys
+        )
+    return MemorySiteStore(
+        site, load_site_records(site.site_id), max_entered=max_entered, audit_keys=audit_keys
+    )
 
 
 @dataclass
@@ -748,25 +821,36 @@ class HealthcareDemo:
         from app.services.pilot import PilotService
 
         owned: list[Any] = []
+        # In network mode the agents keep their own chains, with their own keys.
+        network = self.settings.agents_mode == "network"
+        database = bool(self.database_url) or any(site_database_url(site, "", self._environ) for site in self.sites)
+        secret = "" if network else in_process_secret(self.settings, database=database)
         try:
             stores: dict[str, SiteStore] = {}
             for site in self.sites:
                 store = self._injected_stores.get(site.site_id)
                 if store is None:
                     store = build_site_store(
-                        site, self.database_url, max_entered=self.max_entered_per_site, environ=self._environ
+                        site,
+                        self.database_url,
+                        max_entered=self.max_entered_per_site,
+                        environ=self._environ,
+                        audit_keys=_audit_keys(secret, site.site_id),
                     )
                     owned.append(store)
                 stores[site.site_id] = store
             coordinator_store = self._injected_coordinator
             if coordinator_store is None:
+                keys = _audit_keys(secret, GMA_AGENT)
                 coordinator_store = (
-                    PostgresCoordinatorStore(self.database_url) if self.database_url else MemoryCoordinatorStore()
+                    PostgresCoordinatorStore(self.database_url, audit_keys=keys)
+                    if self.database_url
+                    else MemoryCoordinatorStore(audit_keys=keys)
                 )
                 owned.append(coordinator_store)
             sources = {site_id: StoreSiteSource(store) for site_id, store in stores.items()}
 
-            if self.settings.agents_mode == "network":
+            if network:
                 memory = [site_id for site_id, store in stores.items() if store.lease is None]
                 if memory:
                     raise ValueError(
@@ -776,7 +860,13 @@ class HealthcareDemo:
                 agents = connect_network_agents(self.settings, self.sites, self._environ)
             else:
                 agents = build_in_process_agents(
-                    self.settings, self.sites, stores, sources, coordinator_store, extension=self._extension
+                    self.settings,
+                    self.sites,
+                    stores,
+                    sources,
+                    coordinator_store,
+                    extension=self._extension,
+                    secret=secret,
                 )
 
             # A hospital's chart colour is its place in the consortium, as on
@@ -1013,6 +1103,7 @@ __all__ = [
     "HealthcareDemo",
     "LmaClient",
     "LmaProbe",
+    "agent_keys",
     "build_in_process_agents",
     "build_site_store",
     "call_entry",
@@ -1032,6 +1123,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     hospital's ``LMA_*`` settings and ``python -m app.services.agents gma
     --database`` the GMA's. Secrets and addresses are never printed; a start
     script adds them from the environment.
+
+    With ``--keys`` it prints only the agent's noise secret and audit signing
+    key (:func:`agent_keys`), for a start script to read into that agent's
+    environment. It needs ``HEALTHCARE_DEMO_AGENT_SECRET``.
     """
     import argparse
 
@@ -1041,10 +1136,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("agent", choices=("lma", "gma"))
     parser.add_argument("site_id", nargs="?", help="the hospital, for an LMA; a joining hospital too")
     parser.add_argument("--database", action="store_true", help="the records and tables are in Postgres")
+    parser.add_argument("--keys", action="store_true", help="print the agent's keys instead; never into a log")
     args = parser.parse_args(argv)
     if args.agent == "lma":
         if not args.site_id:
             parser.error("an LMA needs a site id")
+    if args.keys:
+        name = any_site_for(args.site_id).site_id if args.agent == "lma" else GMA_AGENT
+        try:
+            keys = agent_keys(app_settings.agent_secret.strip(), name)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+        for key, value in keys.items():
+            print(f"{args.agent.upper()}_{key}={value}")
+        return 0
+    if args.agent == "lma":
         env = lma_environment(any_site_for(args.site_id), database=args.database)
     else:
         env = gma_environment(database=args.database, dispatch_concurrency=app_settings.dispatch_concurrency)

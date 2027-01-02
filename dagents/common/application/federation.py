@@ -45,13 +45,19 @@ import math
 import threading
 import time
 import uuid
-from typing import Any, Callable, Literal, Protocol, TypeVar, runtime_checkable
+from typing import Any, Callable, Literal, NoReturn, Protocol, TypeVar, runtime_checkable
 
 from pydantic import ValidationError
 
-from dagents.common.application.decision_log import DecisionLog
+from dagents.common.application.decision_log import COORDINATOR, DecisionLog
 from dagents.common.application.ethical_guard import InMemoryAuditLog
-from dagents.common.domain.errors import AggregationRefused, InvalidRoundRecord, NotSelected, RoundConflict
+from dagents.common.application.round_steps import RoundSteps, round_facts
+from dagents.common.domain.errors import (
+    AggregationRefused,
+    DagentsError,
+    InvalidRoundRecord,
+    RoundConflict,
+)
 from dagents.common.domain.federation import (
     PHASE_TASKS,
     AggregationReadiness,
@@ -91,8 +97,20 @@ ENGINE_FAILED_REASON = "the engine failed while it dispatched the round"
 #: The ``abandoned_reason`` of a round whose readiness could not be checked, or not recorded, after its dispatch.
 READINESS_FAILED_REASON = "the round's readiness could not be checked and recorded after its dispatch"
 
-#: Statuses in which a round takes no more results.
+#: Statuses a dispatch or a discard leaves as they are. Whether a finished
+#: round takes a step is the planner's decision, not this list's.
 _FINISHED = ("aggregated", "closed")
+
+#: The aggregation step, as ``dagentsc federation round step`` reads it.
+_AGGREGATE: dict[str, Any] = {"kind": "aggregate"}
+
+#: How often a change asks the planner again because another request changed the round meanwhile.
+_CHANGE_ATTEMPTS = 5
+
+
+class _RoundChanged(Exception):
+    """The round is no longer as the planner read it, so its answer does not apply."""
+
 
 #: Statuses of a round that a restart can leave unfinished. The planner's
 #: recovery rule (``dagentsc federation round recover``) may close a round in
@@ -623,7 +641,9 @@ class FederatedRoundController:
     does not decide eligibility, quorum, or release in Python.
 
     Each planner decision that changes a round is recorded in the audit chain
-    of ``decisions`` before the controller acts on it. A preview
+    of ``decisions`` before the controller acts on it. So is every refusal:
+    before a round changes, the planner says whether the round takes the step
+    (:class:`~dagents.common.application.round_steps.RoundSteps`). A preview
     (:meth:`plan_round`, and :meth:`evaluate_readiness` with ``save=False``)
     changes nothing and leaves no record.
     """
@@ -656,6 +676,7 @@ class FederatedRoundController:
         self._sites = sites if sites is not None else InMemorySiteRegistry()
         self._rounds = rounds if rounds is not None else InMemoryRoundRepository()
         self._decisions = decisions if decisions is not None else DecisionLog(InMemoryAuditLog())
+        self._steps = RoundSteps(self._decisions)
         self._update_max_age_seconds = None if update_max_age_seconds is None else float(update_max_age_seconds)
         # The rounds this controller is dispatching now. Their jobs still run,
         # so the age check leaves them alone.
@@ -748,40 +769,46 @@ class FederatedRoundController:
         round_id = manifest.round_id
         if self._update_max_age_seconds is not None:
             self.expire_updates(now=time.time(), update_max_age_seconds=self._update_max_age_seconds)
-        if self._rounds.get(round_id) is not None:
-            raise RoundConflict(f"round {round_id} already exists; a new round needs a new round id")
-        given, registrations = self._plan_inputs(manifest)
-        plan = self._decisions.decide(
-            "round_plan",
-            round_id,
-            {"manifest": given, "registrations": registrations},
-            lambda: self._ask_for_plan(given, registrations),
-            _plan_summary,
-            correlation_id=round_id,
-        )
         with self._dispatching_lock:
-            if round_id in self._dispatching:
-                raise RoundConflict(f"round {round_id} is being dispatched; a new round needs a new round id")
+            being_dispatched = round_id in self._dispatching
             self._dispatching.add(round_id)
         try:
+            self._steps.check(
+                round_id, {"kind": "dispatch", "being_dispatched": being_dispatched}, self._rounds.get(round_id)
+            )
+            given, registrations = self._plan_inputs(manifest)
+            plan = self._decisions.decide(
+                "round_plan",
+                round_id,
+                {"manifest": given, "registrations": registrations},
+                lambda: self._ask_for_plan(given, registrations),
+                _plan_summary,
+                correlation_id=round_id,
+            )
             return self._dispatch(manifest, plan)
         finally:
-            with self._dispatching_lock:
-                self._dispatching.discard(round_id)
+            # Only the dispatch that put the id in the set takes it out.
+            if not being_dispatched:
+                with self._dispatching_lock:
+                    self._dispatching.discard(round_id)
 
     def _dispatch(self, manifest: RoundManifest, plan: RoundPlan) -> RoundRecord:
         """Steps 1 to 4 of :meth:`dispatch_round`, for a round this controller has marked as being dispatched."""
         round_id = manifest.round_id
         now = int(time.time())
-        record = self._rounds.create(
-            RoundRecord(
-                manifest=manifest,
-                plan=plan,
-                created_at=now,
-                updated_at=now,
-                status="dispatched" if plan.quorum_met else "closed",
+        try:
+            record = self._rounds.create(
+                RoundRecord(
+                    manifest=manifest,
+                    plan=plan,
+                    created_at=now,
+                    updated_at=now,
+                    status="dispatched" if plan.quorum_met else "closed",
+                )
             )
-        )
+        except RoundConflict as error:
+            # Another process stored the id after the planner's check.
+            self._steps.refuse(round_id, error)
         if not plan.quorum_met:
             return record
 
@@ -861,19 +888,13 @@ class FederatedRoundController:
           ``closed``, so a late result cannot reopen it, and for any round
           when the engine collects the results from the sites itself.
         """
-        collects = self.engine_collects_results
-        engine = self.engine_name
+        step = {
+            "kind": "post_result",
+            "site_id": result.site_id,
+            "collecting_engine": self.engine_name if self.engine_collects_results else None,
+        }
 
         def change(record: RoundRecord) -> RoundRecord:
-            if result.site_id not in record.plan.selected_sites:
-                raise NotSelected(f"site {result.site_id} was not selected for round {result.round_id}")
-            if record.status in _FINISHED:
-                raise RoundConflict(f"round {result.round_id} is {record.status}; it takes no more results")
-            if collects:
-                raise RoundConflict(
-                    f"the results of round {result.round_id} come from the sites through the {engine} engine; "
-                    "a result cannot be posted"
-                )
             results = [existing for existing in record.results if existing.site_id != result.site_id]
             results.append(result)
             results.sort(key=_by_site)
@@ -886,7 +907,60 @@ class FederatedRoundController:
                 }
             )
 
-        return self._rounds.update(result.round_id, change)
+        return self._change(result.round_id, step, change, requester_id=result.site_id, record_permit=True)
+
+    def check_step(
+        self, record: RoundRecord, step: dict[str, Any], *, requester_id: str = COORDINATOR, record_permit: bool = False
+    ) -> None:
+        """Ask the planner whether the round takes a step, as :class:`RoundSteps` does.
+
+        For a step whose write is not on the round itself, such as a site's
+        update. Raises :class:`NotSelected` or :class:`RoundConflict`, after
+        the refusal is recorded.
+        """
+        self._steps.check(
+            record.manifest.round_id, step, record, requester_id=requester_id, record_permit=record_permit
+        )
+
+    def refuse_step(self, round_id: str, error: DagentsError, *, requester_id: str = COORDINATOR) -> NoReturn:
+        """Record a refusal the planner did not make, then raise it."""
+        self._steps.refuse(round_id, error, requester_id=requester_id)
+
+    def _change(
+        self,
+        round_id: str,
+        step: dict[str, Any],
+        change: Callable[[RoundRecord], RoundRecord],
+        *,
+        requester_id: str = COORDINATOR,
+        record_permit: bool = False,
+    ) -> RoundRecord:
+        """Change a round after the planner said that it takes the step.
+
+        The planner runs before the store's transaction. Inside it, the facts
+        the planner read are compared with the round as it is now. When
+        another request changed them, nothing is written and the planner is
+        asked again. Raises ``KeyError`` for an unknown round.
+        """
+        for _ in range(_CHANGE_ATTEMPTS):
+            record = self._require(round_id)
+            self._steps.check(round_id, step, record, requester_id=requester_id, record_permit=record_permit)
+            checked = round_facts(record)
+
+            def unchanged(current: RoundRecord) -> RoundRecord:
+                if round_facts(current) != checked:
+                    raise _RoundChanged(f"round {round_id} changed while it was being checked")
+                return change(current)
+
+            try:
+                return self._rounds.update(round_id, unchanged)
+            except _RoundChanged:
+                continue
+        self._steps.refuse(
+            round_id,
+            RoundConflict(f"round {round_id} kept changing while it was being checked; try again"),
+            requester_id=requester_id,
+        )
 
     def evaluate_readiness(self, round_id: str, save: bool = True) -> AggregationReadiness:
         """Ask the planner whether the returned contributions may be aggregated.
@@ -953,24 +1027,27 @@ class FederatedRoundController:
         attempt back from the model registry.
         """
         record = self._require(round_id)
-        _require_aggregatable(record)
+        self._steps.check(round_id, _AGGREGATE, record)
         readiness = self.evaluate_readiness(round_id)
         if not readiness.aggregation_permitted:
             raise AggregationRefused(
                 f"aggregation is not permitted for {round_id}: {readiness.stop_reason or 'insufficient contributions'}"
             )
-        candidate = self._engine.aggregate(record.manifest, readiness, record.results)
+        try:
+            candidate = self._engine.aggregate(record.manifest, readiness, record.results)
+        except AggregationRefused as error:
+            # The planner permitted it, and a check on the stored updates did not.
+            self._steps.refuse(round_id, error)
 
         def aggregated(current: RoundRecord) -> RoundRecord:
-            # Another aggregate, a decision or a discard may have finished
-            # while the engine combined the contributions.
-            _require_aggregatable(current)
             return current.model_copy(
                 update={"status": "aggregated", "candidate": candidate, "updated_at": int(time.time())}
             )
 
+        # Another aggregate, a decision or a discard may have finished while the
+        # engine combined the contributions, so the planner is asked again.
         try:
-            self._rounds.update(round_id, aggregated)
+            self._change(round_id, _AGGREGATE, aggregated)
         except RoundConflict:
             # The round finished meanwhile, so nothing will use what the engine holds for it.
             self._discard_after_aggregate(round_id)
@@ -1224,15 +1301,22 @@ class FederatedRoundController:
         self.save_release_decision(round_id, decision)
         return decision
 
-    def require_undecided(self, round_id: str) -> RoundRecord:
+    def check_release(
+        self, round_id: str, subject: dict[str, Any] | None = None, *, requester_id: str = COORDINATOR
+    ) -> RoundRecord:
         """Return the round, or raise :class:`RoundConflict` when it takes no release decision.
 
-        A round takes one decision, and a ``closed`` round takes none. The GMA
-        calls this before it runs the release Guard, so a request that would be
-        refused leaves no audit record. Raises ``KeyError`` for an unknown round.
+        A round takes one decision, and a ``closed`` round takes none. With a
+        ``subject``, the planner also checks that the request names what the
+        rounds hold: ``candidate_version`` and ``produced_candidate``,
+        ``condition_id`` and ``round_condition_id``, and ``metrics_round``
+        with the ``measured_version`` (both ``None`` without a metrics round).
+        The GMA calls this before it runs the release Guard, so a repeated
+        request leaves its refusal and no Guard record. Raises ``KeyError``
+        for an unknown round.
         """
         record = self._require(round_id)
-        _require_undecided(record)
+        self._steps.check(round_id, {"kind": "decide_release", "subject": subject}, record, requester_id=requester_id)
         return record
 
     def decide_release(
@@ -1247,9 +1331,9 @@ class FederatedRoundController:
 
         The GMA saves the decision with :meth:`save_release_decision` only
         after the model registry accepted it, so a refused request leaves the
-        round as it was. Raises like :meth:`require_undecided`.
+        round as it was. Raises like :meth:`check_release`.
         """
-        self.require_undecided(round_id)
+        self.check_release(round_id)
         question: dict[str, Any] = {
             "gates": [gate.model_dump(mode="json") for gate in gates],
             "candidate_metrics": candidate.metrics,
@@ -1271,15 +1355,14 @@ class FederatedRoundController:
         """Store a decision on the round, which becomes ``closed``.
 
         Raises ``KeyError`` for an unknown round, and :class:`RoundConflict`
-        when the round already holds a decision or is ``closed``, checked in
-        the same atomic step that stores it.
+        when the round already holds a decision or is ``closed``, also when
+        another request decided it meanwhile.
         """
 
         def decided(current: RoundRecord) -> RoundRecord:
-            _require_undecided(current)
             return current.model_copy(update={"decision": decision, "status": "closed", "updated_at": int(time.time())})
 
-        return self._rounds.update(round_id, decided)
+        return self._change(round_id, {"kind": "decide_release", "subject": None}, decided)
 
     def _require(self, round_id: str) -> RoundRecord:
         record = self._rounds.get(round_id)
@@ -1287,25 +1370,6 @@ class FederatedRoundController:
             raise _unknown_round(round_id)
         return record
 
-
-def _require_aggregatable(record: RoundRecord) -> None:
-    """Raise :class:`RoundConflict` for a round that cannot be aggregated (again)."""
-    round_id = record.manifest.round_id
-    if record.abandoned_reason is not None:
-        raise RoundConflict(f"round {round_id} was discarded ({record.abandoned_reason}); it cannot be aggregated")
-    if record.status == "aggregated":
-        raise RoundConflict(f"round {round_id} is aggregated; it cannot be aggregated again")
-    if record.decision is not None or record.status == "closed":
-        raise RoundConflict(f"round {round_id} is closed; it cannot be aggregated")
-
-
-def _require_undecided(record: RoundRecord) -> None:
-    """Raise :class:`RoundConflict` for a round that takes no release decision."""
-    round_id = record.manifest.round_id
-    if record.decision is not None:
-        raise RoundConflict(f"round {round_id} already holds a release decision; a new decision needs a new round")
-    if record.status == "closed":
-        raise RoundConflict(f"round {round_id} is closed; it takes no release decision")
 
 
 def new_round_id(prefix: str = "round") -> str:

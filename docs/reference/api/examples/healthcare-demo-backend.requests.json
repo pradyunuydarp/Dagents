@@ -635,7 +635,9 @@
         "/records/*/planner_sha256",
         "/records/*/request_id",
         "/records/*/obligations/0",
-        "/framework_calls/*/ms"
+        "/framework_calls/*/ms",
+        "/records/*/signing_key_id",
+        "/records/*/signature"
       ]
     },
     {
@@ -784,7 +786,11 @@
         "/rounds/*/acceptances/*/round_id",
         "/rounds/training/*/acceptances/*/round_id",
         "/rounds/*/dispatch",
-        "/rounds/training/*/dispatch"
+        "/rounds/training/*/dispatch",
+        "/site_audits/*/signing_key_id",
+        "/site_audits/*/public_key",
+        "/coordinator_audit/signing_key_id",
+        "/coordinator_audit/public_key"
       ]
     },
     {

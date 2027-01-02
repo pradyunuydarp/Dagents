@@ -44,6 +44,12 @@ services:
       - key: HEALTHCARE_DEMO_DATABASE_URL
         sync: false
 
+      # The secret behind each agent's Guard noise and audit signing key. Render
+      # makes a random one and keeps it. Do not change it: audit records signed
+      # under an earlier secret stop verifying.
+      - key: HEALTHCARE_DEMO_AGENT_SECRET
+        generateValue: true
+
       # Optional: a separate login for one hospital. When set, that hospital's
       # records, audit chain and round contributions use it instead of
       # HEALTHCARE_DEMO_DATABASE_URL. Leave them empty for the demo; a

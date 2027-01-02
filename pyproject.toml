@@ -79,7 +79,9 @@ charts = ["matplotlib>=3.9,<4"]
 # The appliers that start the one service of a Compose file core-service
 # renders (dagents/common/infrastructure/compose_apply.py) parse it with PyYAML.
 compose = ["pyyaml>=6.0,<7"]
-all = ["dagents[lma,gma,postgres,charts,compose]"]
+# Signs audit records (dagents/common/application/audit_signing.py).
+signing = ["cryptography>=42,<52"]
+all = ["dagents[lma,gma,postgres,charts,compose,signing]"]
 
 [project.scripts]
 dagents-lma = "dagents.lma.__main__:main"

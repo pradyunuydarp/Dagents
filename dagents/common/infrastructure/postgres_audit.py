@@ -4,7 +4,7 @@
 keeps the same chain as ``InMemoryAuditLog``: each record's digest covers its
 fields and the previous record's digest, so editing or removing a stored record
 breaks every digest after it. Both sinks compute the digest with
-:func:`dagents.common.application.ethical_guard.audit_digest`, so a chain one
+:func:`dagents.common.application.ethical_guard.seal`, so a chain one
 writes verifies with the other. That function leaves out the planner fields
 when they are null, so records stored before those fields existed still
 verify.
@@ -79,7 +79,8 @@ from typing import Any, Callable, Mapping
 
 from pydantic import ValidationError
 
-from dagents.common.application.ethical_guard import audit_digest
+from dagents.common.application.audit_signing import AuditKeys
+from dagents.common.application.ethical_guard import ChainCheck, seal
 from dagents.common.domain.governance import AuditRecord
 from dagents.common.infrastructure.postgres_roles import (
     acting_as,
@@ -134,6 +135,8 @@ class PostgresAuditSink:
       last successful check is stored (see the module docstring), so a new
       sink on the same table continues from it. Without it, each new sink's
       first check reads every record.
+    - `keys`: optional. The key that signs each record, and the public keys
+      that verify the signatures.
 
     ``statements`` counts the statements the sink has sent, not counting the
     two :func:`acting_as` adds to each operation. Tests use it to check how
@@ -148,7 +151,9 @@ class PostgresAuditSink:
         *,
         settings: Mapping[str, Any] | None = None,
         anchor_table: str | None = None,
+        keys: AuditKeys | None = None,
     ) -> None:
+        self.keys = keys
         if sql is None:
             raise RuntimeError("PostgresAuditSink needs psycopg 3")
         self._connect = connection_factory
@@ -202,11 +207,6 @@ class PostgresAuditSink:
             self._last_digest = chained.digest
 
     @staticmethod
-    def _chain(record: AuditRecord, previous: str) -> AuditRecord:
-        chained = record.model_copy(update={"previous_digest": previous})
-        return chained.model_copy(update={"digest": audit_digest(chained)})
-
-    @staticmethod
     def _values(chained: AuditRecord) -> tuple:
         return (
             chained.audit_id,
@@ -232,7 +232,7 @@ class PostgresAuditSink:
             )
             cursor.nextset()
             row = cursor.fetchone()
-            chained = self._chain(record, _column(row, 0, "digest") if row else "")
+            chained = seal(record, _column(row, 0, "digest") if row else "", self.keys)
             self._execute(
                 conn,
                 sql.SQL(
@@ -250,7 +250,7 @@ class PostgresAuditSink:
         ``UniqueViolation`` when another writer extended ``assumed`` at the same
         moment.
         """
-        chained = self._chain(record, assumed)
+        chained = seal(record, assumed, self.keys)
         with self._connect() as conn, self._scope(conn):
             row = self._execute(
                 conn,
@@ -281,6 +281,14 @@ class PostgresAuditSink:
         """The number of records in the table."""
         with self._connect() as conn, self._scope(conn):
             row = self._execute(conn, sql.SQL("SELECT count(*) FROM {}").format(self._table)).fetchone()
+        return int(_column(row, 0, "count"))
+
+    def signed_count(self) -> int:
+        """How many records in the table carry a signature."""
+        with self._connect() as conn, self._scope(conn):
+            row = self._execute(
+                conn, sql.SQL("SELECT count(*) FROM {} WHERE record->>'signature' IS NOT NULL").format(self._table)
+            ).fetchone()
         return int(_column(row, 0, "count"))
 
     def verify_chain(self, full: bool = False) -> bool:
@@ -373,9 +381,9 @@ class PostgresAuditSink:
             # A stored record that is not an audit record breaks the chain.
             return None
 
-    @staticmethod
-    def _walk(rows: list[Any], anchor: Anchor | None) -> Anchor | None:
+    def _walk(self, rows: list[Any], anchor: Anchor | None) -> Anchor | None:
         last = NO_ANCHOR
+        check = ChainCheck(self.keys)
         if anchor is not None:
             # The anchor must still be there, unchanged, as the first row read,
             # with as many records up to it as when it was checked.
@@ -385,21 +393,18 @@ class PostgresAuditSink:
                 return None
             # Re-hash the anchor too, so an edit to its content is caught.
             first = AuditRecord.model_validate(_column(rows[0], 1, "record"))
-            if first.digest != anchor[1] or first.digest != audit_digest(first.model_copy(update={"digest": ""})):
+            check = ChainCheck(self.keys, previous=first.previous_digest)
+            if first.digest != anchor[1] or not check.accepts(first):
                 return None
             last, rows = anchor, rows[1:]
-        previous = last[1]
         count = last[2]
         for row in rows:
             record = AuditRecord.model_validate(_column(row, 1, "record"))
             stored_previous, stored_digest = _column(row, 2, "previous_digest"), _column(row, 3, "digest")
-            if record.previous_digest != previous or stored_previous != previous:
+            if stored_previous != record.previous_digest or stored_digest != record.digest:
                 return None
-            if stored_digest != record.digest:
+            if not check.accepts(record):
                 return None
-            if record.digest != audit_digest(record.model_copy(update={"digest": ""})):
-                return None
-            previous = record.digest
             count += 1
             last = (int(_column(row, 0, "seq")), record.digest, count)
         return last

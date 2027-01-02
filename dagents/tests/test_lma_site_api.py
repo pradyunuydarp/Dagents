@@ -31,6 +31,7 @@ from fastapi.testclient import TestClient
 from dagents.common.application import ethical_guard
 from dagents.common.domain.federation import ModelReleaseDecision, ModelVersion, UpdateUpload
 from dagents.common.domain.governance import KyuAttribute, Requester
+from dagents.common.domain.site import AuditSummary
 from dagents.common.extensions import ExtensionRegistry
 from dagents.common.infrastructure.agent_auth import (
     AccessConfigurationError,
@@ -567,11 +568,15 @@ class SiteRoutesTests(unittest.TestCase):
         # Not kept either: the next call asks the planner again.
         self.assertEqual("released", lma.get("/api/v1/site/summary").json()["label_rate_status"])
 
-    def test_summary_and_info_write_no_audit_record(self) -> None:
+    def test_the_label_rate_decision_is_recorded_once_for_each_count(self) -> None:
+        """The rate leaves the site, so its decision is in the chain; page views add no more records."""
         lma = self.harness()
-        lma.get("/api/v1/site/summary")
         lma.get("/api/v1/site")
         self.assertEqual(0, lma.get("/api/v1/governance/audit:summary").json()["record_count"])
+        for _ in range(3):
+            self.assertEqual("released", lma.get("/api/v1/site/summary").json()["label_rate_status"])
+        [record] = lma.get("/api/v1/governance/audit").json()["records"]
+        self.assertEqual(("before_send", "table", True), (record["boundary"], record["granularity"], record["permitted"]))
 
     def test_profile_tracks_the_contract_fields_by_default(self) -> None:
         lma = self.harness()
@@ -631,7 +636,7 @@ class SiteRoutesTests(unittest.TestCase):
         for record in lma.source.records()[:5]:
             self.assertNotIn(str(record["x1"]), response.text)
         audit = lma.get("/api/v1/governance/audit:summary", headers=COORDINATOR_HEADERS).json()
-        self.assertEqual({"chain_intact": True, "record_count": 1}, audit)
+        self.assertEqual(AuditSummary(chain_intact=True, record_count=1).model_dump(), audit)
         self.assertTrue(body["request_id"].startswith(f"probe:{SITE}:"))
 
     def test_probe_uses_the_site_classification_and_purposes(self) -> None:

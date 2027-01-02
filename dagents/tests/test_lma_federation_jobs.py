@@ -291,7 +291,12 @@ class OfferTests(unittest.TestCase):
                 self.assertFalse(acceptance["accepted"], label)
                 self.assertIn(expected, acceptance["reason"])
         self.assertEqual(0, lma.source.reads, "a refused job must not read the site's records")
-        self.assertEqual([], lma.audit(), "a refused job must not reach the Guard")
+        self.assertEqual(
+            {("job_check", "deny")},
+            {(record["boundary"], record["decision"]) for record in lma.audit()},
+            "a refused job must be recorded and must not reach the Guard",
+        )
+        self.assertEqual(len(cases), len(lma.audit()))
         self.assertEqual([], lma.spy.seen)
         logged = lma.jobs()
         self.assertEqual(len(cases), len(logged))
@@ -313,7 +318,8 @@ class OfferTests(unittest.TestCase):
         self.assertFalse(acceptance["accepted"])
         self.assertIn("planner", acceptance["reason"])
         self.assertNotIn("no-such-dagentsc", acceptance["reason"])
-        self.assertEqual([], lma.audit())
+        [record] = lma.audit()
+        self.assertEqual(("job_check", "deny"), (record["boundary"], record["decision"]))
 
     def test_a_second_offer_for_the_same_round_answers_409(self) -> None:
         lma = self.harness()
@@ -327,67 +333,6 @@ class OfferTests(unittest.TestCase):
         lma = self.harness()
         response = lma.client.post("/api/v1/federation/jobs:offer", headers=COORDINATOR_HEADERS, json={"round_id": "x"})
         self.assertEqual(422, response.status_code)
-
-
-@unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
-class PlannerDigestTests(unittest.TestCase):
-    """The planner computes a manifest's round digest once per process, and never skips a failure.
-
-    Several LMAs in one process are offered the same round at the same time.
-    The digest is a pure function of the manifest, so one planner run serves
-    them all; each LMA still compares the job's digest with it.
-    """
-
-    def test_lmas_offered_the_same_round_at_once_run_the_planner_once(self) -> None:
-        import threading
-        import time as time_module
-
-        from dagents.lma.application import federation_jobs
-
-        value = manifest("toy-study-digest-once")
-        real = federation_jobs.round_digest
-        calls: list[str] = []
-
-        def counting(payload):  # noqa: ANN001, ANN202 - same signature as the runner
-            calls.append(payload["round_id"])
-            time_module.sleep(0.2)  # every caller arrives while the first one waits
-            return real(payload)
-
-        digests: list[str] = []
-        with patch.object(federation_jobs, "round_digest", side_effect=counting):
-            threads = [
-                threading.Thread(target=lambda: digests.append(federation_jobs.planner_round_digest(value)))
-                for _ in range(3)
-            ]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join(10)
-            again = federation_jobs.planner_round_digest(value)
-        self.assertEqual(["toy-study-digest-once"], calls)
-        self.assertEqual([planner_digest(value)] * 3, digests)
-        self.assertEqual(planner_digest(value), again)
-
-    def test_a_planner_failure_is_not_kept(self) -> None:
-        from dagents.lma.application import federation_jobs
-
-        value = manifest("toy-study-digest-failure")
-        with patch.object(federation_jobs, "round_digest", side_effect=RuntimeError("the planner stopped")):
-            with self.assertRaises(RuntimeError):
-                federation_jobs.planner_round_digest(value)
-        self.assertEqual(planner_digest(value), federation_jobs.planner_round_digest(value))
-
-    def test_a_missing_planner_still_refuses_a_manifest_it_computed_before(self) -> None:
-        from dagents.lma.application import federation_jobs
-
-        value = manifest("toy-study-digest-missing")
-        federation_jobs.planner_round_digest(value)
-        lma = JobHarness()
-        offered = job(value)
-        with patch.dict(os.environ, {"DAGENTSC_BIN": str(REPO_ROOT / "no-such-dagentsc")}):
-            acceptance = lma.offer(offered).json()
-        self.assertFalse(acceptance["accepted"])
-        self.assertIn("planner", acceptance["reason"])
 
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
@@ -684,7 +629,7 @@ class RunTests(unittest.TestCase):
         self.assertIn("digest", answer["acceptance"]["reason"])
         self.assertIsNone(answer["result"])
         self.assertEqual([], lma.spy.seen)
-        self.assertEqual([], lma.audit(), "no Guard ran for a job refused on its digest")
+        self.assertEqual(["job_check"], [record["boundary"] for record in lma.audit()], "no Guard ran for a job refused on its digest")
         [entry] = lma.jobs()
         self.assertEqual("rejected", entry["participation"])
 

@@ -36,6 +36,7 @@ from dagents.common.domain.federation import (
     SiteResult,
 )
 from dagents.common.domain.governance import KyuAttribute, Requester
+from dagents.common.domain.site import AuditSummary
 from dagents.common.extensions import ExtensionRegistry
 from dagents.common.infrastructure.agent_auth import AccessConfigurationError
 from dagents.common.infrastructure.agent_client import AgentError
@@ -43,6 +44,7 @@ from dagents.gma.app_factory import GmaDeps, create_app
 from dagents.gma.config import Settings
 from dagents.tests.fixtures.gma_fixtures import (
     ADMIN_TOKEN,
+    APPROVER_TOKEN,
     CAPABILITIES,
     INITIAL_PARAMS,
     INITIAL_VERSION,
@@ -238,12 +240,14 @@ class ReleaseEvaluationTests(unittest.TestCase):
 
     def test_a_version_that_is_not_the_rounds_candidate_is_refused_before_the_guard(self) -> None:
         before = self.gma.audit_summary().record_count
-        for overrides in ({}, {"metrics_from_round": None, "baseline_from_round": None}):
+        for overrides in ({}, {"metrics_from_round": None, "baseline_from_round": None}):  # one record each
             with self.subTest(overrides=overrides), self.assertRaises(AgentError) as caught:
                 self.evaluate(candidate_version="toy-linear+someone-else", **overrides)
             self.assertEqual((caught.exception.status, caught.exception.code), (409, "conflict"))
             self.assertIn("is not the candidate", caught.exception.detail)
-        self.assertEqual(self.gma.audit_summary().record_count, before)
+        self.assertEqual(self.gma.audit_summary().record_count, before + 2)
+        newest = self.client.get("/api/v1/governance/audit", params={"limit": 2}).json()["records"]
+        self.assertEqual([("round_step", "deny")] * 2, [(item["boundary"], item["decision"]) for item in newest])
         # A round with no candidate has nothing to release in the round flow.
         with self.assertRaises(AgentError) as caught:
             self.gma.evaluate_release(self.pilot.evaluation_id.replace("evaluation", "nothing"), round_flow(self.pilot))
@@ -259,12 +263,11 @@ class ReleaseEvaluationTests(unittest.TestCase):
             with self.subTest(extra=sorted(extra)):
                 response = self.raw_evaluate(self.pilot.last_training_id, {**body, **extra})
                 self.assertEqual(response.status_code, 422)
-                self.assertEqual(response.json()["code"], "invalid_request")
 
     def test_the_round_flow_needs_a_requester_and_a_known_pack(self) -> None:
         body = round_flow(self.pilot).model_dump(mode="json")
         response = self.raw_evaluate(self.pilot.last_training_id, {**body, "release_requester": None})
-        self.assertEqual((response.status_code, response.json()["code"]), (422, "invalid_request"))
+        self.assertEqual(response.status_code, 422)
         response = self.raw_evaluate(self.pilot.last_training_id, {**body, "condition_id": "no_such_condition"})
         self.assertEqual((response.status_code, response.json()["code"]), (404, "not_found"))
         response = self.raw_evaluate(self.pilot.last_training_id, {**body, "metrics_from_round": "no-such-round"})
@@ -286,7 +289,7 @@ class ReleaseEvaluationTests(unittest.TestCase):
         # gates compared it with a model that is no longer in use.
         second = run_pilot(self.gma, self.digests, "pilot-4")
         self.evaluate()
-        self.gma.approve(self.pilot.candidate_version)
+        self.study.gma(APPROVER_TOKEN).approve(self.pilot.candidate_version)
         evaluation = self.evaluate(second)
         self.assertEqual(evaluation.baseline_version, THRESHOLD_VERSION)
         self.assertEqual(self.gma.get_model_version(second.candidate_version).release_decision.baseline_version, THRESHOLD_VERSION)
@@ -328,7 +331,8 @@ class ReleaseEvaluationTests(unittest.TestCase):
         self.assertEqual(response.json()["code"], "conflict")
         self.assertNotIn("refusal", response.json())
         self.assertIn("already holds a release decision", response.json()["detail"])
-        self.assertEqual(self.gma.audit_summary().record_count, audit_before)
+        # The Guard did not run again; the one new record is the refusal.
+        self.assertEqual(self.gma.audit_summary().record_count, audit_before + 1)
         self.assertEqual(self.gma.get_round(self.pilot.last_training_id), round_before)
         self.assertEqual(self.gma.get_model_version(self.pilot.candidate_version), model_before)
         self.assertFalse(model_before.release_decision.guard_permitted)
@@ -369,7 +373,8 @@ class ReleaseEvaluationTests(unittest.TestCase):
     # --- Approval ---------------------------------------------------------------
 
     def assert_approval_refused(self, version: str, refusal: str, reason: str) -> None:
-        response = self.client.post(f"/api/v1/model-versions/{version}:approve")
+        approver = {"Authorization": f"Bearer {APPROVER_TOKEN}"}
+        response = self.client.post(f"/api/v1/model-versions/{version}:approve", headers=approver)
         self.assertEqual(response.status_code, 409, response.text)
         body = response.json()
         self.assertEqual((body["code"], body["refusal"], body["detail"]), ("conflict", refusal, reason))
@@ -377,7 +382,7 @@ class ReleaseEvaluationTests(unittest.TestCase):
     def test_approval_releases_the_candidate_and_supersedes_the_rule(self) -> None:
         self.evaluate()
         old_etag = self.client.get("/api/v1/model-versions:released").headers["etag"]
-        result = self.gma.approve(self.pilot.candidate_version)
+        result = self.study.gma(APPROVER_TOKEN).approve(self.pilot.candidate_version)
         self.assertEqual(result.released.version, self.pilot.candidate_version)
         self.assertEqual(result.released.status, "released")
         self.assertIsNone(result.released.params)
@@ -417,7 +422,7 @@ class ReleaseEvaluationTests(unittest.TestCase):
         second = run_pilot(self.gma, self.digests, "pilot-3")
         self.evaluate()
         self.evaluate(second)
-        self.gma.approve(self.pilot.candidate_version)
+        self.study.gma(APPROVER_TOKEN).approve(self.pilot.candidate_version)
         self.assert_approval_refused(
             second.candidate_version,
             "baseline_changed",
@@ -430,7 +435,7 @@ class ReleaseEvaluationTests(unittest.TestCase):
             f"{self.pilot.candidate_version} is released, not a candidate",
         )
         with self.assertRaises(AgentError) as caught:
-            self.gma.approve("no-such-version")
+            self.study.gma(APPROVER_TOKEN).approve("no-such-version")
         self.assertEqual((caught.exception.status, caught.exception.code), (404, "not_found"))
 
 
@@ -477,17 +482,54 @@ class NamedApproverTests(unittest.TestCase):
         self.assertEqual("reviewer-1", response.json()["released"]["release_decision"]["approval"]["approved_by"])
 
     def test_the_operator_and_a_site_cannot_approve(self) -> None:
-        before = self.last_record()
+        """A wrong token is refused at the door. The operator's token is known, so the planner refuses it on the record."""
         for path in ("/api/v1/model-versions", "/model-versions"):
-            for token, status in ((ADMIN_TOKEN, 403), (SITE_TOKENS["site-a"], 403), (None, 401)):
+            for token, status in ((SITE_TOKENS["site-a"], 403), (None, 401), (ADMIN_TOKEN, 409)):
                 headers = {"Authorization": f"Bearer {token}"} if token else {}
+                before = self.last_record()
                 with self.subTest(path=path, status=status):
                     response = TestClient(self.study.gma_app, headers=headers).post(
                         f"{path}/{self.pilot.candidate_version}:approve"
                     )
                     self.assertEqual(status, response.status_code, response.text)
+                    if status == 409:
+                        self.assertEqual("approver_not_named", response.json()["refusal"])
+                        record = self.last_record()
+                        self.assertEqual(("model_lifecycle", "deny"), (record.boundary, record.decision))
+                        self.assertNotEqual(before.audit_id, record.audit_id)
+                    else:
+                        self.assertEqual(before.audit_id, self.last_record().audit_id)
         self.assertEqual("candidate", self.gma.get_model_version(self.pilot.candidate_version).status)
-        self.assertEqual(before.audit_id, self.last_record().audit_id)
+
+    def test_the_person_who_asked_for_the_release_cannot_approve_it(self) -> None:
+        digests = {v: self.gma.get_model_version(v).digest for v in (THRESHOLD_VERSION, INITIAL_VERSION)}
+        pilot = run_pilot(self.gma, digests, "own")
+        asker = COMMITTEE.model_copy(update={"requester_id": "reviewer-1"})
+        self.gma.evaluate_release(pilot.last_training_id, round_flow(pilot, release_requester=asker))
+        with self.assertRaises(AgentError) as refused:
+            self.study.gma(self.ALICE).approve(pilot.candidate_version)
+        self.assertEqual(409, refused.exception.status)
+        self.assertEqual("approver_is_requester", self.last_record().violations[0])
+        self.assertEqual("released", self.study.gma(self.BO).approve(pilot.candidate_version).released.status)
+
+    def test_an_unnamed_approval_needs_the_setting_and_no_named_approver(self) -> None:
+        for named, allowed in (({}, True), ({"reviewer-1": self.ALICE}, False)):
+            with self.subTest(named=sorted(named)):
+                study = build_study(
+                    registry=toy_registry(ReleaseToyExtension()), approver_tokens=named, allow_unnamed_approver=True
+                )
+                self.addCleanup(study.close)
+                gma = study.gma()
+                digests = register_models(gma)
+                gma.refresh_sites()
+                pilot = run_pilot(gma, digests, "unnamed", training_rounds=1)
+                gma.evaluate_release(pilot.last_training_id, round_flow(pilot))
+                if allowed:
+                    self.assertIsNone(gma.approve(pilot.candidate_version).released.release_decision.approval.approved_by)
+                else:
+                    with self.assertRaises(AgentError) as refused:
+                        gma.approve(pilot.candidate_version)
+                    self.assertEqual(409, refused.exception.status)
 
     def test_an_approver_reads_the_versions_and_nothing_else(self) -> None:
         approver = self.study.gma(self.ALICE)
@@ -533,91 +575,6 @@ class ApproverSettingsTests(unittest.TestCase):
         with self.assertLogs("dagents.gma.app_factory", "WARNING") as logs:
             create_app(Settings(admin_token=ADMIN_TOKEN))
         self.assertTrue(any("GMA_APPROVER_TOKENS" in line for line in logs.output))
-
-
-@unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
-class BareFlowTests(unittest.TestCase):
-    """A GMA with no settings evaluates gates sent in the body, as the guide does."""
-
-    def setUp(self) -> None:
-        self.client = TestClient(create_app(Settings()))
-        for site_id in ("store-a", "store-b"):
-            response = self.client.put(
-                f"/api/v1/federation/sites/{site_id}",
-                json=SiteRegistration(
-                    site_id=site_id,
-                    capabilities=["evaluate"],
-                    feature_contract_version="shop-v1",
-                    approved_conditions=["returns"],
-                    cohort_size=50,
-                    enrolled=True,
-                ).model_dump(mode="json"),
-            )
-            self.assertEqual(response.status_code, 200)
-        manifest = {
-            "round_id": "shop-round-1",
-            "study_id": "shop",
-            "condition_id": "returns",
-            "phase": "evaluation",
-            "model_version": "shop-rule-1",
-            "feature_contract_version": "shop-v1",
-            "minimum_participants": 2,
-            "minimum_cohort_per_site": 10,
-            "required_capabilities": ["evaluate"],
-            "invited_sites": ["store-a", "store-b"],
-        }
-        record = self.client.post("/api/v1/federation/rounds", json=manifest).json()
-        for site_id, accuracy in (("store-a", 0.8), ("store-b", 0.9)):
-            result = SiteResult(
-                round_id="shop-round-1",
-                site_id=site_id,
-                job_digest=record["plan"]["round_digest"],
-                participation="completed",
-                code_verified=True,
-                privacy_checks_passed=True,
-                contributed_examples=50,
-                metrics={"accuracy": accuracy},
-            )
-            self.assertEqual(
-                self.client.post("/api/v1/federation/rounds/shop-round-1/results", json=result.model_dump(mode="json")).status_code,
-                202,
-            )
-        self.candidate = self.client.post("/api/v1/federation/rounds/shop-round-1:aggregate").json()
-
-    def body(self, **overrides) -> dict:
-        payload = {
-            "gates": [{"gate_id": "accuracy-floor", "metric": "accuracy", "comparison": {"kind": "at_least", "value": 0.8}}],
-            "candidate_version": self.candidate["candidate_version"],
-            "candidate_metrics": {"accuracy": 0.85},
-        }
-        payload.update(overrides)
-        return payload
-
-    def test_the_bare_flow_reads_gates_and_metrics_from_the_body_and_runs_no_guard(self) -> None:
-        response = self.client.post("/api/v1/federation/rounds/shop-round-1:evaluate-release", json=self.body())
-        self.assertEqual(response.status_code, 200, response.text)
-        body = response.json()
-        self.assertEqual(body["decision"]["action"], "release")
-        self.assertEqual(body["decision"]["gate_results"][0]["observed"], 0.85)
-        self.assertEqual(body["decision"]["rollback_version"], "shop-rule-1")
-        self.assertIsNone(body["guard"])
-        self.assertIsNone(body["candidate_status"])
-        self.assertIsNone(body["baseline_version"])
-        self.assertEqual(body["metrics_source"], "request")
-        # No Guard record, but the gates' decision is in the chain, with the round's own decisions.
-        audit = self.client.get("/api/v1/governance/audit").json()
-        self.assertTrue(audit["chain_intact"])
-        self.assertEqual(
-            ["release_gates", "aggregation_readiness", "round_plan"], [item["boundary"] for item in audit["records"]]
-        )
-
-    def test_the_bare_flow_still_checks_the_stored_candidate(self) -> None:
-        response = self.client.post(
-            "/api/v1/federation/rounds/shop-round-1:evaluate-release", json=self.body(candidate_version="shop-rule-1+other")
-        )
-        self.assertEqual((response.status_code, response.json()["code"]), (409, "conflict"))
-        response = self.client.post("/api/v1/federation/rounds/shop-round-9:evaluate-release", json=self.body())
-        self.assertEqual(response.status_code, 404)
 
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
@@ -706,33 +663,6 @@ class SimulatorRoundFlowTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/model-versions:released").json()["version"], THRESHOLD_VERSION)
 
 
-@unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
-class BareFlowOnRegisteredCandidateTests(unittest.TestCase):
-    """The bare flow never changes the model registry."""
-
-    def test_a_bare_evaluation_leaves_a_registered_candidate_as_it_was(self) -> None:
-        study = build_study(registry=toy_registry(ReleaseToyExtension()))
-        self.addCleanup(study.close)
-        gma = study.gma()
-        digests = register_models(gma)
-        gma.refresh_sites()
-        pilot = run_pilot(gma, digests, "bare", training_rounds=1)
-        evaluation = gma.evaluate_release(
-            pilot.last_training_id,
-            ReleaseEvaluationRequest(
-                gates=list(RELEASE_GATES),
-                candidate_version=pilot.candidate_version,
-                candidate_metrics={"accuracy": 0.99},
-                baseline_metrics={"accuracy": 0.5},
-            ),
-        )
-        self.assertEqual(evaluation.metrics_source, "request")
-        self.assertIsNone(evaluation.guard)
-        self.assertEqual(evaluation.candidate_status, "candidate")
-        self.assertEqual(evaluation.baseline_version, THRESHOLD_VERSION)
-        self.assertIsNone(gma.get_model_version(pilot.candidate_version).release_decision)
-
-
 class SourceReadTests(unittest.TestCase):
     """``GMA_ALLOW_SOURCE_READS=0`` answers 403 on every route that reads a source."""
 
@@ -797,11 +727,19 @@ class StrictGovernanceTests(unittest.TestCase):
         replaced = client.put(f"/api/v1/governance/classifications/{TOY_CLASSIFICATION.classification_id}", json=weaker)
         self.assertEqual((replaced.status_code, replaced.json()["code"]), (409, "conflict"))
 
-    def test_a_gma_without_packs_accepts_an_inline_classification(self) -> None:
-        client = TestClient(create_app(Settings()))
+    def test_an_inline_classification_needs_the_setting_and_no_packs(self) -> None:
         inline = {**TOY_CLASSIFICATION.model_dump(mode="json"), "classification_id": "inline-only"}
-        response = client.post("/api/v1/governance/restrictions:enforce", json=enforce_body(inline))
-        self.assertEqual(response.status_code, 200, response.text)
+        allow = Settings(allow_inline_classifications=True)
+        for settings, deps, status in (
+            (Settings(), None, 409),
+            (allow, None, 200),
+            (allow, GmaDeps(registry=toy_registry()), 409),
+        ):
+            with self.subTest(allow=settings.allow_inline_classifications, packs=deps is not None):
+                response = TestClient(create_app(settings, deps)).post(
+                    "/api/v1/governance/restrictions:enforce", json=enforce_body(inline)
+                )
+                self.assertEqual(response.status_code, status, response.text)
 
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
@@ -867,7 +805,7 @@ class GmaPostgresWiringTests(unittest.TestCase):
             json=enforce_body(TOY_CLASSIFICATION.model_dump(mode="json")),
         )
         self.assertEqual(decision.status_code, 200, decision.text)
-        self.assertEqual(first.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 2})
+        self.assertEqual(first.get("/api/v1/governance/audit:summary").json(), AuditSummary(chain_intact=True, record_count=2).model_dump())
 
         second = self.gma()
         released = second.get("/api/v1/model-versions:released")
@@ -879,7 +817,7 @@ class GmaPostgresWiringTests(unittest.TestCase):
         )
         self.assertEqual(again.status_code, 200, again.text)
         # The registration and the Guard's decision; registering the same content again decides nothing.
-        self.assertEqual(second.get("/api/v1/governance/audit:summary").json(), {"chain_intact": True, "record_count": 2})
+        self.assertEqual(second.get("/api/v1/governance/audit:summary").json(), AuditSummary(chain_intact=True, record_count=2).model_dump())
         # The connection string is never in an answer.
         for response in (registered, decision, released, again):
             self.assertNotIn(self.db.dsn, response.text)
@@ -905,7 +843,7 @@ class DefaultGmaTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/v1/model-versions").json(), {"model_in_use": None, "versions": []})
         released = self.client.get("/api/v1/model-versions:released")
         self.assertEqual((released.status_code, released.json()["code"]), (404, "not_found"))
-        self.assertEqual(self.client.get("/governance/audit:summary").json(), {"chain_intact": True, "record_count": 0})
+        self.assertEqual(self.client.get("/governance/audit:summary").json(), AuditSummary(chain_intact=True, record_count=0).model_dump())
 
     def test_a_model_version_needs_a_kind_an_extension_contributes(self) -> None:
         client = TestClient(create_app(Settings(), GmaDeps(registry=ExtensionRegistry())))

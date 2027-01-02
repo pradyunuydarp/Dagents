@@ -3,3 +3,5 @@ uvicorn==0.30.6
 pydantic>=2.11,<3
 psycopg[binary]>=3.2,<3.4
 httpx<1
+# Signs audit records when a signing key is set.
+cryptography>=42,<52

@@ -104,9 +104,16 @@ def decision(**overrides: Any) -> ModelReleaseDecision:
         "round_id": "study-training-2",
         "baseline_version": "rule-v1",
         "metrics_source": "rounds",
+        "requester_id": "committee",
     }
     payload.update(overrides)
     return ModelReleaseDecision(**payload)
+
+
+def toy_kinds() -> ExtensionRegistry:
+    kinds = ExtensionRegistry()
+    kinds.register(ToyExtension())
+    return kinds
 
 
 class ModelStoreContract:
@@ -713,7 +720,7 @@ class ModelRegistryContract:
         registry = self.seeded()
         candidate = self.trained(registry)
         registry.record_release_decision(candidate.version, decision())
-        result = registry.approve(candidate.version)
+        result = registry.approve(candidate.version, approved_by="reviewer-7")
         self.assertEqual(candidate.version, result.released.version)
         self.assertEqual("released", result.released.status)
         self.assertIsNone(result.released.params)
@@ -740,8 +747,29 @@ class ModelRegistryContract:
         kept = registry.get(candidate.version)
         self.assertEqual(("superseded", "reviewer-7"), (kept.status, kept.release_decision.approval.approved_by))
 
-    def test_an_approval_without_a_name_says_so(self) -> None:
+    def test_an_approval_without_a_name_is_refused_and_recorded(self) -> None:
         registry = self.seeded()
+        candidate = self.trained(registry)
+        registry.record_release_decision(candidate.version, decision())
+        with self.assertRaises(ModelLifecycleRefused) as raised:
+            registry.approve(candidate.version)
+        self.assertEqual("approver_not_named", raised.exception.refusal)
+        self.assertEqual("candidate", registry.get(candidate.version).status)
+        self.assertEqual("deny", registry.decisions.audit.list_recent(1)[0].decision)
+
+    def test_the_person_who_asked_for_the_release_cannot_approve_it(self) -> None:
+        registry = self.seeded()
+        candidate = self.trained(registry)
+        registry.record_release_decision(candidate.version, decision(requester_id="reviewer-7"))
+        with self.assertRaises(ModelLifecycleRefused) as raised:
+            registry.approve(candidate.version, approved_by="reviewer-7")
+        self.assertEqual("approver_is_requester", raised.exception.refusal)
+        self.assertEqual("candidate", registry.get(candidate.version).status)
+        self.assertEqual("released", registry.approve(candidate.version, approved_by="reviewer-8").released.status)
+
+    def test_an_approval_without_a_name_says_so_where_the_gma_allows_it(self) -> None:
+        self.seeded()  # fills the store both registries share
+        registry = ModelRegistry(self.store, toy_kinds(), allow_unnamed_approver=True)
         candidate = self.trained(registry)
         registry.record_release_decision(candidate.version, decision())
         approval = registry.approve(candidate.version).released.release_decision.approval
@@ -794,7 +822,7 @@ class ModelRegistryContract:
                     # Stored directly: record_release_decision would reject a failing candidate.
                     self.store.apply([], decision=(version, stored))
                 with self.assertRaises(ModelLifecycleRefused) as raised:
-                    registry.approve(version)
+                    registry.approve(version, approved_by="reviewer-7")
                 self.assertEqual(refusal, raised.exception.refusal)
                 self.assertEqual(reason, raised.exception.reason)
                 self.assertEqual(reason, str(raised.exception))
@@ -806,17 +834,17 @@ class ModelRegistryContract:
         candidate = self.trained(registry)
         registry.record_release_decision(candidate.version, decision(action="reject"))
         with self.assertRaises(ModelLifecycleRefused) as raised:
-            registry.approve(candidate.version)
+            registry.approve(candidate.version, approved_by="reviewer-7")
         self.assertEqual("gates_decided", raised.exception.refusal)
         self.store.apply([], decision=(candidate.version, decision()))
         with self.assertRaises(ModelLifecycleRefused) as raised:
-            registry.approve(candidate.version)
+            registry.approve(candidate.version, approved_by="reviewer-7")
         self.assertEqual("not_candidate", raised.exception.refusal)
         self.assertEqual(f"{candidate.version} is rejected, not a candidate", raised.exception.reason)
 
     def test_approving_an_unknown_version_is_refused(self) -> None:
         with self.assertRaises(UnknownModelVersion):
-            self.seeded().approve("missing")
+            self.seeded().approve("missing", approved_by="reviewer-7")
 
     def test_without_the_planner_an_approval_changes_nothing(self) -> None:
         registry = self.seeded()
@@ -824,7 +852,7 @@ class ModelRegistryContract:
         registry.record_release_decision(candidate.version, decision())
         with patch.dict(os.environ, {"DAGENTSC_BIN": "/nonexistent/dagentsc"}):
             with self.assertRaises(PlannerUnavailableError):
-                registry.approve(candidate.version)
+                registry.approve(candidate.version, approved_by="reviewer-7")
         self.assertEqual("rule-v1", registry.released().version)
         self.assertEqual("candidate", registry.get(candidate.version).status)
 
@@ -842,7 +870,7 @@ class ModelRegistryContract:
         def approve(version: str) -> None:
             barrier.wait()
             try:
-                outcomes[version] = registry.approve(version)
+                outcomes[version] = registry.approve(version, approved_by="reviewer-7")
             except (ModelStatusConflict, ModelLifecycleRefused) as error:
                 outcomes[version] = error
 
@@ -896,7 +924,7 @@ class ModelRegistryContract:
         candidate = self.trained(other)
         other.record_release_decision(candidate.version, decision())
         self.assertEqual("rule-v1", registry.released().version)
-        other.approve(candidate.version)
+        other.approve(candidate.version, approved_by="reviewer-7")
         self.assertEqual(candidate.version, registry.released().version)
 
     def test_load_checks_the_digests(self) -> None:

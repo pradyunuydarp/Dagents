@@ -151,7 +151,9 @@ val evaluate_release :
     - [ApprovalRequested]: the version becomes released and the released
       version becomes superseded. The checks run in this order, and the first
       that fails is the refusal: [NoDecision], [GatesDecided], [GuardDenied],
-      [MetricsNotFromRounds], [NotCandidate], [BaselineChanged].
+      [MetricsNotFromRounds], [NotCandidate], [ApproverNotNamed] (unless the
+      operator switched the name check off), [RequesterNotRecorded],
+      [ApproverIsRequester], [BaselineChanged].
 
     A refusal changes nothing. Status changes are sorted by version. The
     reason is one sentence; the approval refusals use the wording the
@@ -167,7 +169,7 @@ val evaluate_release :
         decide_model_lifecycle
           {
             lifecycle_version = "model-2";
-            lifecycle_event = ApprovalRequested { status = ModelCandidate; decision = None; released_version = None };
+            lifecycle_event = ApprovalRequested { status = ModelCandidate; decision = None; released_version = None; approver = UnnamedApprover };
           }
       in
       assert (outcome.verdict = LifecycleRefused NoDecision)
@@ -214,3 +216,40 @@ val decide_model_lifecycle : lifecycle_request -> lifecycle_outcome
       assert (answer.recovery_verdict = CloseRound DispatchInterrupted)
     ]} *)
 val decide_round_recovery : round_recovery_request -> round_recovery
+
+(** Decide whether a site takes a round's job, or runs one it accepted.
+
+    The checks run in this order, and the first that fails is the refusal: the
+    step itself (a second offer, or a run of a job that was not accepted), the
+    site, the round id, the condition, the task, the model (version, digest,
+    kind, parameters, code, trainable), the label, the round digest, the
+    feature contract, and the approved fields.
+
+    The round digest is computed here from the manifest, so a job whose
+    manifest was changed after it was planned is refused. A permitted job
+    carries the fields it may touch. The site's Guard still decides after
+    this: a permitted job has only been shown to be the job the site agreed to.
+    Nothing here raises. *)
+val check_job : job_request -> job_answer
+
+(** Decide whether a stored round takes a step.
+
+    - [DispatchRound]: the round id must be new, and not being dispatched.
+    - [PostResult]: the plan must have selected the site, the round must not be
+      finished, and the engine must not collect the results itself.
+    - [StoreUpdate]: the plan must have selected the site; the round must be an
+      open training round that was not discarded; the upload must name the
+      round's digest; the model kind must be trainable; and the site must not
+      have stored an update for the round before.
+    - [AggregateRound]: the round must not be discarded, aggregated or closed.
+    - [DecideRelease]: the request must name the round's own candidate and
+      condition and metrics of that candidate, and the round must not hold a
+      decision or be closed.
+
+    Inputs:
+    - [round_id]: the id the step names.
+    - [round]: the stored round, or [None] when the id is not stored.
+
+    Raises [Invalid_argument] for a step other than a dispatch on a round that
+    is not stored: an unknown round is an error of the caller, not a decision. *)
+val decide_round_step : round_id:string -> stored_round option -> round_step -> step_answer

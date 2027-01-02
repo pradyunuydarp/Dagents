@@ -127,7 +127,7 @@
       "bundle_version": "1.4.0",
       "bundle_uri": "oci://registry.example.com/dagents/order-checks:1.4.0",
       "signature": "sha256:5f1c0e",
-      "deployed_at": 1798437823,
+      "deployed_at": 1798870514,
       "config_digest": "4e34d7cfe08d9bd3e286804e474a171396a525691f427ac27477c21d0730ab5e"
      }
     ],
@@ -177,8 +177,8 @@
        "store": "north"
       },
       "status": "COMPLETED",
-      "started_at": 1798437823,
-      "completed_at": 1798437823,
+      "started_at": 1798870514,
+      "completed_at": 1798870514,
       "metrics_emitted": 2,
       "pointers": {
        "scope": "{'table': 'orders', 'store': 'north'}",
@@ -201,7 +201,7 @@
          "bundle_id": "order-checks",
          "bundle_version": "1.4.0"
         },
-        "observed_at": 1798437823
+        "observed_at": 1798870514
        },
        {
         "key": "metadata_fields_total",
@@ -209,7 +209,7 @@
         "labels": {
          "correlation_id": "nightly-2026-10-14"
         },
-        "observed_at": 1798437823
+        "observed_at": 1798870514
        }
       ],
       "pointers": {
@@ -291,8 +291,8 @@
        "store": "north"
       },
       "status": "COMPLETED",
-      "started_at": 1798437823,
-      "completed_at": 1798437823,
+      "started_at": 1798870514,
+      "completed_at": 1798870514,
       "metrics_emitted": 2,
       "pointers": {
        "scope": "{'table': 'orders', 'store': 'north'}",
@@ -373,7 +373,7 @@
          "bundle_id": "order-checks",
          "bundle_version": "1.4.0"
         },
-        "observed_at": 1798437823
+        "observed_at": 1798870514
        },
        {
         "key": "metadata_fields_total",
@@ -381,7 +381,7 @@
         "labels": {
          "correlation_id": "nightly-2026-10-14"
         },
-        "observed_at": 1798437823
+        "observed_at": 1798870514
        }
       ],
       "pointers": {
@@ -1243,7 +1243,7 @@
       ]
      },
      "run": {
-      "run_id": "lma-store-north-1798437823",
+      "run_id": "lma-store-north-1798870514",
       "agent_role": "LMA",
       "scope_id": "store-north",
       "scope_kind": "source",
@@ -1259,8 +1259,8 @@
        "feature_coverage": 0.625
       },
       "artifact_uri": "artifacts/lma/store-north/random_forest-v2.json",
-      "started_at": 1798437823,
-      "completed_at": 1798437823
+      "started_at": 1798870514,
+      "completed_at": 1798870514
      }
     },
     "trimmed": []
@@ -1343,7 +1343,7 @@
       ]
      },
      "run": {
-      "run_id": "lma-store-north-1798437823",
+      "run_id": "lma-store-north-1798870514",
       "agent_role": "LMA",
       "scope_id": "store-north",
       "scope_kind": "source",
@@ -1359,8 +1359,8 @@
        "feature_coverage": 1.0
       },
       "artifact_uri": "artifacts/lma/store-north/autoencoder-v1.json",
-      "started_at": 1798437823,
-      "completed_at": 1798437823
+      "started_at": 1798870514,
+      "completed_at": 1798870514
      }
     },
     "trimmed": []
@@ -1438,7 +1438,7 @@
     },
     "body": [
      {
-      "run_id": "lma-store-north-1798437823",
+      "run_id": "lma-store-north-1798870514",
       "agent_role": "LMA",
       "scope_id": "store-north",
       "scope_kind": "source",
@@ -1454,11 +1454,11 @@
        "feature_coverage": 1.0
       },
       "artifact_uri": "artifacts/lma/store-north/autoencoder-v1.json",
-      "started_at": 1798437823,
-      "completed_at": 1798437823
+      "started_at": 1798870514,
+      "completed_at": 1798870514
      },
      {
-      "run_id": "lma-store-north-1798437823",
+      "run_id": "lma-store-north-1798870514",
       "agent_role": "LMA",
       "scope_id": "store-north",
       "scope_kind": "source",
@@ -1474,8 +1474,8 @@
        "feature_coverage": 0.625
       },
       "artifact_uri": "artifacts/lma/store-north/random_forest-v2.json",
-      "started_at": 1798437823,
-      "completed_at": 1798437823
+      "started_at": 1798870514,
+      "completed_at": 1798870514
      }
     ],
     "trimmed": []
@@ -1774,6 +1774,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -1889,6 +1890,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -2132,12 +2134,13 @@
      "transformed_fields": [
       "customer_age_band"
      ],
-     "audit_id": "e4d8455116c74e08b634bd141831f38a",
+     "audit_id": "60c7fd771ca94d36932396a052d29729",
      "message": "permitted with restrictions"
     },
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -2274,7 +2277,7 @@
      "transformed_fields": [
       "model_update"
      ],
-     "audit_id": "30f240e54fed41b8a057331e045352fd",
+     "audit_id": "04ededb571a04b6192e00d7e4e2a1403",
      "message": "permitted with restrictions"
     },
     "trimmed": []
@@ -2391,7 +2394,7 @@
       "category"
      ],
      "transformed_fields": [],
-     "audit_id": "1bb59317a154419d8b17a2a19afd3c2e",
+     "audit_id": "aae95702e2024822a2eb1af7b7b5b84c",
      "message": "the restriction planner denied this request"
     },
     "trimmed": []
@@ -2472,8 +2475,8 @@
      "chain_intact": true,
      "records": [
       {
-       "audit_id": "1bb59317a154419d8b17a2a19afd3c2e",
-       "recorded_at": 1798437824,
+       "audit_id": "aae95702e2024822a2eb1af7b7b5b84c",
+       "recorded_at": 1798870514,
        "boundary": "before_read",
        "request_id": "read-rows-006",
        "requester_id": "unknown-caller",
@@ -2496,15 +2499,18 @@
        "contribution_norm_after": null,
        "contribution_strategies": [],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
-       "previous_digest": "fe1b306ae8fe1316e84c3f5686555dd22ca01925ac1e842d91058dbd855849cf",
-       "digest": "45440ebf0c2958817a8250dcd1c7efa112794bef27cfc060c5944ad1026ce822"
+       "noise_key_id": null,
+       "signing_key_id": null,
+       "previous_digest": "4cdef735394c321ff494959615cdd86839788cb430b651787b44fb39fe17fa67",
+       "digest": "9c1ac8ffd6b2d83b74fe32006c81e61ab7a6304d0e675d2497827100128f94a7",
+       "signature": null
       },
       {
-       "audit_id": "30f240e54fed41b8a057331e045352fd",
-       "recorded_at": 1798437824,
+       "audit_id": "04ededb571a04b6192e00d7e4e2a1403",
+       "recorded_at": 1798870514,
        "boundary": "before_send",
        "request_id": "send-update-005",
        "requester_id": "returns-coordinator",
@@ -2528,15 +2534,18 @@
         "clip_contribution:1"
        ],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
-       "previous_digest": "a8a94e931ac2348248ef714f4c4ac514df72a778c2835f06531cb815ea6b68cc",
-       "digest": "fe1b306ae8fe1316e84c3f5686555dd22ca01925ac1e842d91058dbd855849cf"
+       "noise_key_id": null,
+       "signing_key_id": null,
+       "previous_digest": "fc4bdaa9f31351fa5c4552f6da467fb68d37d0af8ecf554033846a09797f7474",
+       "digest": "4cdef735394c321ff494959615cdd86839788cb430b651787b44fb39fe17fa67",
+       "signature": null
       },
       {
-       "audit_id": "e4d8455116c74e08b634bd141831f38a",
-       "recorded_at": 1798437824,
+       "audit_id": "60c7fd771ca94d36932396a052d29729",
+       "recorded_at": 1798870514,
        "boundary": "before_read",
        "request_id": "read-rows-004",
        "requester_id": "store-north-dashboard",
@@ -2558,11 +2567,14 @@
        "contribution_norm_after": null,
        "contribution_strategies": [],
        "planner_version": "0.1.0a1",
-       "planner_sha256": "95267bfd43176dad65b87ab62b16393c74321aea0a0cfada19767f031e7c2517",
+       "planner_sha256": "5ca9373bbdeb0516611daa275a69d767dd15c0a8b6167800d1e0d349d5c7adec",
        "input_sha256": null,
        "outcome_sha256": null,
+       "noise_key_id": null,
+       "signing_key_id": null,
        "previous_digest": "",
-       "digest": "a8a94e931ac2348248ef714f4c4ac514df72a778c2835f06531cb815ea6b68cc"
+       "digest": "fc4bdaa9f31351fa5c4552f6da467fb68d37d0af8ecf554033846a09797f7474",
+       "signature": null
       }
      ]
     },
@@ -2714,6 +2726,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "governance policy",
     "governance restrict"
    ]
   },
@@ -2923,7 +2936,7 @@
       "high_value": 150
      },
      "parent_version": null,
-     "created_at": "2026-12-28T06:03:44.337633+00:00",
+     "created_at": "2027-01-02T06:15:14.507170+00:00",
      "release_decision": null
     },
     "trimmed": []
@@ -3013,11 +3026,11 @@
      "content-type": "application/json"
     },
     "body": {
-     "request_id": "probe:store-north:5e5f373beb314da1a2097419b32c13e2",
+     "request_id": "probe:store-north:c44bc12adb1f42f8907744aa90db5887",
      "boundary": "before_read",
      "permitted": true,
      "plan": {
-      "request_id": "probe:store-north:5e5f373beb314da1a2097419b32c13e2",
+      "request_id": "probe:store-north:c44bc12adb1f42f8907744aa90db5887",
       "boundary": "before_read",
       "assessment": {
        "requester_id": "store-north-returns-desk",
@@ -3062,7 +3075,7 @@
       "decision": "narrow",
       "filtering_score": 0.175,
       "obligations": [
-       "record the decision, reason, and request id probe:store-north:5e5f373beb314da1a2097419b32c13e2 in the audit log",
+       "record the decision, reason, and request id probe:store-north:c44bc12adb1f42f8907744aa90db5887 in the audit log",
        "enforce at boundary before_read",
        "apply controls required by GDPR"
       ],
@@ -3080,7 +3093,7 @@
       "order_value",
       "customer_postcode"
      ],
-     "audit_id": "2211b1b115034a32a140b4fd85641939",
+     "audit_id": "b6b5ff3734cf4084a9bb1c2778d99dad",
      "message": "permitted with restrictions"
     },
     "trimmed": []
@@ -3138,11 +3151,11 @@
      "content-type": "application/json"
     },
     "body": {
-     "request_id": "probe:store-north:f3bf497242544485a75d6921aeb9239b",
+     "request_id": "probe:store-north:ccb77cf3ac9b4579a9ba8f5bd8d4805f",
      "boundary": "before_read",
      "permitted": false,
      "plan": {
-      "request_id": "probe:store-north:f3bf497242544485a75d6921aeb9239b",
+      "request_id": "probe:store-north:ccb77cf3ac9b4579a9ba8f5bd8d4805f",
       "boundary": "before_read",
       "assessment": {
        "requester_id": "store-north-returns-desk",
@@ -3175,7 +3188,7 @@
       "decision": "deny",
       "filtering_score": 1.0,
       "obligations": [
-       "record the decision, reason, and request id probe:store-north:f3bf497242544485a75d6921aeb9239b in the audit log",
+       "record the decision, reason, and request id probe:store-north:ccb77cf3ac9b4579a9ba8f5bd8d4805f in the audit log",
        "enforce at boundary before_read",
        "apply controls required by GDPR"
       ],
@@ -3190,7 +3203,7 @@
       "category"
      ],
      "transformed_fields": [],
-     "audit_id": "a00bf7147e0040afa03b4ede55cc8973",
+     "audit_id": "9030a8fa55d54b5aa0bbbd9dfaee3167",
      "message": "declared_purpose marketing is not an approved purpose"
     },
     "trimmed": []
@@ -3218,7 +3231,10 @@
     },
     "body": {
      "chain_intact": true,
-     "record_count": 2
+     "record_count": 3,
+     "signed_count": 0,
+     "signing_key_id": null,
+     "public_key": null
     },
     "trimmed": []
    },
@@ -3361,7 +3377,7 @@
     "trimmed": []
    },
    "planner_calls": [
-    "federation round digest",
+    "federation job check",
     "governance restrict"
    ]
   },
@@ -3436,7 +3452,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation job check"
+   ]
   },
   {
    "id": "execute-job",
@@ -3524,6 +3542,7 @@
     "trimmed": []
    },
    "planner_calls": [
+    "federation job check",
     "governance restrict"
    ]
   },
@@ -3598,7 +3617,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation job check"
+   ]
   },
   {
    "id": "run-job",
@@ -3696,7 +3717,7 @@
     "trimmed": []
    },
    "planner_calls": [
-    "federation round digest",
+    "federation job check",
     "governance restrict"
    ]
   },
@@ -3776,7 +3797,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "federation job check"
+   ]
   },
   {
    "id": "job-log",
@@ -3809,7 +3832,7 @@
       "job_digest": "fnv1a:0000000000000000",
       "metrics": {},
       "reason": "return-check-rule-v2 is a return_check_rule, which cannot be trained",
-      "submitted_at": "2026-12-28T06:03:44.412485+00:00"
+      "submitted_at": "2027-01-02T06:15:14.734988+00:00"
      },
      {
       "round_id": "returns-eval-2",
@@ -3825,7 +3848,7 @@
        "flag_rate": 0.4
       },
       "reason": null,
-      "submitted_at": "2026-12-28T06:03:44.409726+00:00"
+      "submitted_at": "2027-01-02T06:15:14.723225+00:00"
      },
      {
       "round_id": "returns-eval-1",
@@ -3841,7 +3864,7 @@
        "flag_rate": 0.4
       },
       "reason": null,
-      "submitted_at": "2026-12-28T06:03:44.394339+00:00"
+      "submitted_at": "2027-01-02T06:15:14.595185+00:00"
      }
     ],
     "trimmed": []
@@ -3947,7 +3970,9 @@
     },
     "trimmed": []
    },
-   "planner_calls": []
+   "planner_calls": [
+    "governance policy"
+   ]
   }
  ]
 }

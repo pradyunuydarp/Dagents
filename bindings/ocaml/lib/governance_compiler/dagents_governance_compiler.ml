@@ -230,3 +230,38 @@ let plan_restrictions request =
     obligations = plan_obligations request restrictions;
     plan_violations = violations;
   }
+
+(** Whether two classifications protect the same fields in the same way. The
+    order in which the fields are written does not matter. *)
+let same_policy left right =
+  let sorted policy = List.sort compare policy.field_sensitivity in
+  left.classification_id = right.classification_id
+  && sorted left = sorted right
+  && left.default_sensitivity = right.default_sensitivity
+  && left.regulations = right.regulations
+  && left.minimum_cohort = right.minimum_cohort
+
+let decide_policy_use use =
+  let allow reason = { policy_refusal = None; policy_reason = reason } in
+  let refuse refusal reason = { policy_refusal = Some refusal; policy_reason = reason } in
+  match use with
+  | UsePolicy { registered = None; sent } ->
+      refuse PolicyNotRegistered
+        (Printf.sprintf "classification %s is not registered with this agent" sent.classification_id)
+  | UsePolicy { registered = Some registered; sent } ->
+      if same_policy registered sent then
+        allow (Printf.sprintf "classification %s is the registered one" sent.classification_id)
+      else
+        refuse PolicyDiffers
+          (Printf.sprintf "the request's classification %s differs from the one registered with this agent"
+             sent.classification_id)
+  | RegisterPolicy { contributed = None; offered } ->
+      allow (Printf.sprintf "no extension contributes classification %s" offered.classification_id)
+  | RegisterPolicy { contributed = Some contributed; offered } ->
+      if same_policy contributed offered then
+        allow (Printf.sprintf "classification %s is the one its extension contributes" offered.classification_id)
+      else
+        refuse PolicyContributed
+          (Printf.sprintf
+             "classification %s is contributed by an extension; a runtime registration cannot replace it"
+             offered.classification_id)

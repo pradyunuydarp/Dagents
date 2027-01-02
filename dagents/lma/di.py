@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 import logging
 from typing import Any, Callable
 
+from dagents.common.application.audit_signing import AuditKeys, warn_if_keys_missing
 from dagents.common.application.ethical_guard import AuditSink, InMemoryAuditLog
+from dagents.common.application.noise import NoiseKey
 from dagents.common.application.governance_service import GovernanceService
 from dagents.common.application.ports import JobLog, SiteRecordSource
 from dagents.common.extensions import ExtensionRegistry, default_registry, load_extensions
@@ -101,16 +103,17 @@ def build_monitoring_service(*, site_mode: bool = False, statement_timeout_ms: i
 
 
 def build_governance_service(
-    *, audit: AuditSink | None = None, registry: ExtensionRegistry | None = None, strict: bool = False
+    *, audit: AuditSink | None = None, registry: ExtensionRegistry | None = None, strict: bool = True,
+    noise: NoiseKey | None = None,
 ) -> GovernanceService:
     """Build the LMA's Ethical Guard and its audit log.
 
     The LMA is where three of the four guard boundaries stand: before local data
     is read, before training touches it, and before anything leaves the site.
-    An LMA started for a site runs with strict classifications, so a caller
-    cannot plan or enforce against a policy of its own.
+    With ``strict``, the default, a caller cannot plan or enforce against a
+    policy of its own. An LMA started for a site always runs strict.
     """
-    return GovernanceService(audit=audit, registry=registry, strict_classifications=strict)
+    return GovernanceService(audit=audit, registry=registry, strict_classifications=strict, noise=noise)
 
 
 def build_access(settings: Settings) -> AgentAccess:
@@ -170,6 +173,10 @@ def _build(settings: Settings, deps: LmaDeps, closers: list[Callable[[], Any]]) 
         registry = default_registry
 
     site = deps.site or _site_from_settings(settings)
+    noise = NoiseKey.from_setting("LMA_NOISE_SECRET", settings.noise_secret)
+    keys = AuditKeys.from_settings("LMA", settings.audit_signing_key, settings.audit_verify_keys)
+    if keys is not None and deps.audit is not None:
+        raise ValueError("LMA_AUDIT_SIGNING_KEY has no effect on an audit chain the application hands the LMA: give that chain its keys")
     access = build_access(settings)
     if site is None:
         return LmaRuntime(
@@ -178,7 +185,12 @@ def _build(settings: Settings, deps: LmaDeps, closers: list[Callable[[], Any]]) 
             monitoring=build_monitoring_service(
                 statement_timeout_ms=settings.statement_timeout_ms or DEFAULT_STATEMENT_TIMEOUT_MS
             ),
-            governance=build_governance_service(audit=deps.audit, registry=registry),
+            governance=build_governance_service(
+                audit=deps.audit or InMemoryAuditLog(keys),
+                registry=registry,
+                strict=not settings.allow_inline_classifications,
+                noise=noise,
+            ),
             access=access,
             _closers=closers,
         )
@@ -229,9 +241,13 @@ def _build(settings: Settings, deps: LmaDeps, closers: list[Callable[[], Any]]) 
                 settings.audit_table,
                 settings=lease.settings,
                 anchor_table=settings.audit_anchor_table,
+                keys=keys,
+            )
+            warn_if_keys_missing(
+                logger, "LMA", f"LMA for site {site.site_id}", noise=settings.noise_secret, signing=settings.audit_signing_key
             )
         else:
-            audit = InMemoryAuditLog()
+            audit = InMemoryAuditLog(keys)
 
     job_log = deps.job_log
     if job_log is None:
@@ -250,7 +266,9 @@ def _build(settings: Settings, deps: LmaDeps, closers: list[Callable[[], Any]]) 
             "LMA for site %s has no GMA: the model routes answer 503 and training jobs are refused", site.site_id
         )
 
-    governance = build_governance_service(audit=audit, registry=registry, strict=True)
+    if settings.allow_inline_classifications:
+        logger.warning("LMA_ALLOW_INLINE_CLASSIFICATIONS is ignored: an LMA for a site uses only its registered policies")
+    governance = build_governance_service(audit=audit, registry=registry, noise=noise)
     site_service = SiteService(
         site,
         registry=registry,

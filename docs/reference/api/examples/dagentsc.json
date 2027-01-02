@@ -2520,21 +2520,10 @@
     "status": 0,
     "headers": {},
     "body": {
-     "allowed": true,
-     "refusal": null,
-     "reason": "returns-logreg+returns-train-2 is released; returns-rule-1.0 is superseded",
-     "statusChanges": [
-      {
-       "version": "returns-logreg+returns-train-2",
-       "fromStatus": "candidate",
-       "toStatus": "released"
-      },
-      {
-       "version": "returns-rule-1.0",
-       "fromStatus": "released",
-       "toStatus": "superseded"
-      }
-     ]
+     "allowed": false,
+     "refusal": "approver_not_named",
+     "reason": "returns-logreg+returns-train-2 can only be approved with a token that names the approver",
+     "statusChanges": []
     },
     "stderr": "",
     "trimmed": []
@@ -2577,8 +2566,8 @@
     "headers": {},
     "body": {
      "allowed": false,
-     "refusal": "baseline_changed",
-     "reason": "returns-logreg+returns-train-2 was checked against returns-rule-1.0, but returns-rule-1.1 is now in use. Run the pilot again.",
+     "refusal": "approver_not_named",
+     "reason": "returns-logreg+returns-train-2 can only be approved with a token that names the approver",
      "statusChanges": []
     },
     "stderr": "",

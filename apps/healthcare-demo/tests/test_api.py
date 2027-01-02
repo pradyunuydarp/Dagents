@@ -497,9 +497,12 @@ class GovernedApiTests(ApiTestCase):
         for site_id, audit in pilot["site_audits"].items():
             # The coordinator sees whether each chain verifies and how long it
             # is, never the records themselves.
-            self.assertEqual({"site_id": site_id, "chain_intact": True, "record_count": audit["record_count"]}, audit)
+            self.assertEqual(
+                {"site_id", "chain_intact", "record_count", "signed_count", "signing_key_id", "public_key"}, set(audit)
+            )
+            self.assertEqual((site_id, True), (audit["site_id"], audit["chain_intact"]))
             self.assertGreater(audit["record_count"], 0)
-        self.assertEqual({"chain_intact", "record_count"}, set(pilot["coordinator_audit"]))
+        self.assertEqual(set(audit) - {"site_id"}, set(pilot["coordinator_audit"]))
         self.assertEqual(DATASET_NOTICE, pilot["dataset_notice"])
 
     def test_the_pilot_lists_the_agent_calls_behind_it(self) -> None:

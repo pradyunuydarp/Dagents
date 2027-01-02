@@ -612,7 +612,8 @@ class HttpEngineTests(unittest.TestCase):
         error = self.assert_refused(
             lambda: self.upload(manifest.round_id, "site-a", SITE_TOKENS["site-a"], job_digest=digest), 409, "conflict"
         )
-        self.assertIn("not registered", error.detail)
+        # The dispatch failed, so the round is closed and takes no update from a selected site either.
+        self.assertIn("discarded", error.detail)
 
     def test_both_upload_paths_bind_the_token_to_its_site(self) -> None:
         for lma in self.study.lmas.values():

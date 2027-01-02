@@ -852,8 +852,8 @@ A result from store-east, which the round did not select: 403 forbidden
 Aggregation permitted: True (weights: store-north 0.571, store-south 0.429)
 Candidate return-check-rule-v2+returns-eval-http-1: flag_rate 0.410, precision 0.744, recall 0.749
 What the stores report to the GMA:
-  store-north: 60 orders, 60 with a known outcome, return rate 0.433 (released), audit chain intact True with 3 records
-  store-south: 45 orders, 45 with a known outcome, return rate 0.378 (released), audit chain intact True with 3 records
+  store-north: 60 orders, 60 with a known outcome, return rate 0.433 (released), audit chain intact True with 4 records
+  store-south: 45 orders, 45 with a known outcome, return rate 0.378 (released), audit chain intact True with 4 records
 What each store's job log holds:
   store-north: returns-eval-http-1 evaluation, completed, 60 examples
   store-south: returns-eval-http-1 evaluation, completed, 45 examples

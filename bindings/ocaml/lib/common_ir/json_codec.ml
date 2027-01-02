@@ -930,6 +930,39 @@ let data_classification_of_yojson (json : Yojson.Safe.t) =
       }
   | _ -> fail "Expected data classification object"
 
+(** Read an optional nullable classification object. *)
+let classification_option_field name fields =
+  match List.assoc_opt name fields with
+  | None | Some `Null -> None
+  | Some value -> Some (data_classification_of_yojson value)
+
+(** Parse a question about the use of a classification, from its [use] key. *)
+let policy_use_of_yojson (json : Yojson.Safe.t) =
+  match json with
+  | `Assoc fields -> (
+      let classification = data_classification_of_yojson (field "classification" fields) in
+      match string_field "use" fields with
+      | "request" -> UsePolicy { registered = classification_option_field "registered" fields; sent = classification }
+      | "register" ->
+          RegisterPolicy { contributed = classification_option_field "contributed" fields; offered = classification }
+      | value -> fail ("Unknown policy use: " ^ value))
+  | _ -> fail "Expected policy use object"
+
+(** Serialize [allowed], the [refusal] kind or [null], and the reason. *)
+let yojson_of_answer ~refusal ~reason extra =
+  `Assoc
+    ([
+       ("allowed", `Bool (refusal = None));
+       ("refusal", match refusal with Some kind -> `String kind | None -> `Null);
+       ("reason", `String reason);
+     ]
+    @ extra)
+
+let yojson_of_policy_answer answer =
+  yojson_of_answer
+    ~refusal:(Option.map string_of_policy_refusal answer.policy_refusal)
+    ~reason:answer.policy_reason []
+
 (** Parse a restriction request for the Ethical-Restriction Rails. *)
 let restriction_request_of_yojson (json : Yojson.Safe.t) =
   match json with
@@ -1257,6 +1290,7 @@ let recorded_release_decision_of_yojson (json : Yojson.Safe.t) =
           | Some value -> metrics_source_of_string value
           | None -> MetricsSourceUnrecorded);
         recorded_baseline_version = string_option_field "baselineVersion" fields;
+        recorded_requester_id = string_option_field "requesterId" fields;
       }
   | _ -> fail "Expected release decision object"
 
@@ -1412,6 +1446,12 @@ let lifecycle_event_of_yojson (json : Yojson.Safe.t) =
                 | None | Some `Null -> None
                 | Some value -> Some (recorded_release_decision_of_yojson value));
               released_version = string_option_field "releasedVersion" fields;
+              approver =
+                (match string_option_field "approver" fields with
+                | Some name when String.trim name <> "" -> NamedApprover name
+                | Some _ | None ->
+                    if bool_field_with_default "unnamedApproverAllowed" false fields then UnnamedApproverAllowed
+                    else UnnamedApprover);
             }
       | value -> fail ("Unknown lifecycle event: " ^ value))
   | _ -> fail "Expected lifecycle event object"
@@ -1505,6 +1545,172 @@ let yojson_of_round_recovery recovery =
       ("reason", reason);
       ("message", `String recovery.recovery_message);
     ]
+
+(** Read an optional nullable bool field. *)
+let bool_option_field name fields =
+  match List.assoc_opt name fields with
+  | Some (`Bool value) -> Some value
+  | Some `Null | None -> None
+  | _ -> fail ("Expected nullable bool field: " ^ name)
+
+(** Parse the job's model as the site read it, from its [state] key. The state
+    is required, so a caller that forgets the model is refused, not skipped. *)
+let job_model_of_yojson (json : Yojson.Safe.t) =
+  match json with
+  | `Assoc fields -> (
+      match string_field "state" fields with
+      | "not_checked" -> ModelNotChecked
+      | "missing" -> ModelMissing
+      | "malformed" -> ModelMalformed
+      | "given" ->
+          let runtime =
+            match string_field "runtime" fields with
+            | "unknown_kind" -> UnknownKind
+            | "invalid_parameters" -> InvalidParameters (string_field "parameterError" fields)
+            | "known_kind" ->
+                KnownKind
+                  {
+                    parameter_digest = string_field "parameterDigest" fields;
+                    code_digest = string_field "codeDigest" fields;
+                    trainable = required_bool_field "trainable" fields;
+                  }
+            | value -> fail ("Unknown model runtime: " ^ value)
+          in
+          ModelGiven
+            {
+              given_version = string_field "version" fields;
+              given_digest = string_field "digest" fields;
+              given_kind = string_field "kind" fields;
+              runtime;
+            }
+      | value -> fail ("Unknown job model state: " ^ value))
+  | _ -> fail "Expected job model object"
+
+(** Parse what the coordinator asks of the site, from its [kind] key. *)
+let job_step_of_yojson (json : Yojson.Safe.t) =
+  match json with
+  | `Assoc fields -> (
+      match string_field "kind" fields with
+      | "offer" -> OfferJob { already_offered = required_bool_field "alreadyOffered" fields }
+      | "run" ->
+          RunJob
+            (match string_field "accepted" fields with
+            | "this_job" -> ThisJobAccepted
+            | "another_job" -> AnotherJobAccepted
+            | "none" -> NoJobAccepted
+            | value -> fail ("Unknown job acceptance: " ^ value))
+      | value -> fail ("Unknown job step: " ^ value))
+  | _ -> fail "Expected job step object"
+
+(** Parse one job and what the site knows about it: [step], [job], [model] and [site]. *)
+let job_request_of_yojson (json : Yojson.Safe.t) =
+  let fields_of name = function `Assoc fields -> fields | _ -> fail ("Expected object field: " ^ name) in
+  match json with
+  | `Assoc fields ->
+      let job = fields_of "job" (field "job" fields) in
+      let site = fields_of "site" (field "site" fields) in
+      {
+        job_step = job_step_of_yojson (field "step" fields);
+        job_round_id = string_field "roundId" job;
+        job_site_id = string_field "siteId" job;
+        job_task = job_task_of_string (string_field "task" job);
+        job_digest = string_field "manifestDigest" job;
+        job_fields = string_list_field "featureFields" job;
+        job_manifest = round_manifest_of_yojson (field "manifest" job);
+        job_model = job_model_of_yojson (field "model" fields);
+        serving_site = string_field "siteId" site;
+        serving_condition = string_option_field "conditionId" site;
+        serving_contract_version = string_field "featureContractVersion" site;
+        site_approved_fields = string_list_field "approvedFields" site;
+        site_has_label = bool_option_field "hasLabel" site;
+        site_digest = string_option_field "roundDigest" site;
+      }
+  | _ -> fail "Expected job request object"
+
+let yojson_of_job_answer answer =
+  yojson_of_answer
+    ~refusal:(Option.map string_of_job_refusal answer.job_refusal)
+    ~reason:answer.job_reason
+    [
+      ("digestVerified", `Bool answer.digest_verified);
+      ("permittedFields", yojson_of_string_list answer.permitted_fields);
+    ]
+
+(** Parse a round as the coordinator stores it. Every key is required. *)
+let stored_round_of_yojson (json : Yojson.Safe.t) =
+  match json with
+  | `Assoc fields ->
+      {
+        stored_status = round_status_of_string (string_field "status" fields);
+        stored_phase = round_phase_of_string (string_field "phase" fields);
+        stored_discard_reason = required_string_option_field "discardReason" fields;
+        stored_selected_sites =
+          (match field "selectedSites" fields with
+          | `List _ -> string_list_field "selectedSites" fields
+          | _ -> fail "Expected list field: selectedSites");
+        stored_digest = string_field "roundDigest" fields;
+        stored_decided = required_bool_field "decided" fields;
+      }
+  | _ -> fail "Expected stored round object"
+
+(** Parse a step on a round from its [kind] key. *)
+let round_step_of_yojson (json : Yojson.Safe.t) =
+  match json with
+  | `Assoc fields -> (
+      match string_field "kind" fields with
+      | "dispatch" -> DispatchRound { being_dispatched = required_bool_field "beingDispatched" fields }
+      | "post_result" ->
+          PostResult
+            {
+              posting_site = string_field "siteId" fields;
+              collecting_engine = required_string_option_field "collectingEngine" fields;
+            }
+      | "store_update" ->
+          StoreUpdate
+            {
+              uploading_site = string_field "siteId" fields;
+              upload_digest = string_field "jobDigest" fields;
+              already_stored = required_bool_field "alreadyStored" fields;
+              update_kind = string_field "modelKind" fields;
+              kind_trainable = required_bool_field "trainable" fields;
+            }
+      | "aggregate" -> AggregateRound
+      | "decide_release" ->
+          DecideRelease
+            (match field "subject" fields with
+            | `Null -> None
+            | `Assoc subject ->
+                Some
+                  {
+                    asked_candidate = string_field "candidateVersion" subject;
+                    produced_candidate = required_string_option_field "producedCandidate" subject;
+                    asked_condition = string_field "conditionId" subject;
+                    round_condition = string_field "roundConditionId" subject;
+                    measured =
+                      (match
+                         ( required_string_option_field "metricsRound" subject,
+                           required_string_option_field "measuredVersion" subject )
+                       with
+                      | Some round, Some version -> Some (round, version)
+                      | None, None -> None
+                      | _ -> fail "metricsRound and measuredVersion come together");
+                  }
+            | _ -> fail "Expected subject to be null or an object")
+      | value -> fail ("Unknown round step: " ^ value))
+  | _ -> fail "Expected round step object"
+
+(** Parse a question about one step: [(roundId, round, step)]. *)
+let round_step_request_of_yojson (json : Yojson.Safe.t) =
+  match json with
+  | `Assoc fields ->
+      let round = match field "round" fields with `Null -> None | value -> Some (stored_round_of_yojson value) in
+      (non_empty_string_field "roundId" fields, round, round_step_of_yojson (field "step" fields))
+  | _ -> fail "Expected round step request object"
+
+let yojson_of_step_answer answer =
+  yojson_of_answer
+    ~refusal:(Option.map string_of_step_refusal answer.step_refusal)
+    ~reason:answer.step_reason []
 
 (** Serialize a deployment target in its object form, with every key, so that
     [deployment_target_of_yojson] reads it back unchanged. *)
