@@ -765,6 +765,20 @@ class CiPackagingJobTests(unittest.TestCase):
         self.assertIn("--forbid charts", run)
         self.assertIn("--require-ran dagents.tests.test_agent_api.TokenScopeTests", run)
 
+    def test_the_flower_tests_run_with_the_flower_extra(self) -> None:
+        """They skip without flwr, and no other step installs it."""
+        runs = [s.get("run", "") for s in steps(self.jobs["packaging"])]
+        suite = [run for run in runs if "dagents.tests.test_flower_engine" in run]
+        self.assertEqual(1, len(suite), "one step runs the Flower engine's tests")
+        run = suite[0]
+        self.assertIn("[flower]", run)
+        self.assertIn("pip uninstall --yes", run, "the tests import dagents from the checkout, not the wheel")
+        self.assertIn("set -o pipefail", run)
+        self.assertIn("--forbid planner", run)
+        source = (REPO_ROOT / "dagents" / "tests" / "test_flower_engine.py").read_text(encoding="utf-8")
+        for name in re.findall(r"^class (\w+Tests)\(", source, re.MULTILINE):
+            self.assertIn(f"--require-ran dagents.tests.test_flower_engine.{name}", run)
+
     def test_the_planners_job_uploads_the_static_planner(self) -> None:
         uploads = [s["with"]["name"] for s in steps(self.jobs["planners"]) if "upload-artifact" in s.get("uses", "")]
         self.assertEqual(["dagentsc", "dagentsc-static"], uploads)

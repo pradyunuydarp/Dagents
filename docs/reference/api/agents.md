@@ -1576,7 +1576,9 @@ How the GMA relates to the other modules:
 - **Sites run their part through an engine.** `FederatedRoundController` hands
   a dispatched round to a `FederationEngine`. `HttpFederationEngine` sends the
   jobs to the LMAs and combines the stored updates with the model kind's
-  `combine`. `InProcessFederationEngine` is a simulator that runs site workers
+  `combine`. `FlowerFederationEngine` does the same with Flower messages,
+  inside a Flower run and not in this service.
+  `InProcessFederationEngine` is a simulator that runs site workers
   inside the GMA's process; a plain GMA attaches no worker, so a dispatched
   round records a `failed` result for each selected site until the site sends
   its own.
@@ -2815,7 +2817,7 @@ the manifest's fields with FNV-1a, a short non-cryptographic hash, and each
 site returns it as `job_digest`. A result with another digest does not count.
 The digest detects a changed manifest. It does not prove who sent a result.
 
-**The two engines.** A GMA started with nothing configured uses
+**The GMA's two engines.** A GMA started with nothing configured uses
 `InProcessFederationEngine`, a simulator for tests and examples that runs site
 workers in the GMA's process. A plain GMA attaches no worker, so each selected
 site gets a `failed` result until the site sends its own. With `GMA_ENGINE=http`

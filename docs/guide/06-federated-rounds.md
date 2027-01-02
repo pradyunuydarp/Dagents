@@ -407,16 +407,26 @@ class FederationEngine(Protocol):
         """Combine permitted contributions into a candidate model."""
 ```
 
-Dagents has two engines:
+Dagents has three engines:
 
 | Engine | Where | What it does |
 |---|---|---|
 | `InProcessFederationEngine` | `dagents/common/application/federation.py` | Runs every source's worker in the same process. A simulator for tests and examples: it proves the job logic, not network behaviour, security or privacy in production |
 | `HttpFederationEngine` | `dagents/gma/adapters/http_federation_engine.py` | The GMA's engine with `GMA_ENGINE=http`. It sends each selected source's job to that source's LMA over its HTTP API and holds training updates until aggregation (section 6) |
+| `FlowerFederationEngine` | `dagents/gma/adapters/flower_federation_engine.py` | Sends each selected source's job as a [Flower](https://flower.ai/) message. The source's LMA code runs the job in a Flower ClientApp, with the same Guard boundaries. Needs the `flower` extra |
+
+The Flower engine shows that the runtime can be replaced: the same study on the
+HTTP engine and on a Flower SuperLink gives the same candidate models and the
+same release decision (`dagents/tests/test_flower_engine.py`). Flower carries
+the messages only. Its strategies, its secure aggregation and its differential
+privacy are not used. The engine runs inside a Flower `ServerApp`, so a GMA
+started as a service cannot use it. The
+[GMA's README](../../dagents/gma/README.md#rounds-over-flower) has an example
+and the other limits.
 
 A deployment that uses another federated learning runtime (for example NVIDIA
-FLARE or Flower) writes an adapter that implements the three methods. Nothing
-above the interface changes.
+FLARE) writes an adapter that implements the three methods. Nothing above the
+interface changes.
 
 ## 5. Run the round
 

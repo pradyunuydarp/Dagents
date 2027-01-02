@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Rounds can run over Flower. `FlowerFederationEngine`
+  (`adapters/flower_federation_engine.py`) sends each selected site's job as a
+  Flower message and checks the answer, and `discover_sites` asks the connected
+  nodes which site each one serves. It runs inside a Flower `ServerApp`, not in
+  the GMA service, so no setting turns it on. It needs the new `flower` extra
+  (flwr 1.47).
+- The aggregation, discard and recovery answers of `HttpFederationEngine` moved
+  to `StoredUpdateEngine` (`adapters/stored_update_engine.py`), which both
+  engines extend. The HTTP engine behaves as before.
 - An approval records who gave it. `GMA_APPROVER_TOKENS=NAME=TOKEN,...` gives
   each approver a token of the new `approver` scope. The name comes from the
   token, never from the request. The version's release decision holds the new

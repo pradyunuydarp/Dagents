@@ -237,5 +237,9 @@ every endpoint is in the [API reference](../reference/api/agents.md).
 - The in-process engine is a simulator. The HTTP engine moves jobs and
   updates; it is not a secure-aggregation protocol, and the GMA sees each
   site's clipped update.
+- The Flower engine (`FlowerFederationEngine`) moves the same jobs and updates
+  as Flower messages, and the coordinator sees each site's clipped update there
+  too. It runs inside a Flower `ServerApp`; the GMA service has no setting for
+  it.
 - The agents have no body-size or rate limits of their own. Run them on a
   private network, behind the application that calls them.

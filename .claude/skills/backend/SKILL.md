@@ -131,7 +131,10 @@ copies of one rule drift apart; this repo has had that bug (see §5).
   by default.
 - The federated protocol belongs to a dedicated runtime behind
   `FederationEngine`. The in-process engine is a simulator for tests and demos.
-  **Never** turn it into a federated optimizer.
+  **Never** turn it into a federated optimizer. The HTTP and Flower engines move
+  jobs and clipped updates, and the model kind's `combine` combines them.
+  **Never** put an averaging rule into an engine, and **never** import `flwr`
+  outside `dagents/common/infrastructure/flower_messages.py`.
 
 ### Site data
 

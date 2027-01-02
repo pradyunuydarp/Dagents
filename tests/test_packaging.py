@@ -562,12 +562,15 @@ class ProjectMetadataTests(unittest.TestCase):
             requirements = (REPO_ROOT / path / "requirements.txt").read_text(encoding="utf-8").splitlines()
             self.assertIn(signing, requirements, path)
 
-    def test_the_all_extra_installs_every_other_extra(self) -> None:
+    def test_the_all_extra_installs_every_other_extra_but_flower(self) -> None:
         """The packaging job installs ``[all]`` to run the agent suite, so a missing extra fails its tests there."""
         extras = PYPROJECT["project"]["optional-dependencies"]
         self.assertEqual(1, len(extras["all"]), extras["all"])
         listed = re.fullmatch(r"dagents\[([a-z,]+)\]", extras["all"][0]).group(1).split(",")
-        self.assertEqual(sorted(name for name in extras if name != "all"), sorted(listed))
+        # flwr pins one FastAPI and one uvicorn minor version, so with it
+        # [all] would not install the newest ones. The packaging job has a
+        # step of its own for it (tests/test_release_workflow.py).
+        self.assertEqual(sorted(name for name in extras if name not in ("all", "flower")), sorted(listed))
 
     def test_ci_tests_the_lowest_version_each_agent_extra_allows(self) -> None:
         """The agents job pins FastAPI and uvicorn; the extras start at those pins and stop below 1.0.

@@ -71,8 +71,10 @@ effort and a check for each item, in
 
 ### Federation
 
-- Replace the in-process engine with an adapter for NVIDIA FLARE or another approved runtime,
-  behind the existing `FederationEngine` interface. Nothing above that interface should change.
+- Adapters for federated learning runtimes behind the `FederationEngine` interface. Done: Flower
+  1.47 (`dagents/gma/adapters/flower_federation_engine.py`), tested with a real SuperLink and
+  SuperNodes on one machine. Left: run it with TLS, SuperNode authentication and signed apps
+  (`--trusted-entities`), run the healthcare demo's study on it, and write one for NVIDIA FLARE.
 - Implement real secure aggregation. The planner already enforces the participation threshold that
   makes it meaningful; the protocol itself is absent.
 - Add differential-privacy accounting with a tracked budget across rounds. The Guard's noise

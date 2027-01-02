@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- An LMA can run as a Flower ClientApp: `create_client_app`
+  (`adapters/flower_client.py`) runs each job message through the same service
+  as `jobs:run` and puts the update the `before_send` Guard returned into the
+  reply. It needs the new `flower` extra.
+- `LmaDeps` takes `channel_factory`, which says where a training job's clipped
+  update goes. Without it, the update goes to the GMA over HTTP, as before.
 - `SiteResult.metrics` and `SiteResult.update_norm` refuse NaN and infinity,
   because the GMA stores rounds as JSON. A local run whose model kind reports
   such a number now ends as a `failed` result whose reason names the

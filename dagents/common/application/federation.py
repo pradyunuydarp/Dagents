@@ -217,7 +217,7 @@ class FederationEngine(Protocol):
     approved runtime, or the in-process simulator below. Nothing above this
     interface should know which.
 
-    Five members are optional. The controller uses them only when the engine
+    Six members are optional. The controller uses them only when the engine
     has them:
 
     - ``dispatch_calls(round_id) -> list[DispatchCall]``: the calls the engine
@@ -245,6 +245,9 @@ class FederationEngine(Protocol):
       deletes the updates of rounds that are no longer unfinished.
       :meth:`FederatedRoundController.expire_updates` finds with it the
       rounds whose updates are older than the age limit.
+    - ``use_rounds(controller)``: called once, when the controller is built.
+      An engine that receives the sites' updates itself, as the Flower engine
+      does, passes each one through the controller's checks.
     """
 
     name: str
@@ -682,6 +685,9 @@ class FederatedRoundController:
         # so the age check leaves them alone.
         self._dispatching: set[str] = set()
         self._dispatching_lock = threading.Lock()
+        use_rounds = getattr(engine, "use_rounds", None)
+        if use_rounds is not None:
+            use_rounds(self)
 
     @property
     def decisions(self) -> DecisionLog:

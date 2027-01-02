@@ -48,7 +48,8 @@ pydantic. Each extra adds what one part of the framework needs:
 | `pip install "dagents[postgres]"` | psycopg 3 | The Postgres audit chain, job log, model registry, lease and source adapter |
 | `pip install "dagents[charts]"` | matplotlib | The SVG chart renderer |
 | `pip install "dagents[compose]"` | PyYAML | The appliers that start a service from a Docker Compose file that core-service rendered |
-| `pip install "dagents[all]"` | All of the above | Everything in the package |
+| `pip install "dagents[all]"` | All of the above | Everything in the package except rounds over Flower |
+| `pip install "dagents[flower]"` | flwr 1.47, which fixes the FastAPI and uvicorn versions it needs | Running rounds over Flower ([Step 6](06-federated-rounds.md#4-the-coordinators-side-the-engine)). Not in 0.1.0a1, and not part of `all` |
 
 Extras combine, as in `pip install "dagents[lma,postgres]"`.
 

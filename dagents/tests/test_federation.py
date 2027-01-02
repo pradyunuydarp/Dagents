@@ -941,10 +941,13 @@ class PhaseTaskTests(unittest.TestCase):
         tasks = set(typing.get_args(FederatedJob.model_fields["task"].annotation))
         self.assertLessEqual(set(PHASE_TASKS.values()), tasks)
 
-    def test_the_http_engine_reads_the_shared_map(self) -> None:
-        from dagents.gma.adapters import http_federation_engine
+    def test_the_gma_engines_read_the_shared_map(self) -> None:
+        from dagents.gma.adapters import flower_federation_engine, http_federation_engine, stored_update_engine
 
-        self.assertIs(PHASE_TASKS, http_federation_engine.PHASE_TASKS)
+        # Both engines build their jobs with round_job, which reads the map.
+        self.assertIs(PHASE_TASKS, stored_update_engine.PHASE_TASKS)
+        for engine in (http_federation_engine, flower_federation_engine):
+            self.assertIs(stored_update_engine.round_job, engine.round_job)
 
 
 @unittest.skipUnless(dagentsc_available(), "dagentsc binary is not available")
