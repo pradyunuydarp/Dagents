@@ -729,7 +729,7 @@ def create_app(settings: Settings | None = None, deps: GmaDeps | None = None) ->
         expected_scopes=("admin", "site") if settings.engine == "http" else ("admin",),
         log=logger,
     )
-    if settings.admin_token and not settings.approver_tokens:
+    if not settings.approver_tokens and (settings.admin_token or not settings.allow_unnamed_approver):
         logger.warning(
             (
                 "%s runs with GMA_ALLOW_UNNAMED_APPROVER=1: the admin token approves releases, "

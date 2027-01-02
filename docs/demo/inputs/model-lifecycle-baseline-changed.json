@@ -7,8 +7,10 @@
       "action": "release",
       "guardPermitted": true,
       "metricsSource": "rounds",
-      "baselineVersion": "returns-rule-1.0"
+      "baselineVersion": "returns-rule-1.0",
+      "requesterId": "returns-release-committee"
     },
-    "releasedVersion": "returns-rule-1.1"
+    "releasedVersion": "returns-rule-1.1",
+    "approver": "returns-lead"
   }
 }

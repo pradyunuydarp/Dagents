@@ -83,7 +83,7 @@ These apply to the whole request. If one fails, every field is refused.
 | `redact` | The field is removed. |
 | `aggregate_only:k` | Only aggregates over at least *k* subjects are returned. |
 | `clip_contribution:b` | A model update is limited to norm *b*. |
-| `add_noise:s` | Noise of scale *s* is added to a model update. |
+| `add_noise:s` | Random noise of scale *s* is added to a model update. It is not calibrated to a privacy budget, so it does not give differential privacy. |
 | `refuse` | The field is withheld. |
 
 Part of the rule table:
@@ -107,15 +107,31 @@ every combination of sensitivity, trust and granularity has a strategy.
 ### 4. Enforcement and audit
 
 The **Guard** applies the plan to the data and writes an audit record. Each record
-includes the digest of the one before it, so editing or deleting a record breaks
-every digest after it. This detects tampering in tests; a production system would
-also need signed records and append-only storage. Each record also names the
+includes the digest of the one before it, so editing or deleting a record in the
+middle breaks every digest after it. Anyone who can write to the store could
+still compute all the digests again. So an agent can also **sign** each record
+with a key of its own, and a changed record then no longer matches its
+signature. Two changes stay possible without the key: removing the newest
+records, and replacing the whole chain with an unsigned one. To find those, keep
+the chain's last digest and its record and signed counts somewhere else. A
+production system also needs append-only storage. Each record also names the
 planner that decided: the version of the `dagents` package and the SHA-256 of
 the planner binary.
+
+The noise of `add_noise` comes from a secret key that only the agent holds. A
+requester who knows every input of a request still cannot compute the noise and
+subtract it.
 
 If the planner cannot be reached, does not answer within its time limit, prints
 an answer that cannot be read, or sends a plan with a strategy the Guard cannot
 apply, the Guard **denies** the request and records the denial.
+
+### 5. Who chooses the policy
+
+A caller cannot bring a weaker policy of its own. The request holds a
+classification, and the planner compares it with the one registered with the
+agent under the same id. An unknown or different classification gets `409`, and
+the refusal goes to the audit log.
 
 ## Example
 

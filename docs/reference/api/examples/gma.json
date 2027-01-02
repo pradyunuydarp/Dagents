@@ -583,7 +583,7 @@
      },
      "plan_token": "plan-7a989362f8d0",
      "config_digest": "7a989362f8d032dec7ab01062f7361c2ef738fb38ea6215db9d8620164ec8cd4",
-     "created_at": 1798870523
+     "created_at": 1798872199
     },
     "trimmed": []
    },
@@ -624,7 +624,7 @@
      },
      "plan_token": "plan-bafb345eb050",
      "config_digest": "bafb345eb050a5eee8163cd680d67ce53ef468e94485263fd6a77d5d63e4f4b2",
-     "created_at": 1798870523
+     "created_at": 1798872199
     },
     "trimmed": []
    },
@@ -878,7 +878,7 @@
       },
       "plan_token": "plan-7a989362f8d0",
       "config_digest": "7a989362f8d032dec7ab01062f7361c2ef738fb38ea6215db9d8620164ec8cd4",
-      "created_at": 1798870523
+      "created_at": 1798872199
      },
      {
       "agent_id": "lma-store-south",
@@ -890,7 +890,7 @@
       },
       "plan_token": "plan-bafb345eb050",
       "config_digest": "bafb345eb050a5eee8163cd680d67ce53ef468e94485263fd6a77d5d63e4f4b2",
-      "created_at": 1798870523
+      "created_at": 1798872199
      }
     ],
     "trimmed": []
@@ -1022,7 +1022,7 @@
       "scope": {
        "table": "orders"
       },
-      "dispatched_at": 1798870523,
+      "dispatched_at": 1798872199,
       "status": "QUEUED"
      }
     ],
@@ -1836,7 +1836,7 @@
       ]
      },
      "run": {
-      "run_id": "gma-returns-all-stores-1798870523",
+      "run_id": "gma-returns-all-stores-1798872199",
       "agent_role": "GMA",
       "scope_id": "returns-all-stores",
       "scope_kind": "assimilated",
@@ -1852,8 +1852,8 @@
        "feature_coverage": 0.75
       },
       "artifact_uri": "artifacts/gma/returns-all-stores/random_forest-v2.json",
-      "started_at": 1798870523,
-      "completed_at": 1798870523
+      "started_at": 1798872199,
+      "completed_at": 1798872199
      }
     },
     "trimmed": []
@@ -1922,7 +1922,7 @@
       ]
      },
      "run": {
-      "run_id": "gma-returns-sample-1798870523",
+      "run_id": "gma-returns-sample-1798872199",
       "agent_role": "GMA",
       "scope_id": "returns-sample",
       "scope_kind": "assimilated",
@@ -1938,8 +1938,8 @@
        "feature_coverage": 1.0
       },
       "artifact_uri": "artifacts/gma/returns-sample/autoencoder-v1.json",
-      "started_at": 1798870523,
-      "completed_at": 1798870523
+      "started_at": 1798872199,
+      "completed_at": 1798872199
      }
     },
     "trimmed": []
@@ -2009,7 +2009,7 @@
     },
     "body": [
      {
-      "run_id": "gma-returns-sample-1798870523",
+      "run_id": "gma-returns-sample-1798872199",
       "agent_role": "GMA",
       "scope_id": "returns-sample",
       "scope_kind": "assimilated",
@@ -2025,11 +2025,11 @@
        "feature_coverage": 1.0
       },
       "artifact_uri": "artifacts/gma/returns-sample/autoencoder-v1.json",
-      "started_at": 1798870523,
-      "completed_at": 1798870523
+      "started_at": 1798872199,
+      "completed_at": 1798872199
      },
      {
-      "run_id": "gma-returns-all-stores-1798870523",
+      "run_id": "gma-returns-all-stores-1798872199",
       "agent_role": "GMA",
       "scope_id": "returns-all-stores",
       "scope_kind": "assimilated",
@@ -2045,8 +2045,8 @@
        "feature_coverage": 0.75
       },
       "artifact_uri": "artifacts/gma/returns-all-stores/random_forest-v2.json",
-      "started_at": 1798870523,
-      "completed_at": 1798870523
+      "started_at": 1798872199,
+      "completed_at": 1798872199
      }
     ],
     "trimmed": []
@@ -2649,7 +2649,7 @@
      "transformed_fields": [
       "model_update"
      ],
-     "audit_id": "1053e4c2f9a74e5980cb110c69a0cf0e",
+     "audit_id": "30b1450c1c794b0ab890e4033d4f5d25",
      "message": "permitted with restrictions"
     },
     "trimmed": []
@@ -2779,7 +2779,7 @@
       "model_update"
      ],
      "transformed_fields": [],
-     "audit_id": "1c32b2ebc8e948a1ba7160dd8b788f0b",
+     "audit_id": "e41e49c24b33429c93887945204540b6",
      "message": "declared_purpose marketing is not an approved purpose"
     },
     "trimmed": []
@@ -2854,8 +2854,8 @@
      "chain_intact": true,
      "records": [
       {
-       "audit_id": "1c32b2ebc8e948a1ba7160dd8b788f0b",
-       "recorded_at": 1798870523,
+       "audit_id": "e41e49c24b33429c93887945204540b6",
+       "recorded_at": 1798872199,
        "boundary": "before_release",
        "request_id": "returns-round-1:release-2",
        "requester_id": "returns-release-committee",
@@ -2885,13 +2885,13 @@
        "outcome_sha256": null,
        "noise_key_id": null,
        "signing_key_id": null,
-       "previous_digest": "9a172f33b1efefdb11713b28957e7e607bc5ee69481d0ee812eb5eaea165ff37",
-       "digest": "d5566959cfc3a19cda5c726635d33ab79bad4de569806e39b8ad03d9efc11abc",
+       "previous_digest": "7704174927c15115c1596efb0d1476ee3fb85a6f1455be69f2f173a839f30b49",
+       "digest": "f6f155ec866956ec134ac5325dcf87f93d98000930d5e7b60ba1ccbfb7b94bec",
        "signature": null
       },
       {
-       "audit_id": "1053e4c2f9a74e5980cb110c69a0cf0e",
-       "recorded_at": 1798870523,
+       "audit_id": "30b1450c1c794b0ab890e4033d4f5d25",
+       "recorded_at": 1798872199,
        "boundary": "before_release",
        "request_id": "returns-round-1:release",
        "requester_id": "returns-release-committee",
@@ -2919,7 +2919,7 @@
        "noise_key_id": null,
        "signing_key_id": null,
        "previous_digest": "",
-       "digest": "9a172f33b1efefdb11713b28957e7e607bc5ee69481d0ee812eb5eaea165ff37",
+       "digest": "7704174927c15115c1596efb0d1476ee3fb85a6f1455be69f2f173a839f30b49",
        "signature": null
       }
      ]
@@ -3805,8 +3805,8 @@
      "results": [],
      "readiness": null,
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "closed",
      "acceptances": [],
      "candidate": null,
@@ -3978,8 +3978,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "collecting",
      "acceptances": [
       {
@@ -4239,8 +4239,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "collecting",
      "acceptances": [
       {
@@ -4422,8 +4422,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "collecting",
      "acceptances": [
       {
@@ -4607,8 +4607,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "collecting",
      "acceptances": [
       {
@@ -4795,8 +4795,8 @@
      ],
      "readiness": null,
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "collecting",
      "acceptances": [
       {
@@ -5078,7 +5078,7 @@
      },
      "artifact_uri": "memory://candidates/returns-round-1",
      "artifact_digest": "",
-     "produced_at": 1798870524
+     "produced_at": 1798872199
     },
     "trimmed": []
    },
@@ -5383,8 +5383,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "aggregated",
      "acceptances": [
       {
@@ -5432,7 +5432,7 @@
       },
       "artifact_uri": "memory://candidates/returns-round-1",
       "artifact_digest": "",
-      "produced_at": 1798870524
+      "produced_at": 1798872199
      },
      "dispatch": [],
      "abandoned_reason": null
@@ -5595,8 +5595,8 @@
       ],
       "readiness": null,
       "decision": null,
-      "created_at": 1798870524,
-      "updated_at": 1798870524,
+      "created_at": 1798872199,
+      "updated_at": 1798872199,
       "status": "collecting",
       "acceptances": [
        {
@@ -5761,8 +5761,8 @@
        }
       },
       "decision": null,
-      "created_at": 1798870524,
-      "updated_at": 1798870524,
+      "created_at": 1798872199,
+      "updated_at": 1798872199,
       "status": "aggregated",
       "acceptances": [
        {
@@ -5810,7 +5810,7 @@
        },
        "artifact_uri": "memory://candidates/returns-round-1",
        "artifact_digest": "",
-       "produced_at": 1798870524
+       "produced_at": 1798872199
       },
       "dispatch": [],
       "abandoned_reason": null
@@ -5880,8 +5880,8 @@
       "results": [],
       "readiness": null,
       "decision": null,
-      "created_at": 1798870524,
-      "updated_at": 1798870524,
+      "created_at": 1798872199,
+      "updated_at": 1798872199,
       "status": "closed",
       "acceptances": [],
       "candidate": null,
@@ -6030,7 +6030,7 @@
      "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
      "status": "released",
      "parent_version": null,
-     "created_at": "2027-01-02T06:15:24.282129+00:00",
+     "created_at": "2027-01-02T06:43:19.798823+00:00",
      "params": null,
      "release_decision": null
     },
@@ -6078,7 +6078,7 @@
      "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
      "status": "released",
      "parent_version": null,
-     "created_at": "2027-01-02T06:15:24.282129+00:00",
+     "created_at": "2027-01-02T06:43:19.798823+00:00",
      "params": null,
      "release_decision": null
     },
@@ -6120,7 +6120,7 @@
      "digest": "sha256:7d78761e6f99535bde22505bff849b704310f66c782610a67fa3a29e8e44238e",
      "status": "candidate",
      "parent_version": null,
-     "created_at": "2027-01-02T06:15:24.288677+00:00",
+     "created_at": "2027-01-02T06:43:19.805823+00:00",
      "params": null,
      "release_decision": null
     },
@@ -6557,8 +6557,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872199,
      "status": "collecting",
      "acceptances": [
       {
@@ -6584,14 +6584,14 @@
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 17.98,
+       "ms": 21.97,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 16.36,
+       "ms": 18.61,
        "outcome": "completed"
       }
      ],
@@ -6702,7 +6702,7 @@
      },
      "artifact_uri": "",
      "artifact_digest": "",
-     "produced_at": 1798870524
+     "produced_at": 1798872199
     },
     "trimmed": []
    },
@@ -6979,8 +6979,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872200,
      "status": "collecting",
      "acceptances": [
       {
@@ -7014,21 +7014,21 @@
        "site_id": "store-east",
        "step": "run",
        "status_code": null,
-       "ms": 0.02,
+       "ms": 0.64,
        "outcome": "failed"
       },
       {
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 29.89,
+       "ms": 32.06,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 26.3,
+       "ms": 30.06,
        "outcome": "completed"
       }
      ],
@@ -7299,7 +7299,7 @@
      },
      "artifact_uri": "registry://models/return-score+returns-train-1",
      "artifact_digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
-     "produced_at": 1798870524
+     "produced_at": 1798872200
     },
     "trimmed": []
    },
@@ -7509,8 +7509,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872199,
+     "updated_at": 1798872200,
      "status": "aggregated",
      "acceptances": [
       {
@@ -7559,28 +7559,28 @@
       },
       "artifact_uri": "registry://models/return-score+returns-train-1",
       "artifact_digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
-      "produced_at": 1798870524
+      "produced_at": 1798872200
      },
      "dispatch": [
       {
        "site_id": "store-east",
        "step": "run",
        "status_code": null,
-       "ms": 0.02,
+       "ms": 0.64,
        "outcome": "failed"
       },
       {
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 29.89,
+       "ms": 32.06,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 26.3,
+       "ms": 30.06,
        "outcome": "completed"
       }
      ],
@@ -7752,8 +7752,8 @@
       }
      },
      "decision": null,
-     "created_at": 1798870524,
-     "updated_at": 1798870524,
+     "created_at": 1798872200,
+     "updated_at": 1798872200,
      "status": "collecting",
      "acceptances": [
       {
@@ -7779,14 +7779,14 @@
        "site_id": "store-north",
        "step": "run",
        "status_code": 200,
-       "ms": 17.37,
+       "ms": 18.95,
        "outcome": "completed"
       },
       {
        "site_id": "store-south",
        "step": "run",
        "status_code": 200,
-       "ms": 17.08,
+       "ms": 17.78,
        "outcome": "completed"
       }
      ],
@@ -7926,7 +7926,7 @@
      },
      "artifact_uri": "",
      "artifact_digest": "",
-     "produced_at": 1798870524
+     "produced_at": 1798872200
     },
     "trimmed": []
    },
@@ -8066,7 +8066,7 @@
       "transformed_fields": [
        "model_update"
       ],
-      "audit_id": "45e6ba11c2e34100b4db81224c94dda8",
+      "audit_id": "027a8e2a0d8c46869e8f04903a604891",
       "message": "permitted with restrictions"
      },
      "candidate_status": "candidate",
@@ -8333,7 +8333,7 @@
       "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
       "status": "released",
       "parent_version": null,
-      "created_at": "2027-01-02T06:15:24.282129+00:00",
+      "created_at": "2027-01-02T06:43:19.798823+00:00",
       "params": null,
       "release_decision": null
      },
@@ -8344,7 +8344,7 @@
        "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
        "status": "candidate",
        "parent_version": "return-score-v0",
-       "created_at": "2027-01-02T06:15:24.490108+00:00",
+       "created_at": "2027-01-02T06:43:20.042392+00:00",
        "params": null,
        "release_decision": {
         "action": "release",
@@ -8376,7 +8376,7 @@
         "baseline_version": "return-check-rule-v2",
         "metrics_source": "rounds",
         "requester_id": "returns-release-committee",
-        "decided_at": "2027-01-02T06:15:24.581479+00:00",
+        "decided_at": "2027-01-02T06:43:20.140189+00:00",
         "approval": null
        }
       },
@@ -8386,7 +8386,7 @@
        "digest": "sha256:7d78761e6f99535bde22505bff849b704310f66c782610a67fa3a29e8e44238e",
        "status": "superseded",
        "parent_version": null,
-       "created_at": "2027-01-02T06:15:24.288677+00:00",
+       "created_at": "2027-01-02T06:43:19.805823+00:00",
        "params": null,
        "release_decision": null
       },
@@ -8396,7 +8396,7 @@
        "digest": "sha256:6367ac6596e4db525b87ac86bc6b9d0aa6138948a230cc3ea2d5308b6174e937",
        "status": "released",
        "parent_version": null,
-       "created_at": "2027-01-02T06:15:24.282129+00:00",
+       "created_at": "2027-01-02T06:43:19.798823+00:00",
        "params": null,
        "release_decision": null
       }
@@ -8436,7 +8436,7 @@
      "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
      "status": "candidate",
      "parent_version": "return-score-v0",
-     "created_at": "2027-01-02T06:15:24.490108+00:00",
+     "created_at": "2027-01-02T06:43:20.042392+00:00",
      "params": null,
      "release_decision": {
       "action": "release",
@@ -8468,7 +8468,7 @@
       "baseline_version": "return-check-rule-v2",
       "metrics_source": "rounds",
       "requester_id": "returns-release-committee",
-      "decided_at": "2027-01-02T06:15:24.581479+00:00",
+      "decided_at": "2027-01-02T06:43:20.140189+00:00",
       "approval": null
      }
     },
@@ -8593,7 +8593,7 @@
       "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
       "status": "released",
       "parent_version": "return-score-v0",
-      "created_at": "2027-01-02T06:15:24.490108+00:00",
+      "created_at": "2027-01-02T06:43:20.042392+00:00",
       "params": null,
       "release_decision": {
        "action": "release",
@@ -8625,10 +8625,10 @@
        "baseline_version": "return-check-rule-v2",
        "metrics_source": "rounds",
        "requester_id": "returns-release-committee",
-       "decided_at": "2027-01-02T06:15:24.581479+00:00",
+       "decided_at": "2027-01-02T06:43:20.140189+00:00",
        "approval": {
         "approved_by": "release-reviewer",
-        "approved_at": "2027-01-02T06:15:24.618802+00:00"
+        "approved_at": "2027-01-02T06:43:20.179881+00:00"
        }
       }
      },
@@ -8725,7 +8725,7 @@
      "digest": "sha256:ace560c113fd36382984429ab289315d1da6df1bf51ec446ef9e86f33330fc95",
      "status": "released",
      "parent_version": "return-score-v0",
-     "created_at": "2027-01-02T06:15:24.490108+00:00",
+     "created_at": "2027-01-02T06:43:20.042392+00:00",
      "params": {
       "bias": -1.2918602795668273,
       "w.clothing_or_shoes_items": 1.873203603819812,
@@ -8761,10 +8761,10 @@
       "baseline_version": "return-check-rule-v2",
       "metrics_source": "rounds",
       "requester_id": "returns-release-committee",
-      "decided_at": "2027-01-02T06:15:24.581479+00:00",
+      "decided_at": "2027-01-02T06:43:20.140189+00:00",
       "approval": {
        "approved_by": "release-reviewer",
-       "approved_at": "2027-01-02T06:15:24.618802+00:00"
+       "approved_at": "2027-01-02T06:43:20.179881+00:00"
       }
      }
     },
@@ -8798,7 +8798,7 @@
   {
    "id": "audit-summary",
    "endpoint": "GET /api/v1/governance/audit:summary",
-   "title": "The GMA's audit chain: the release Guard's decision",
+   "title": "The GMA's audit chain: its state and length",
    "app": "study",
    "request": {
     "method": "GET",
@@ -8814,7 +8814,7 @@
     },
     "body": {
      "chain_intact": true,
-     "record_count": 31,
+     "record_count": 32,
      "signed_count": 0,
      "signing_key_id": null,
      "public_key": null

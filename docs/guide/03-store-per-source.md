@@ -200,7 +200,9 @@ Rules for a Postgres store:
   the isolation binds your code paths, not the credential: a person who holds
   the credential can switch to any source's role. The stroke demo reads an
   optional connection string per hospital,
-  `HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL`, for this.
+  `HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL`, for this, and its
+  [deployment page](../../apps/healthcare-demo/docs/deployment.md#give-each-hospital-its-own-login)
+  has the SQL that creates the logins.
 - **Keep the audit chain next to the records.**
   `PostgresAuditSink` (in `dagents/common/infrastructure/postgres_audit.py`)
   writes each source's audit chain to a table in that source's schema, as that

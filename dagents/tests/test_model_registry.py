@@ -538,6 +538,11 @@ class ModelRegistryContract:
         with self.assertRaises(ModelVersionConflict):
             registry.register("toy-linear-init", ModelVersionRegistration(kind="toy_threshold", params=RULE_PARAMS))
         self.assertEqual(LINEAR.parameter_digest(INITIAL), registry.get("toy-linear-init").digest)
+        refusals = registry.decisions.audit.list_recent(2)
+        self.assertEqual([("model_lifecycle", "toy-linear-init", "deny")] * 2, [
+            (item.boundary, item.request_id, item.decision) for item in refusals
+        ])
+        self.assertIsNone(refusals[0].planner_version)  # the planner did not decide it
 
     def test_a_second_release_is_refused_by_the_lifecycle_rule(self) -> None:
         registry = self.seeded()
@@ -786,6 +791,18 @@ class ModelRegistryContract:
         self.assertIsNone(registry.get(candidate.version).release_decision.approval)
         record = registry.decisions.audit.list_recent(1)[0]
         self.assertEqual(("reviewer-7", "deny"), (record.requester_id, record.decision))
+
+    def test_an_approval_that_another_one_overtook_is_logged(self) -> None:
+        registry = self.seeded()
+        candidate = self.trained(registry)
+        registry.record_release_decision(candidate.version, decision())
+        overtaken = ModelStatusConflict("another release finished first")
+        with patch.object(self.store, "apply", side_effect=overtaken), self.assertRaises(ModelStatusConflict):
+            registry.approve(candidate.version, approved_by="reviewer-7")
+        permit, refusal = reversed(registry.decisions.audit.list_recent(2))
+        self.assertEqual(("permit", "reviewer-7"), (permit.decision, permit.requester_id))
+        self.assertEqual(("deny", "reviewer-7"), (refusal.decision, refusal.requester_id))
+        self.assertEqual(["another release finished first"], refusal.violations)
 
     def test_the_store_refuses_an_approval_with_no_decision_and_changes_nothing(self) -> None:
         registry = self.seeded()

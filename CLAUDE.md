@@ -177,7 +177,7 @@ admin login:
 
 ```bash
 export HEALTHCARE_DEMO_TEST_DATABASE_URL=postgresql://admin:pw@127.0.0.1:5432/postgres  # healthcare suite
-export DAGENTS_TEST_DATABASE_URL=postgresql://admin:pw@127.0.0.1:5432/postgres          # dagents/tests: role scoping, the lease, the model store, the round stores, the job log, the GMA's Postgres wiring, the GMA restart tests
+export DAGENTS_TEST_DATABASE_URL=postgresql://admin:pw@127.0.0.1:5432/postgres          # dagents/tests: role scoping, signed audit chains, the lease, the model store, the round stores, the job log, the GMA's Postgres wiring, the GMA restart tests
 ```
 
 Without them these tests skip with a message that starts `database test
@@ -765,13 +765,15 @@ chains stored before the fields existed still verify; a field added to
 between builds, so no committed file or test pins one: the captured API
 examples list both fields as volatile.
 
-A GMA's planner decisions that are not a Guard request (a round's plan,
+An agent's planner decisions that are not a Guard request go through
+`DecisionLog` (`dagents/common/application/decision_log.py`) into the same audit
+chain as its Guard's. At a GMA these are a round's plan, each step of a round,
 aggregation readiness, release gates, a model version's status and round
-recovery) go through `DecisionLog` (`dagents/common/application/decision_log.py`)
-into the same audit chain as its Guard's. The record is stored before anything
-acts on the answer, a planner failure is recorded as a denial, and a log that
-cannot be written stops the step. A new planner call that changes stored state
-goes through `DecisionLog.decide`; a preview that changes nothing does not.
+recovery; at an LMA, the job checks; at both, the policy checks. The record is
+stored before anything acts on the answer, a planner failure is recorded as a
+denial, and a log that cannot be written stops the step. So every refusal leaves
+a record. A new planner call that changes stored state or refuses a request goes
+through `DecisionLog.decide`; a preview that changes nothing does not.
 
 An image whose service calls the planner builds it in an `ocaml/opam` stage and
 copies it to `/usr/local/bin/dagentsc`. Copy that stage from
@@ -923,10 +925,25 @@ Governance follows the same split as the rest of the code:
 - **Policy** is configuration: a `DataClassification` contributed by an
   extension or registered at runtime. Changing a field's sensitivity changes no
   code path. A runtime registration cannot replace an extension's
-  classification (`ClassificationConflict`, `409`), and an LMA started for a
-  site or a GMA with condition packs runs strict: it refuses a request whose
-  inline classification differs from the registered one. Never let a caller
-  choose the policy a request is checked against.
+  classification (`ClassificationConflict`, `409`). Every agent refuses a request
+  whose inline classification is not registered with it, or differs from the
+  registered one; the planner decides (`dagentsc governance policy`), and the
+  refusal is recorded as `policy_check`. `LMA_ALLOW_INLINE_CLASSIFICATIONS=1` and
+  `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` turn this off for local experiments. An
+  LMA started for a site and a GMA with condition packs ignore them. Never let a
+  caller choose the policy a request is checked against.
+- **Noise** comes from a secret key (`dagents/common/application/noise.py`,
+  `LMA_NOISE_SECRET`, `GMA_NOISE_SECRET`), so a requester cannot compute it and
+  subtract it. Never seed it from values a requester knows. It is not
+  calibrated differential privacy, and there is no budget.
+- **Signing** is optional: with `LMA_AUDIT_SIGNING_KEY` or
+  `GMA_AUDIT_SIGNING_KEY` and the `signing` extra, each audit record carries an
+  Ed25519 signature (`dagents/common/application/audit_signing.py`). Every audit
+  sink chains and signs a record with `seal()` and checks a chain with
+  `ChainCheck`, so a new sink uses both. After the first signed record, an
+  unsigned one breaks the chain. Removing the newest records, or replacing the
+  whole chain with an unsigned one, shows only against a digest and counts kept
+  elsewhere.
 
 The Guard **fails closed**. If the planner cannot be reached, it denies the
 request and records the denial. Never add a fallback that permits a request when
@@ -951,8 +968,9 @@ hospital when no database is configured. These rules hold for both:
   (`dagents/common/infrastructure/postgres_roles.py`, `acting_as`). Never use a
   session-level `SET ROLE`; a pooled connection would keep it.
 - **The coordinator never reads site rows.** It sees what sites report: counts,
-  rates the site's planner permits (at least the minimum cohort), round
-  results, and each audit chain's state and length, never its records. The
+  rates the site's Guard permits (at least the minimum cohort; the decision is
+  recorded once per labelled count), round results, and each audit chain's
+  state and length, never its records. The
   coordinator role has no grant on any site schema.
 - **Training labels never leave the site.** A site's LMA trains on the
   Guard's `before_read` payload, inside the LMA, and returns a parameter
@@ -960,8 +978,10 @@ hospital when no database is configured. These rules hold for both:
 - **The update vector never enters `SiteResult`.** The worker sends it through
   the `before_send` Guard, which clips it, and hands the clipped vector to an
   `UpdateChannel`. The LMA's channel is `HttpUpdateChannel`, which sends it to
-  the GMA's write-only update store; no route reads it back. `SiteResult`
-  carries only `update_digest` and `update_norm`, because results are shown to
+  the GMA's write-only update store; no route reads it back. `UpdateIntake`
+  (`dagents/gma/application/update_intake.py`) is the one way into that store,
+  for the upload route and for the Flower engine, so each update is checked and
+  recorded the same way. `SiteResult` carries only `update_digest` and `update_norm`, because results are shown to
   the coordinator.
 - **Each site's LMA reads only its own store.** In the healthcare demo it reads
   the hospital's store through the app's site source, as the hospital's role,
@@ -979,13 +999,25 @@ On Supabase the API connects with one credential, and that role also holds
 site role), not the credential. A real deployment gives each site's LMA its own
 login and database; the store reads an optional per-site connection string,
 `HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL` (for example
-`HEALTHCARE_DEMO_SITE_UK_134_DATABASE_URL`).
+`HEALTHCARE_DEMO_SITE_UK_134_DATABASE_URL`). The database owner creates those
+logins; `apps/healthcare-demo/docs/deployment.md` has the SQL.
+
+`HEALTHCARE_DEMO_AGENT_SECRET` is the one secret behind every demo agent's
+signing key and noise key (`agent_keys` in
+`apps/healthcare-demo/backend/app/services/agents.py`). In process without a
+database the demo makes one at each start. With Postgres and no secret the
+chains are unsigned, and the demo logs a warning. Never change the value on a
+database that holds signed records, because they stop verifying.
 
 ### Federated rounds
 
 `bindings/ocaml/lib/federation_compiler` makes every deterministic decision:
-eligibility, quorum, aggregation readiness (which counts only the sites the
-plan selected), release gates, every change of a model version's status
+eligibility, quorum, whether a site accepts a job (`dagentsc federation job
+check`, asked at the offer and again before the job runs), whether a step of a
+round may happen (`dagentsc federation round step`: dispatch, post a result,
+store an update, aggregate, decide the release), aggregation readiness (which
+counts only the sites the plan selected), release gates, every change of a model
+version's status
 (`dagentsc federation model lifecycle`), and whether a round that a restart
 left unfinished is kept or closed (`dagentsc federation round recover`).
 `dagents/common/application/federation.py` holds state and side effects and calls
@@ -1049,17 +1081,26 @@ DAGENTSC_BIN=$PWD/bindings/ocaml/_build/default/bin/dagentsc.exe \
 
 Two rules always hold, and both have tests: aggregation produces a candidate,
 never a release; and a release gate whose metric is missing blocks the release.
-The controller also refuses a reused round id, a result from a site the plan
-did not select, a second aggregate or release decision for a round, and, with
-the HTTP engine, any posted result. Only a GMA whose engine collected the
+Through `round step`, the planner also refuses a reused round id, a result from
+a site the plan did not select, a second aggregate or release decision for a
+round, and, with the HTTP engine, any posted result. Each refusal is recorded
+before it is raised.
+
+A release request (`ReleaseEvaluationRequest`) names the candidate, the
+condition pack and the requester. It has no field for gates or metrics, and
+unknown fields get `422`: the gates come from the condition pack, and the
+metrics from the rounds. Only a GMA whose engine collected the
 results itself records `metrics_source: rounds`, the one value an approval
 accepts.
 
 An approval records who gave it. The name comes from the caller's token
 (`GMA_APPROVER_TOKENS=NAME=TOKEN,...`, scope `approver`), never from the
 request, and is stored in the version's release decision and as the audit
-record's `requester_id`. With approvers named, the admin token cannot approve.
-Without them it can, and the record says `unnamed approver`. The demo's one
+record's `requester_id`. The planner refuses an approver without a name, so the
+admin token cannot approve (`409`, `approver_not_named`), and an approver who
+has the name of whoever asked for the release (`approver_is_requester`). Without
+approver tokens nobody can approve, unless `GMA_ALLOW_UNNAMED_APPROVER=1`, a
+setting for local experiments that records `unnamed approver`. The demo's one
 approver token is named `demo-visitor`, because the demo has no accounts.
 
 ### Extending the framework from an application

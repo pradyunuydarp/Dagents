@@ -41,11 +41,12 @@ with, like the errors in :mod:`dagents.common.domain.errors`:
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import copy
 from dataclasses import dataclass
 import json
 import threading
-from typing import Any, ClassVar, Mapping, Protocol, Sequence
+from typing import Any, ClassVar, Iterator, Mapping, Protocol, Sequence
 
 from pydantic import ValidationError
 
@@ -120,6 +121,7 @@ class ModelLifecycleRefused(DagentsError, PermissionError):
 
     code: ClassVar[str] = "conflict"
     http_status: ClassVar[int] = 409
+    recorded: ClassVar[bool] = True
 
     def __init__(self, refusal: str, reason: str) -> None:
         super().__init__(reason)
@@ -404,7 +406,7 @@ class ModelRegistry:
         digest = self._digest(self.kind(registration.kind), params)
         existing = self._store.get(version)
         if existing is not None:
-            return RegistrationResult(self._same_content(existing, registration.kind, params, digest, None), False)
+            return RegistrationResult(self._registered_before(existing, registration.kind, params, digest), False)
         released = self._store.released()
         outcome = self._lifecycle(
             version,
@@ -422,12 +424,13 @@ class ModelRegistry:
             params=params,
         )
         try:
-            self._store.apply(outcome.status_changes, new=new)
+            with self._recording_conflict(version):
+                self._store.apply(outcome.status_changes, new=new)
         except ModelVersionExists:
             stored = self._store.get(version)
             if stored is None:
                 raise
-            return RegistrationResult(self._same_content(stored, registration.kind, params, digest, None), False)
+            return RegistrationResult(self._registered_before(stored, registration.kind, params, digest), False)
         return RegistrationResult(self.require(version), True)
 
     def register_candidate(
@@ -528,7 +531,10 @@ class ModelRegistry:
                     f"already holds for round {decision.round_id}, which it should leave unchanged"
                 )
             return self.require(version)
-        self._store.apply(outcome.status_changes, decision=(version, decision.model_copy(update={"decided_at": None})))
+        with self._recording_conflict(version, round_id=decision.round_id):
+            self._store.apply(
+                outcome.status_changes, decision=(version, decision.model_copy(update={"decided_at": None}))
+            )
         return self.require(version)
 
     def approve(self, version: str, *, approved_by: str | None = None) -> ApprovalResult:
@@ -557,6 +563,7 @@ class ModelRegistry:
         if model is None:
             raise UnknownModelVersion(f"model version {version} is not registered")
         released = self._store.released()
+        asked_by = approved_by if approved_by is not None else UNNAMED_APPROVER
         outcome = self._lifecycle(
             version,
             {
@@ -567,9 +574,10 @@ class ModelRegistry:
                 "approver": approved_by,
                 "unnamed_approver_allowed": self._allow_unnamed_approver,
             },
-            requester_id=approved_by if approved_by is not None else UNNAMED_APPROVER,
+            requester_id=asked_by,
         )
-        self._store.apply(outcome.status_changes, approval=(version, approved_by))
+        with self._recording_conflict(version, requester_id=asked_by):
+            self._store.apply(outcome.status_changes, approval=(version, approved_by))
         previous = next(
             (
                 item.version
@@ -601,6 +609,32 @@ class ModelRegistry:
         if computed != digest:
             raise ModelVerificationError(f"the stored parameters of {version} do not match its stored digest")
         return computed
+
+    def _registered_before(
+        self, stored: ModelVersion, kind: str, params: dict[str, Any], digest: str
+    ) -> ModelVersion:
+        """The stored version a repeated registration names. A registration with other contents is refused and recorded."""
+        with self._recording_conflict(stored.version):
+            return self._same_content(stored, kind, params, digest, None)
+
+    @contextmanager
+    def _recording_conflict(
+        self, version: str, *, round_id: str | None = None, requester_id: str = COORDINATOR
+    ) -> Iterator[None]:
+        """Record a conflict with what the store holds, which the planner did not decide, and raise it.
+
+        :meth:`register_candidate` does not use it: the round controller
+        records what stops a round's aggregation.
+        """
+        try:
+            yield
+        except ModelVersionExists:
+            raise  # the caller compares the contents
+        except ModelVersionConflict as error:
+            self._decisions.refuse(
+                "model_lifecycle", version, str(error), correlation_id=round_id, requester_id=requester_id
+            )
+            raise
 
     @staticmethod
     def _same_content(

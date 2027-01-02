@@ -71,7 +71,7 @@ Current implementation includes:
 - the Guard (`restrictions:plan`, `restrictions:enforce`) and its audit log
 - for an LMA started for one site (`LMA_SITE_ID`, `LMA_CONDITION_ID`): the site's
   description and summary (counts, and a label rate only when the site's
-  planner permits it), its running profile, the Guard probe, the audit chain
+  Guard permits it), its running profile, the Guard probe, the audit chain
   summary, the model in use, and the federated job routes (registration, offer,
   execute, job log). A site's LMA reads records only from its configured source
   and refuses request-supplied databases, roles, credentials and SQL
@@ -120,7 +120,12 @@ Current implementation includes:
   stored-decision rule (`decision_differs` when it would differ)
 - a model registry (`/model-versions`): registration, the released model with
   an `ETag`, and approval, with every status change decided by the planner's
-  lifecycle rule; in memory or in Postgres
+  lifecycle rule; in memory or in Postgres. An approval needs a token that
+  names a person (`GMA_APPROVER_TOKENS`), and the planner refuses the person
+  who asked for the release
+- one way into the update store for every engine
+  (`application/update_intake.py`): the upload route and the Flower engine both
+  go through it, so the planner checks and records each update the same way
 
 `FederatedRoundController.recover` closes the rounds a restart left unfinished,
 as the planner's `federation round recover` rule decides, for a round store
@@ -302,8 +307,15 @@ Implemented framework capabilities currently include:
 - core-service Kubernetes manifest and Docker Compose file generation for workload deployment
 - GRAILS-style governance: the Ethical-Restriction Rails as a typed OCaml planner, and the Ethical
   Guard enforcing its decisions in the LMA and GMA request paths with a digest-chained audit log
-- federated round control: round manifests with a digest, site eligibility, quorum, aggregation
-  readiness, release gates, model version status, and whether a round that a restart left
+- audit records signed with an Ed25519 key of each agent's own
+  (`dagents/common/application/audit_signing.py`; `LMA_AUDIT_SIGNING_KEY`, `GMA_AUDIT_SIGNING_KEY`
+  and the `signing` extra), and Guard noise drawn from a secret key
+  (`dagents/common/application/noise.py`; `LMA_NOISE_SECRET`, `GMA_NOISE_SECRET`)
+- a policy check in the planner: an agent refuses a request whose classification is not registered
+  with it or differs from the registered one, and records the refusal
+- federated round control: round manifests with a digest, site eligibility, quorum, a site's job
+  check, the order of a round's steps, aggregation readiness, release gates, model version status,
+  approval by a named person other than the requester, and whether a round that a restart left
   unfinished is kept or closed, with an adapter seam for a specialist federated runtime
 - a consumer extension registry, so an app contributes feature contracts, data classifications,
   condition packs, model kinds, site sources, pipeline steps, and model adapters without forking
@@ -345,9 +357,11 @@ Deliberately **not** implemented, and named so nobody assumes otherwise:
   with Flower messages and uses no Flower strategy
 - differential privacy accounting; the Guard's noise strategy shows where a mechanism belongs, and
   a privacy budget is separate work
-- cryptographic signing; round digests detect drift and carry no authenticity guarantee
-- an append-only audit store; the chained log makes tampering detectable in a test, and production
-  storage, retention, and signing are separate controls
+- signed round manifests and model artifacts; round digests detect drift and carry no authenticity
+  guarantee
+- an append-only audit store; the log is chained and can be signed, but removing its newest records
+  or replacing it with an unsigned one shows only against a digest and counts kept elsewhere, and
+  production storage and retention are separate controls
 
 Immediate implementation strategy across the agent layer remains:
 
@@ -431,9 +445,11 @@ another hash the runner starts nothing. Each of these raises `PlannerUnavailable
 denies the request and records the denial. Every audit record names its planner in
 `planner_version` (the `dagents` version) and `planner_sha256` (the binary's SHA-256); the digest
 leaves out either field when it is null, so chains stored before the fields existed still verify.
-The GMA's planner decisions about rounds, release gates, model status and recovery go through
-`DecisionLog` (`dagents/common/application/decision_log.py`) into the same chain, before the GMA acts
-on them. A new planner call that changes stored state goes through it too; a preview does not.
+The planner decisions outside the Guard go through `DecisionLog`
+(`dagents/common/application/decision_log.py`) into the same chain, before the agent acts on them:
+rounds, round steps, release gates, model status and recovery at the GMA, job checks at an LMA, and
+policy checks at both. Every refusal leaves a record. A new planner call that changes stored state or
+refuses a request goes through it too; a preview does not.
 
 ## Working Assumptions for Contributors and Coding Agents
 
@@ -447,10 +463,12 @@ on them. A new planner call that changes stored state goes through it too; a pre
 - Never make the Ethical Guard fail open. If the planner is unreachable, the request is denied and
   the denial is recorded. Never add a fallback that permits a request when the planner fails.
 - Never let aggregation imply release. A candidate model is produced by aggregation; a release
-  requires its gates to pass and a human to approve. A gate whose metric is missing blocks.
+  requires its gates to pass and a human to approve. A gate whose metric is missing blocks. The gates
+  come from the condition pack and the metrics from the rounds, never from the request, and the
+  approver is a named person other than the requester.
 - Keep each site's data in that site's store. Every read or write of a site's records goes through
   that site's store, acting as the site's role. The coordinator never reads site rows; it sees only
-  what sites report (counts, rates the site's planner permits, each audit chain's state and length)
+  what sites report (counts, rates the site's Guard permits, each audit chain's state and length)
   and round results. Training labels never leave the site, and a model update never goes into a
   `SiteResult`, which the coordinator sees; only its digest and clipped norm do.
 - Accept only typed data entry: enums, numeric ranges and yes/no fields, with no free text and no

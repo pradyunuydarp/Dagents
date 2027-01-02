@@ -93,8 +93,16 @@ deployment, not as a tested one.
   start. The stroke demo does this when Hospital 290 joins a `--deploy` run:
   core-service renders the new LMA's Compose file, an applier starts it, and
   the app sends its address to the GMA. The full lists are in [`dagents/lma/README.md`](../../dagents/lma/README.md) and
-  [`dagents/gma/README.md`](../../dagents/gma/README.md). Tokens and database
+  [`dagents/gma/README.md`](../../dagents/gma/README.md). Tokens, keys and database
   addresses come from the environment and are never committed.
+- **Keys of each agent.** Give every LMA and the GMA two secrets of its own,
+  each the output of `openssl rand -base64 32`, and keep them for as long as
+  the agent's audit chain: `LMA_AUDIT_SIGNING_KEY` or `GMA_AUDIT_SIGNING_KEY`
+  signs each audit record, and `LMA_NOISE_SECRET` or `GMA_NOISE_SECRET` is the
+  key behind the Guard's noise. An agent with a Postgres audit chain logs a
+  warning at start for each one that is missing. Signing needs the `signing`
+  extra. [Step 4](04-govern-every-read.md#8-choose-where-the-audit-log-is-kept-and-sign-it)
+  says what the keys prove, what they do not, and how to replace one.
 
 ### Planner settings
 
@@ -265,7 +273,7 @@ Each token has one scope:
 |---|---|---|---|---|
 | LMA | `site` | `LMA_SITE_TOKEN` | The site's staff and the site's own application | Every route except the coordinator routes |
 | LMA | `coordinator` | `LMA_COORDINATOR_TOKEN` | The GMA, which reads it from `GMA_LMA_TOKENS` | The registration and the job routes, plus the site description, the site summary and the audit chain summary |
-| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token, and, when `GMA_APPROVER_TOKENS` is set, the approval |
+| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token. It may call the approval, and the planner refuses it there (`409`, `approver_not_named`), because the token names nobody |
 | GMA | `approver`, with a name | `GMA_APPROVER_TOKENS`, as `NAME=TOKEN,...` | A person who approves releases | The approval, and the routes that list and read model versions |
 | GMA | `site`, bound to one site | `GMA_SITE_TOKENS` | That site's LMA, which reads it from `LMA_GMA_TOKEN` | Its own site's update upload, the released model, and the LMA reports (registration, heartbeats, telemetry, deployment sync) for an agent registered with its own site in `scope.site` |
 
@@ -274,7 +282,8 @@ site token used for another site, answers `403`. A token has at least 16
 characters, and the agents compare tokens in constant time. An agent started
 without tokens answers every caller, as before tokens existed, and logs a
 warning. Set `GMA_APPROVER_TOKENS` in a deployment, with one token for each
-person who may approve, so each approval records a name. Set `LMA_REQUIRE_TOKENS=1` and `GMA_REQUIRE_TOKENS=1` in a
+person who may approve. Without it nobody can approve a release, unless
+`GMA_ALLOW_UNNAMED_APPROVER=1`, which is for local experiments. Set `LMA_REQUIRE_TOKENS=1` and `GMA_REQUIRE_TOKENS=1` in a
 deployment, so an agent refuses to start without tokens. The full rules are in
 the API reference, under
 [Tokens, errors and calls between agents](../reference/api/agents.md#tokens-errors-and-calls-between-agents).
@@ -289,9 +298,11 @@ What the tokens do not do:
   can share a token. The other tokens name a role only. The `requester` of a
   Guard request is still input to the planner's trust assessment, not proof of
   identity.
-- **The GMA does not check that the approver is someone else.** It refuses the
-  `admin` token for an approval once approvers are named, but one person can
-  hold both tokens. Give them to different people.
+- **The GMA compares two names, not two people.** The planner refuses an
+  approval whose approver has the name of the person who asked for the release.
+  The approver's name comes from the token. The requester's name comes from the
+  request, so the holder of the `admin` token can state another name, and one
+  person can hold both tokens. Give them to different people.
 - **A GMA on the simulator takes a posted result as sent from an `admin`
   caller.** A result with `"code_verified": true` counts toward readiness when
   the round selected that site, and a result from a site the round did not
@@ -352,7 +363,8 @@ from a site, a second offer or execution of the same job at an LMA, a second
 aggregate of a round, a second release evaluation of a round, and an approval
 of a version that is no longer a candidate. The other routes that change state
 store the same thing again, or add one more record (a Guard enforcement or a
-probe adds an audit record). An error from another agent reaches your
+probe adds an audit record). A refused repeat changes no round, job or model
+version, and adds one audit record of the refusal. An error from another agent reaches your
 code as `AgentError` with `status`, `code` and `detail`; no message holds a
 host, a port or a token.
 
@@ -427,20 +439,33 @@ id. With it, the clipped update vectors stay in a table until aggregation, so
 they are also in the database's write-ahead log and backups. Leave the
 table's data out of logical dumps. A round cut during its dispatch is always
 closed, and its re-run can decide differently, because the candidate name and
-the Guard's noise seeds contain the round id.
+the Guard's request ids contain the round id, and the Guard's noise depends on
+the request id.
 
 Run one GMA process with one uvicorn worker, and stop it before you start the
 new one. A second GMA on the same tables closes the first one's dispatch. The
 Kubernetes manifest the framework renders today uses a rolling update, which
 starts the new pod first.
 
-Each audit record names the planner that decided: `planner_version` and
-`planner_sha256`. Records stored by 0.1.0a1 have neither field, and their
-chain still verifies after an upgrade, because the digest leaves out each of
-the two fields when it is empty. Rolling back to 0.1.0a1 after newer records
-exist does not work: 0.1.0a1 drops the two fields when it reads a record, so
+Audit records have more fields than in 0.1.0a1, such as `planner_sha256`,
+`noise_key_id` and `signature`. A chain stored by 0.1.0a1 still verifies after
+an upgrade, because the digest leaves out each newer field when it is empty.
+Unsigned records before the first signed one are accepted, so you can add a
+signing key to an existing chain. Rolling back to 0.1.0a1 after newer records
+exist does not work: 0.1.0a1 drops the newer fields when it reads a record, so
 it reports the chain broken from the first newer record on, and its failed
 check deletes the stored anchor.
+
+Four defaults are stricter than in 0.1.0a1:
+
+- An agent refuses a classification that is not registered with it
+  ([Step 4](04-govern-every-read.md#5-the-guard-over-http)).
+- A release needs a named approver who did not ask for it
+  ([Step 6](06-federated-rounds.md#release-and-approval-at-the-gma)).
+- A release evaluation names a condition pack and rounds. It no longer takes
+  gates or metrics in the body.
+- A release decision stored by 0.1.0a1 does not say who asked for the release,
+  so a named approver cannot approve it. Evaluate a new candidate.
 
 If your application runs the controller and the Guard inside its own service,
 as in paths B and C, give them persistent stores:
@@ -524,6 +549,8 @@ dispatching now. In a GMA built with `create_app`, the controller is
 | A training round is `closed` with "The round's training updates were not kept across the restart, ..." and its aggregate gets `409` | The GMA restarted while the round was collecting, and `GMA_UPDATE_TABLE` is not set | Run the round again under a new round id, or set `GMA_UPDATE_TABLE` |
 | `401` with the code `unauthorized` | The agent has tokens, and the call has no `Authorization: Bearer` header or a token the agent does not accept | Send the token for the route's scope (section 6) |
 | `403` with the code `forbidden` | The token's scope may not call the route, or a site's token was used for another site | Use the token of the right scope |
+| An agent logs "has no LMA_AUDIT_SIGNING_KEY: its audit records are not signed", or the same for the GMA or for a noise secret | The agent keeps its audit chain in Postgres and has no lasting key | Set the keys of section 3 |
+| The GMA logs "has no GMA_APPROVER_TOKENS, so nobody can approve a release" | No approver is named | Set `GMA_APPROVER_TOKENS` (section 6) |
 | An agent logs "runs without tokens: every caller may call every route" | No token is configured | Set the tokens, and `LMA_REQUIRE_TOKENS=1` or `GMA_REQUIRE_TOKENS=1` |
 | `AgentUnavailableError` in your application, or a round result `failed` with "the job run failed: ..." | An agent did not answer in time, or has no address configured | Check the agent is running and its address is in `GMA_SITE_ENDPOINTS` or `LMA_GMA_ENDPOINT`, or was accepted from `GMA_JOINABLE_SITE_ENDPOINTS`; in process, cap concurrent requests (section 7) |
 | `403` `not_joinable` or `address_differs`, or `409` `configured_elsewhere`, from `PUT /api/v1/federation/sites/{site_id}/address` | The site is not in `GMA_JOINABLE_SITE_ENDPOINTS`, the address is not the listed one, or the site is configured with another address | Send the exact address the setting lists; a configured site needs no address at run time |

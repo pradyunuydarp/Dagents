@@ -13,11 +13,10 @@ shows where the LMA fits, and every endpoint is in the
 |---|---|---|
 | Started with | No `LMA_SITE_ID` | `LMA_SITE_ID` and `LMA_CONDITION_ID`, or `LmaDeps(site=SiteConfig(...))` in code |
 | Records | Sent in each request, or read from a registered source | Read from the site's own source, as the site's database role |
-| Guard | Plans against the classification in each request | Plans against the condition pack's classification, and refuses (`409`) a request whose inline classification differs |
+| Guard | Plans against a classification registered with `PUT` or contributed by an extension, and refuses (`409`) a request whose classification is not registered or differs. `LMA_ALLOW_INLINE_CLASSIFICATIONS=1` turns the check off | The same, with the condition pack's classification. The check cannot be turned off |
 | Routes | Health, profiling, model runs, sources, bundles and runs, the Guard and the audit log | All of those, plus the site and federated job routes below |
 
-A generic LMA answers `404` on the site and job routes. It behaves as the LMA
-did before sites existed.
+A generic LMA answers `404` on the site and job routes.
 
 ## Run it
 
@@ -92,6 +91,10 @@ environment.
 | `LMA_DATABASE_URL`, `LMA_SITE_ROLE` | none | The site's database and the role every operation acts as. Never shown in a log or a response |
 | `LMA_AUDIT_TABLE`, `LMA_AUDIT_ANCHOR_TABLE` | none | Where the audit chain is kept in that database; in memory without them |
 | `LMA_JOB_LOG_TABLE` | none | Where the job log is kept in that database; in memory without it |
+| `LMA_NOISE_SECRET` | a new one each start | The secret key of the Guard's noise, at least 32 characters |
+| `LMA_AUDIT_SIGNING_KEY` | none | The Ed25519 key that signs each audit record: 32 random bytes in base64 (`openssl rand -base64 32`). Without it the records are not signed |
+| `LMA_AUDIT_VERIFY_KEYS` | none | Comma-separated public keys of earlier signing keys |
+| `LMA_ALLOW_INLINE_CLASSIFICATIONS` | `0` | `1` lets a Guard request bring its own classification instead of the registered one. For local experiments with a generic LMA. An LMA started for a site ignores it and logs a warning |
 | `LMA_GMA_ENDPOINT`, `LMA_GMA_TOKEN` | none | The GMA's address and the GMA `site` token bound to this site. The LMA reads the released model there and sends training updates there |
 | `LMA_SITE_TOKEN`, `LMA_COORDINATOR_TOKEN` | none | The tokens this LMA accepts, for the `site` and `coordinator` scopes |
 | `LMA_REQUIRE_TOKENS` | `0` | `1` refuses to start without a token |
@@ -103,13 +106,16 @@ environment.
 | `DAGENTSC_MAX_INPUT_BYTES`, `DAGENTSC_MAX_OUTPUT_BYTES` | `16777216` each | The most bytes one planner call may send the planner, and the most the planner may print. Past either, the Guard denies the request |
 
 `env/.env.lma` sets only the names, the port and the GMA address. Set the rest
-in the environment; never commit a token or a database address.
+in the environment; never commit a token, a key or a database address.
 
 The `DAGENTSC_*` settings are read by the planner runner, so they apply to
 every Dagents process that calls the planner. The LMA refuses to start when a
 limit is zero, negative or not a number, or when `DAGENTSC_SHA256` is not 64
 hexadecimal digits: `create_app` raises `ValueError` with the variable's name,
-and `dagents-lma` prints it and exits with status 1. The guide's
+and `dagents-lma` prints it and exits with status 1. It also refuses a noise
+secret shorter than 32 characters, a signing or verify key that is not 32 bytes
+in base64, and a signing key when `LmaDeps` hands over an audit sink, because
+that sink signs its own records. The guide's
 [Planner settings](../../docs/guide/08-deploy.md#planner-settings) section
 explains the defaults and how to pin the hash.
 
@@ -176,15 +182,15 @@ The site and job routes, in their `/api/v1` form:
 | Route | Token scope | What it does |
 |---|---|---|
 | `GET /site` | `site`, `coordinator` | Describe the site: condition, classification, label field, record count, and the source by kind and location, never a host |
-| `GET /site/summary` | `site`, `coordinator` | Counts, and the label rate only when the site's planner permits it (`label_rate_status`) |
+| `GET /site/summary` | `site`, `coordinator` | Counts, and the label rate only when the site's Guard permits it (`label_rate_status`). The decision joins the audit chain, once per labelled count |
 | `GET /site/profile` | `site` | The running profile, for the site's own staff |
 | `POST /site/source:refresh` | `site` | Ask the source for its version now; call it after a write |
 | `GET /site/model`, `POST /site/model:evaluate` | `site` | The released model, read from the GMA and checked by its model kind; its metrics on the site's labelled records |
 | `POST /governance/restrictions:probe` | `site` | What the Guard would release over the site's first records, never the rows |
-| `GET /governance/audit:summary` | `site`, `coordinator` | Whether the audit chain verifies, and its length |
+| `GET /governance/audit:summary` | `site`, `coordinator` | Whether the audit chain verifies, its length, how many records are signed and the public key |
 | `GET /federation/registration` | `coordinator` | How the site enrols, with its current record count |
-| `POST /federation/jobs:offer` | `coordinator` | Check a job before reading any data; accept or refuse it with the reason |
-| `POST /federation/jobs:execute` | `coordinator` | Run an accepted job once, on the Guard's payload |
+| `POST /federation/jobs:offer` | `coordinator` | Check a job before reading any data; accept or refuse it with the reason. The LMA's own planner decides (`dagentsc federation job check`), and a refusal joins the audit chain and the job log |
+| `POST /federation/jobs:execute` | `coordinator` | Check the job again and run it once, on the Guard's payload |
 | `POST /federation/jobs:run` | `coordinator` | Both steps in one call: check the job and, when the site accepts it, run it. The GMA's HTTP engine sends this one |
 | `GET /federation/jobs?limit=20` | `site` | The job log, newest first |
 
@@ -198,11 +204,39 @@ token. Without tokens the LMA answers every caller and logs a warning.
 - A source registration that is not `inline`, or that sets a connection option
   other than `rows` or `documents`: databases, roles, credentials and SQL come
   from configuration only (`403`).
-- A Guard request whose inline classification differs from the registered one
-  (`409`).
+- A federated job its planner does not permit: for another site or condition,
+  with a digest, a model or a code version that does not match, or with fields
+  the site did not approve. The answer is `accepted: false` with the reason.
 
-On every LMA, the source endpoints show each connection option's value as
-`[redacted]`, except `role`, `sslmode` and `connect_timeout`.
+Every LMA refuses a Guard request whose classification is not registered or
+differs from the registered one (`409`), and the audit chain records it. The
+source endpoints show each connection option's value as `[redacted]`, except
+`role`, `sslmode` and `connect_timeout`.
+
+## Audit records: what is recorded, noise and signatures
+
+The LMA keeps one audit chain. It holds every Guard decision, the
+one about the site's label rate included, and every classification and job the
+planner refuses.
+
+**Noise.** The Guard's `add_noise` strategy needs a secret key, so a caller
+cannot compute the noise and subtract it. Set `LMA_NOISE_SECRET` (for example
+`openssl rand -base64 32`). The same request on the same value then always gets
+the same noise, and whoever holds the key can compute it again in an audit.
+Each record of a request that got noise names the key in `noise_key_id`.
+Without the setting, the LMA makes a new key each time it starts. This is not
+calibrated differential privacy: a caller that sends many request ids can
+average the noise away.
+
+**Signatures.** With `LMA_AUDIT_SIGNING_KEY`, the LMA signs each record with
+Ed25519. It needs the `signing` extra (`pip install "dagents[signing]"`). To
+change the key, put the old public key in `LMA_AUDIT_VERIFY_KEYS`, so the older
+records still verify. Someone who can write to the database but does not hold
+the key cannot change a signed record. The chain alone cannot show that its
+newest records were removed, or that all of it was replaced with an unsigned
+chain. For that, keep the `public_key`, `record_count` and `signed_count` of
+`GET /governance/audit:summary` somewhere else and compare them. The
+[API reference](../../docs/reference/api/agents.md#lma-get-api-v1-governance-audit) has the full rules.
 
 ## As a Flower ClientApp
 
@@ -239,7 +273,8 @@ token or a connection string.
   `federation_jobs.py` (offer and execute), `monitoring_service.py` (profiling,
   model runs, sources)
 - `adapters/`: `gma_link.py` (calls to the GMA), `http_update_channel.py`
-  (training updates to the GMA's update store)
+  (training updates to the GMA's update store), `flower_client.py` (the LMA as
+  a Flower ClientApp)
 - `infrastructure/`: `job_log.py` (`InMemoryJobLog`, `PostgresJobLog`), and
   in-memory bundles, runs and telemetry
 - `app_factory.py`, `routes.py`, `config.py`, `di.py`, `main.py`: wiring

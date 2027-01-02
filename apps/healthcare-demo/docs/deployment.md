@@ -93,7 +93,7 @@ Each hospital's LMA writes its Guard's decisions to that hospital's own
 `guard_audit` table. The GMA writes its release Guard's
 decisions, and the planner's decisions about rounds and model versions, to
 `coordinator.guard_audit`. A pilot report tells the coordinator, for each
-chain, only whether it verifies and how many decisions it holds
+chain, only whether it verifies, how many decisions it holds and how many of them are signed
 (`site_audits` and `coordinator_audit`, which the app reads through the GMA).
 The decisions themselves stay where they were written. A hospital's own view,
 `GET /api/v1/hospitals/{id}/audit`, lists its recent decisions, from its LMA.
@@ -120,7 +120,9 @@ How a chain is checked:
   too.
 
 The check point saves work and protects nothing: the role that can change a
-chain can change its check point.
+chain can change its check point. Signatures protect the records: with
+`HEALTHCARE_DEMO_AGENT_SECRET` set, a changed record needs a key that is not in
+the database.
 
 ### One credential on Supabase
 
@@ -135,6 +137,74 @@ supports that: set `HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL` (for example
 `HEALTHCARE_DEMO_SITE_UK_134_DATABASE_URL`, `..._IT_002_...`, `..._CH_245_...`),
 and that hospital's records, audit chain and round contributions use it instead.
 
+### Give each hospital its own login
+
+The database owner does this once, after the migrations. The app cannot do it,
+because it holds no right to create logins. With these logins the isolation
+binds the credential too: each one can act as one role only.
+
+1. Run this in the database as the role that applied the migrations (on
+   Supabase: the SQL editor). Use a different random password for each login:
+
+   ```sql
+   create role login_uk_134 login noinherit password '<password 1>';
+   create role login_it_002 login noinherit password '<password 2>';
+   create role login_ch_245 login noinherit password '<password 3>';
+   create role login_coordinator login noinherit password '<password 4>';
+
+   grant site_uk_134 to login_uk_134 with inherit false, set true;
+   grant site_it_002 to login_it_002 with inherit false, set true;
+   grant site_ch_245 to login_ch_245 with inherit false, set true;
+   grant dagents_coordinator to login_coordinator with inherit false, set true;
+   ```
+
+   On PostgreSQL 15, leave out `with inherit false, set true`.
+
+2. Set four variables on the API service. Each is the connection string you
+   have now with another user name and password:
+   - `HEALTHCARE_DEMO_SITE_UK_134_DATABASE_URL` with `login_uk_134`;
+   - `HEALTHCARE_DEMO_SITE_IT_002_DATABASE_URL` with `login_it_002`;
+   - `HEALTHCARE_DEMO_SITE_CH_245_DATABASE_URL` with `login_ch_245`;
+   - `HEALTHCARE_DEMO_DATABASE_URL` with `login_coordinator`.
+
+   Through Supabase's pooler the user name keeps its suffix, as in
+   `login_uk_134.<project-ref>`.
+
+3. Keep `SUPABASE_DB_URL` as it is. The data workflow still needs the owner's
+   login to migrate and to load the records.
+
+Without step 2's last variable, the coordinator still connects with the login
+that can read every schema. `SeparateLoginTests` in
+`tests/test_pilot_postgres.py` runs a pilot with four such logins and checks
+that a hospital's login cannot act as another hospital, and that the
+coordinator's cannot read a hospital's table. On the hosted demo the three LMAs
+and the GMA still share one process, so that process holds all four
+credentials. Separate processes, one per hospital, need network mode.
+
+### The secret behind the agents' keys
+
+`HEALTHCARE_DEMO_AGENT_SECRET` is one random secret of at least 32 characters,
+such as the output of `openssl rand -base64 32`. The app derives two keys from
+it for each LMA and for the GMA (`agent_keys` in
+`backend/app/services/agents.py`):
+
+- an Ed25519 key that signs each record of that agent's audit chain;
+- the key behind the noise that agent's Guard adds.
+
+`render.yaml` tells Render to make the value when the blueprint is synced and
+to keep it. On a service made by hand, set it yourself. Then:
+
+- **Do not change it.** Records signed under an earlier secret no longer
+  verify, so the page would report every hospital's chain as broken.
+- **Records written before it was set stay valid.** The check accepts unsigned
+  records before the first signed one, and none after it.
+- **Do not remove it.** Without it, the API logs a warning and writes unsigned
+  records, and a chain that already holds a signed record then fails its check.
+
+One secret for every hospital suits a demo that one party runs. A hospital that
+runs its own LMA makes its own keys and tells nobody
+(`LMA_AUDIT_SIGNING_KEY`, `LMA_NOISE_SECRET`).
+
 ## Where the credentials are kept
 
 No secret is in the repository or in this file. Each one is kept in one place:
@@ -144,6 +214,7 @@ No secret is in the repository or in this file. Each one is kept in one place:
 | `SUPABASE_DB_URL` | GitHub → Settings → Secrets and variables → Actions → **Secrets** | the schema and seed workflow |
 | `HEALTHCARE_DEMO_DATABASE_URL` | the API service's environment on Render | the deployed API |
 | `HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL` (optional) | the API service's environment on Render | the deployed API, for a hospital with its own login |
+| `HEALTHCARE_DEMO_AGENT_SECRET` | the API service's environment on Render, which makes it | the deployed API, for the agents' signing and noise keys |
 | `HEALTHCARE_DEMO_CORS_ORIGINS` | the API service's environment on Render | the deployed API |
 | `HEALTHCARE_API_BASE` (optional) | GitHub → the same page → **Variables** | the Pages build, instead of `env/.env.published` |
 
@@ -297,8 +368,9 @@ so a real mistake stays visible.
    compiles `dagentsc` in its first stage and copies the IST extract and the
    framework's `dagents/` package into the image; without the planner, the Guard
    denies every request. The blueprint is still one free web service: the
-   agents run inside it and need no service or secret of their own. Set
+   agents run inside it and need no service of their own. Set
    `HEALTHCARE_DEMO_DATABASE_URL` and `HEALTHCARE_DEMO_CORS_ORIGINS` when asked.
+   Render makes `HEALTHCARE_DEMO_AGENT_SECRET`.
 
 4. **Point the published frontend at it.** Set `HEALTHCARE_DEMO_PUBLIC_API_URL`
    in `env/.env.published` and push. The Pages workflow does the rest.

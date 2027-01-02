@@ -34,9 +34,9 @@ else `127.0.0.1:8020`. The guide's
 its extras and platforms without a planner.
 
 `dagents/gma/main.py` builds the app with `create_app(Settings.from_env())`. A
-GMA with nothing configured behaves as it did before these settings existed:
-the in-process simulator engine, no tokens, the default extension registry,
-everything in memory and source reads on.
+GMA with nothing configured has the in-process simulator engine, no tokens, the
+default extension registry, everything in memory and source reads on. It
+refuses a classification it does not hold, and nobody can approve a candidate.
 
 An application can build a GMA in its own process:
 
@@ -88,7 +88,9 @@ environment.
 | `GMA_JOINABLE_SITE_ENDPOINTS` | none | `SITE=URL,...`: sites that may join while the GMA runs, each with the one address the GMA accepts for it. See [Sites that join while the GMA runs](#sites-that-join-while-the-gma-runs) |
 | `GMA_LMA_TOKENS` | none | `SITE=TOKEN,...`: the coordinator token the GMA sends to each LMA |
 | `GMA_ADMIN_TOKEN` | none | The study operator's token (`admin` scope) |
-| `GMA_APPROVER_TOKENS` | none | `NAME=TOKEN,...`: one token for each person who may approve a release (`approver` scope). The GMA records the name with the approval. When it is set, `GMA_ADMIN_TOKEN` can no longer approve |
+| `GMA_APPROVER_TOKENS` | none | `NAME=TOKEN,...`: one token for each person who may approve a release (`approver` scope). The GMA records the name with the approval. Without it, every approval is refused |
+| `GMA_ALLOW_UNNAMED_APPROVER` | `0` | `1` lets `GMA_ADMIN_TOKEN`, or any caller of a GMA without tokens, approve without a name. For local experiments. Ignored when `GMA_APPROVER_TOKENS` is set |
+| `GMA_ALLOW_INLINE_CLASSIFICATIONS` | `0` | `1` lets a Guard request bring its own classification instead of the registered one. For local experiments. Ignored when an extension contributes a condition pack |
 | `GMA_SITE_TOKENS` | none | `SITE=TOKEN,...`: each LMA's token for its update uploads and the released model (`site` scope, bound to the site) |
 | `GMA_DISPATCH_CONCURRENCY` | `3` | How many sites a round's jobs run at at once, from 1 to 64 |
 | `GMA_SUMMARY_TTL_SECONDS` | `2` | How long the site directory keeps the sites' summaries |
@@ -97,6 +99,9 @@ environment.
 | `GMA_DATABASE_URL`, `GMA_DATABASE_ROLE` | none | The coordinator database and the role every query runs as. The address is never shown in a log or a response |
 | `GMA_MODEL_TABLE` | none | `schema.table` for the model registry; in memory without it |
 | `GMA_AUDIT_TABLE`, `GMA_AUDIT_ANCHOR_TABLE` | none | `schema.table` for the coordinator's audit chain and its anchor; in memory without them |
+| `GMA_NOISE_SECRET` | a new one each start | The secret key of the Guard's noise, at least 32 characters |
+| `GMA_AUDIT_SIGNING_KEY` | none | The Ed25519 key that signs each audit record: 32 random bytes in base64 (`openssl rand -base64 32`). Without it the records are not signed |
+| `GMA_AUDIT_VERIFY_KEYS` | none | Comma-separated public keys of earlier signing keys |
 | `GMA_ROUND_TABLE` | none | `schema.table` for the round records; in memory without it |
 | `GMA_ENROLMENT_TABLE` | none | `schema.table` for the site enrolments; in memory without it |
 | `GMA_UPDATE_TABLE` | none | `schema.table` for the clipped updates of running training rounds; in memory without it. Needs `GMA_ENGINE=http` |
@@ -111,10 +116,9 @@ environment.
 
 `env/.env.gma` sets the names, the port and an empty
 `GMA_JOINABLE_SITE_ENDPOINTS`. Set the rest in the
-environment; never commit a token or a database address. A GMA whose
-configured registry has condition packs runs its Guard strict about
-classifications: a request whose inline classification differs from the
-registered one answers `409`.
+environment; never commit a token, a key or a database address. A Guard request
+whose classification is not registered, or differs from the registered one,
+answers `409`, and the audit chain records the refusal.
 
 Every table setting shares one kept connection to `GMA_DATABASE_URL`. The GMA
 refuses to start (`ValueError`, naming the settings and never a value) when:
@@ -136,7 +140,11 @@ refuses to start (`ValueError`, naming the settings and never a value) when:
 - `GMA_UPDATE_ROLE` is set without `GMA_UPDATE_TABLE`, or
   `GMA_UPDATE_MAX_AGE_SECONDS` without `GMA_UPDATE_TABLE` or an update store
   in `GmaDeps`;
-- `GMA_UPDATE_MAX_AGE_SECONDS` is not a finite number above 0.
+- `GMA_UPDATE_MAX_AGE_SECONDS` is not a finite number above 0;
+- `GMA_NOISE_SECRET` is shorter than 32 characters, or `GMA_AUDIT_SIGNING_KEY`
+  or an entry of `GMA_AUDIT_VERIFY_KEYS` is not 32 bytes in base64;
+- `GMA_AUDIT_SIGNING_KEY` is set and `GmaDeps` hands over an audit sink. That
+  sink signs its own records, so give it the keys.
 
 The `DAGENTSC_*` settings are read by the planner runner, so they apply to
 every Dagents process that calls the planner. The GMA refuses to start when a
@@ -401,12 +409,12 @@ What resumes after a restart at each point of a study:
 | The process stopped | After the restart |
 |---|---|
 | Between rounds | Everything resumes. With `GMA_ENROLMENT_TABLE`, the enrolments do too; without it, the next round closes for lack of quorum until the operator refreshes the sites. |
-| During a dispatch (`dispatched`) | Recovery closes the round (`dispatch_interrupted`) and deletes its updates. A late upload gets `409`. The operator dispatches the round again under a new id. Its results can differ, because the candidate name and the Guard's noise seeds contain the round id. |
+| During a dispatch (`dispatched`) | Recovery closes the round (`dispatch_interrupted`) and deletes its updates. A late upload gets `409`. The operator dispatches the round again under a new id. Its results can differ, because the candidate name contains the round id and the Guard's noise depends on it. |
 | While an analytics or evaluation round is `collecting` | The round resumes from its record. |
 | While a training round is `collecting` | With `GMA_UPDATE_TABLE` the round resumes, and its aggregate gives the candidate an uninterrupted run gives. Without it, recovery closes the round (`updates_not_kept`), unless its candidate is already registered. |
 | Inside an aggregate, after the candidate was registered | A retried aggregate returns the registered candidate, with or without `GMA_UPDATE_TABLE`. Until then the round stays `collecting` with its stored updates, and the age limit does not close it. |
 | `aggregated`, before the release evaluation | Resumes. The candidate is in `GMA_MODEL_TABLE`. |
-| Between the version's decision and the round's | A retried evaluation saves the same decision on the round and adds one record to the Guard's chain. |
+| Between the version's decision and the round's | A retried evaluation saves the same decision on the round and adds three records to the audit chain: the Guard, the gates and the lifecycle rule. |
 | Decided, before approval | Resumes. Approval reads only the model store. |
 
 `dagents/tests/test_gma_restart.py` restarts a GMA built from its settings at
@@ -443,18 +451,18 @@ The routes for sites, rounds and model versions, in their `/api/v1` form:
 | `GET /federation/site-addresses` | `admin` | The joinable sites and, for every address the GMA holds, whether it is `configured` or `joined`. No address is listed |
 | `GET /federation/sites/summaries?include=audit` | `admin` | What each LMA reports: counts, the permitted label rate and, with `include=audit`, its audit chain state |
 | `POST /federation/rounds` | `admin` | Plan and dispatch a round. `409` for a round id already used |
-| `POST /federation/rounds/{round_id}/results` | `admin` | Record a site's result. `403` for a site the plan did not select, `409` for an aggregated or closed round, and `409` for every round when the HTTP engine collects the results from the LMAs |
+| `POST /federation/rounds/{round_id}/results` | `admin` | Record a site's result. `403` for a site the plan did not select, `409` for an aggregated or closed round, and `409` for every round when the HTTP engine collects the results from the LMAs. Each posted result adds an audit record |
 | `GET /federation/rounds/{round_id}/readiness` | `admin` | Ask the planner whether the results may be combined, counting only selected sites. Stores nothing |
 | `POST /federation/rounds/{round_id}:aggregate` | `admin` | Make the candidate and store it on the round. `409` `aggregation_refused` with the reason; `409` `conflict` for a round that was discarded, aggregated before or closed |
-| `PUT /federation/rounds/{round_id}/updates/{site_id}` | `site`, bound to `site_id` | Store one site's clipped update for a running training round. No route reads an update back |
+| `PUT /federation/rounds/{round_id}/updates/{site_id}` | `site`, bound to `site_id` | Store one site's clipped update for a running training round. The planner checks the step, and each upload adds an audit record. No route reads an update back |
 | `POST /federation/rounds/{round_id}:discard` | `admin` | Give up a round: delete its updates, record why (`204`) |
-| `POST /federation/rounds/{round_id}:evaluate-release` | `admin` | With a `condition_id`: the release Guard, the pack's gates and the lifecycle rule, with metrics from the study's rounds. Without one: the gates and metrics in the body only. A round takes one decision (`409` for a second); a lifecycle refusal leaves the round unchanged. A retry after the round's write failed saves the decision the version holds, and a decision that differs from it gets `409` `decision_differs` |
-| `GET /governance/audit:summary` | `admin` | Whether the GMA's audit chain verifies, and its length |
+| `POST /federation/rounds/{round_id}:evaluate-release` | `admin` | The release Guard, the condition pack's gates and the lifecycle rule, with metrics from the study's rounds. The body names the candidate, the condition, the rounds to read and who asks; gates or metrics in it are refused (`422`). A round takes one decision (`409` for a second); a lifecycle refusal leaves the round unchanged. A retry after the round's write failed saves the decision the version holds, and a decision that differs from it gets `409` `decision_differs` |
+| `GET /governance/audit:summary` | `admin` | Whether the GMA's audit chain verifies, its length, how many records are signed and the public key |
 | `GET /model-versions?limit=20` | `admin`, `approver` | The model in use and the newest versions, without parameters |
 | `GET /model-versions:released` | `admin`, `site` | The released version with its parameters. `ETag` is its digest; `If-None-Match` gives `304` |
 | `GET /model-versions/{version}` | `admin`, `approver` | One version, without parameters |
 | `PUT /model-versions/{version}` | `admin` | Register a version: `201` new, `200` same content, `409` different content or a lifecycle refusal |
-| `POST /model-versions/{version}:approve` | `approver`; `admin` when `GMA_APPROVER_TOKENS` is not set | Release a candidate when the planner's lifecycle rule allows it, and store who approved and when. `409` with the refusal and its reason otherwise |
+| `POST /model-versions/{version}:approve` | `approver`. The planner refuses `admin` (`409` `approver_not_named`), unless `GMA_ALLOW_UNNAMED_APPROVER=1` | Release a candidate when the planner's lifecycle rule allows it, and store who approved and when. `409` with the refusal and its reason otherwise |
 
 With tokens configured, every other route except `/health` needs the `admin`
 token; the LMA reports (registration, heartbeats, telemetry, deployment sync)
@@ -467,17 +475,54 @@ caller and logs a warning.
 With `GMA_APPROVER_TOKENS=NAME=TOKEN,...`, each person who may approve has a
 token of their own. The GMA takes the name from the token, stores it with the
 time in the version's release decision (`approval`), and writes it as the
-`requester_id` of the approval's audit record, a refusal included. The admin
-token then cannot approve, so the person or program that runs the study cannot
-release its model without an approver's token.
+`requester_id` of the approval's audit record, a refusal included.
 
-Without the setting, the admin token approves, as before. The time is stored,
-`approved_by` is null, the audit record says `unnamed approver`, and a GMA with
-an admin token logs a warning when it is built.
+A release needs two people. The release evaluation names who asks
+(`release_requester`), and that name is stored with the decision. The planner
+refuses an approval when:
 
-The GMA does not know who asked for a release evaluation, so it cannot tell
-when one person holds both tokens. A token shows that the caller holds it, not
-who the caller is.
+| `refusal` | Reason |
+|---|---|
+| `approver_not_named` | The token names nobody, as the admin token does |
+| `requester_not_recorded` | The stored decision does not say who asked, as for a decision stored by an earlier version |
+| `approver_is_requester` | The approver is the person who asked. Names are compared without case and surrounding spaces |
+
+Each refusal answers `409` and is recorded in the audit chain. Without
+`GMA_APPROVER_TOKENS`, nobody can approve, and the GMA logs a warning when it is
+built. For local experiments, `GMA_ALLOW_UNNAMED_APPROVER=1` lets the admin
+token approve without a name: `approved_by` is null, and the audit record says
+`unnamed approver`.
+
+A token shows that the caller holds it, not who the caller is. The requester's
+name is what the holder of the admin token sends, so the rule depends on that
+person naming the requester correctly.
+
+## Audit records: what is recorded, noise and signatures
+
+The GMA keeps one audit chain. It holds its Guard's decisions, the
+planner's other decisions about rounds and model versions, and every refusal the
+planner decides, such as a round id used twice or an approval without a named
+approver. Each posted result and each stored update adds a record too. A record
+is stored before the GMA acts.
+
+**Noise.** The Guard's `add_noise` strategy needs a secret key, so a caller
+cannot compute the noise and subtract it. Set `GMA_NOISE_SECRET` (for example
+`openssl rand -base64 32`). The same request on the same value then always gets
+the same noise, and whoever holds the key can compute it again in an audit.
+Each record of a request that got noise names the key in `noise_key_id`.
+Without the setting, the GMA makes a new key each time it starts. This is not
+calibrated differential privacy: a caller that sends many request ids can
+average the noise away.
+
+**Signatures.** With `GMA_AUDIT_SIGNING_KEY`, the GMA signs each record with
+Ed25519. It needs the `signing` extra (`pip install "dagents[signing]"`). To
+change the key, put the old public key in `GMA_AUDIT_VERIFY_KEYS`, so the older
+records still verify. Someone who can write to the database but does not hold
+the key cannot change a signed record. The chain alone cannot show that its
+newest records were removed, or that all of it was replaced with an unsigned
+chain. For that, keep the `public_key`, `record_count` and `signed_count` of
+`GET /governance/audit:summary` somewhere else and compare them. The
+[API reference](../../docs/reference/api/agents.md#lma-get-api-v1-governance-audit) has the full rules.
 
 ## The HTTP engine
 
@@ -516,7 +561,9 @@ only version tested. Each selected site's job goes to the site's Flower node as
 a message. The node's ClientApp (`dagents/lma/adapters/flower_client.py`) runs
 it through the site's LMA code, with the same checks and the same Guard
 boundaries as `jobs:run`, and replies with the result and the update the
-`before_send` Guard returned. The round controller, the planner, the update
+`before_send` Guard returned. The engine puts the update through the same
+`UpdateIntake` as the HTTP upload route, so the planner checks the step and the
+audit chain gets the same record. The round controller, the planner, the update
 store, `combine` and the model registry do not change.
 
 **It runs inside a Flower run, not in the GMA service.** Flower gives the
@@ -541,7 +588,9 @@ def main(grid, context):
     controller.dispatch_round(manifest)
 ```
 
-`models`, `updates` and `decisions` are a `ModelRegistry`, an update store and a
+The controller hands itself to the engine when it is built (`use_rounds`), so an
+engine without a controller cannot store an update. `models`, `updates` and
+`decisions` are a `ModelRegistry`, an update store and a
 `DecisionLog`; `dagents/tests/fixtures/flower_study.py` builds them all. The
 client side is `app = create_client_app()`, which reads the site's `LMA_*`
 variables from its SuperNode's environment.
@@ -627,7 +676,7 @@ or a connection string.
 | Part | Where |
 |---|---|
 | Model versions, their status and latest release decision | `InMemoryModelStore`, or `PostgresModelStore` with `GMA_MODEL_TABLE` |
-| The coordinator's audit chain: the release Guard's decisions and the planner's about rounds and model versions | Memory, or `PostgresAuditSink` with `GMA_AUDIT_TABLE` |
+| The coordinator's audit chain: the Guard's decisions, the planner's about rounds and model versions, and refusals | Memory, or `PostgresAuditSink` with `GMA_AUDIT_TABLE` |
 | Enrolments and rounds | Memory, `PostgresEnrolmentStore` with `GMA_ENROLMENT_TABLE` and `PostgresRoundRepository` with `GMA_ROUND_TABLE`, or the stores in `GmaDeps.enrolments` and `GmaDeps.rounds` ([Round state tables](#round-state-tables)) |
 | Addresses of joined sites | Memory, in the agent network |
 | Clipped training updates | Memory, `PostgresUpdateStore` with `GMA_UPDATE_TABLE`, or the store in `GmaDeps.updates`, until aggregation, discard, recovery or the age limit. The age limit leaves the updates of a `collecting` training round whose candidate is registered until its aggregate is retried or it is discarded |
@@ -641,8 +690,11 @@ restart, as [Recovery after a restart](#recovery-after-a-restart) describes.
 
 - `domain/`: pure models and errors
 - `application/`: `model_registry.py`, `release_service.py`,
-  `site_directory.py`, `site_addresses.py`, `aggregation_service.py`
-- `adapters/`: `http_federation_engine.py`, `telemetry_sink.py`
+  `update_intake.py`, `site_directory.py`, `site_addresses.py`,
+  `aggregation_service.py`
+- `adapters/`: `http_federation_engine.py`, `flower_federation_engine.py`,
+  `stored_update_engine.py` (what both do after the dispatch),
+  `telemetry_sink.py`
 - `infrastructure/`: `update_store.py`, `postgres_models.py`,
   `postgres_rounds.py`, in-memory persistence
 - `app_factory.py`, `routes.py`, `config.py`, `di.py`, `main.py`: wiring

@@ -55,7 +55,7 @@ from __future__ import annotations
 
 from dagents.common.application.federation import FederatedRoundController
 from dagents.common.application.governance_service import GovernanceService
-from dagents.common.domain.errors import ModelVerificationError
+from dagents.common.domain.errors import DagentsError, ModelVerificationError
 from dagents.common.domain.federation import (
     MetricsSource,
     ModelReleaseDecision,
@@ -131,7 +131,12 @@ class ReleaseService:
 
         source: MetricsSource = "rounds" if self._rounds.engine_collects_results else "request"
         model = self._models.get(request.candidate_version)
-        change = self._parameter_change(model, request.change_from_version or record.manifest.model_version)
+        try:
+            change = self._parameter_change(model, request.change_from_version or record.manifest.model_version)
+        except DagentsError as error:
+            if error.http_status >= 500:
+                raise
+            self._rounds.refuse_step(round_id, error, requester_id=requester_id)
         guard = self._release_guard(record, request, pack, produced.contributed_examples, change)
 
         # The decision is saved on the round only after the model registry

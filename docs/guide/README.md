@@ -16,10 +16,12 @@ lists every endpoint and its fields.
 - **A Guard for every read.** You declare how sensitive each field is. Dagents
   decides what each requester may see and records every decision in an audit
   log. If the planner cannot make the decision, the Guard denies the request.
+  The log is a chain: each record is linked to the one before it, and an agent
+  with a signing key signs each record.
 - **Federated rounds.** A coordinator sends the same job to every data source.
   Each source computes locally and returns only summaries. Dagents decides which
   sources may join, whether enough of them answered, and whether the result may
-  be released.
+  be released. A named person who did not ask for the release approves it.
 - **Planning services.** HTTP services that validate pipelines, choose a model
   family for a dataset and render Kubernetes manifests and Docker Compose files.
 
@@ -54,7 +56,8 @@ flowchart LR
 
 All three paths reach the same planner, `dagentsc`. The planner is a program
 written in OCaml that makes every decision: what protection a request needs,
-which sources may join a round, and whether a release gate passes.
+which sources may join a round, whether a source accepts a job, and whether a
+model may be released.
 
 | | A. Call the services | B. Extension and agents | C. Python building blocks |
 |---|---|---|---|
@@ -134,6 +137,8 @@ services, the demos and the tests. The worked example runs either way.
   Recovery assumes one GMA process with one uvicorn worker. The
   Python building blocks accept your own stores and audit sinks (Step 3 and
   Step 4), and so does a GMA your application builds with `create_app`.
+- The Guard's noise is not differential privacy, and round manifests are not
+  signed ([Step 4](04-govern-every-read.md)).
 - The in-process federation engine is a simulator for tests and examples. The
   GMA's HTTP engine sends each round's jobs to the LMAs over their APIs. The
   Flower engine sends them as Flower messages, from inside a Flower run. A

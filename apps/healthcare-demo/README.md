@@ -196,6 +196,19 @@ any process that exits, stops all of them. `python -m app.services.agents lma
 uk-134 --database` (or `gma --database`) prints the settings an agent runs
 with, without secrets or addresses.
 
+Set `HEALTHCARE_DEMO_AGENT_SECRET` as well to sign the audit chains:
+
+```bash
+export HEALTHCARE_DEMO_AGENT_SECRET=$(openssl rand -base64 32)
+```
+
+It must have at least 32 characters. The script derives a signing key and a
+noise key for each agent from it and hands each process only its own two. Keep
+the value and set it again for every later run on the same database: a chain
+that holds a signed record fails its check when a later record is unsigned or
+signed with an unknown key. Without it, the script says that the agents' audit
+records are not signed.
+
 Docker Compose runs the same layout on a local PostgreSQL 16, with the GMA and
 each LMA in its own container:
 
@@ -204,7 +217,8 @@ docker compose -f docker-compose.yml --env-file env/.env.healthcare-demo up --bu
 ```
 
 Its `setup` job applies the migrations, loads the records and makes the
-agents' tokens once per volume. The tokens and the data stay until
+agents' tokens, and the secret behind their signing and noise keys, once per
+volume. The tokens, the secret and the data stay until
 `docker compose down -v`. Only the API and the UI are published on the host.
 
 ### Add a hospital while the demo runs
@@ -394,8 +408,9 @@ release gates. When every gate passes, a person must still approve the
 release.
 
 For each hospital's audit chain, and for the GMA's own chain, the pilot
-report tells the coordinator only whether the chain verifies and how many
-decisions it holds. Each decision stays in the chain it was written to.
+report tells the coordinator only whether the chain verifies, how many
+decisions it holds and how many of them are signed, with the public key that
+checks the signatures. Each decision stays in the chain it was written to.
 
 ### Hospital view
 
@@ -507,16 +522,18 @@ In process, the app makes every token when it first builds the agents (on the
 first request that needs them) and logs none. Over the network,
 the tokens come from the environment.
 
-The operator's token cannot approve a release. The demo has no accounts, so
-every approval is recorded under the name `demo-visitor`, which says that a
-visitor approved, not who. A real study gives each approver a token of their
-own in `GMA_APPROVER_TOKENS`.
+The operator's token cannot approve a release, because it names nobody. The
+planner also refuses an approver who has the name of whoever asked for the
+release. The demo has no accounts, so every approval is recorded under the name
+`demo-visitor`, which says that a visitor approved, not who. A real study gives
+each approver a token of their own in `GMA_APPROVER_TOKENS`.
 
 Records stay in each hospital's store. The GMA sends each round job with its
 manifest, which names the model version, the digest of the model's parameters
 and the digest of the training code. Before it runs the job, each hospital's
-LMA loads the model and checks both digests, and it refuses the job on a
-mismatch. It returns only counts, aggregate metrics, the size of its update and
+LMA loads the model, and its planner checks the job, both digests included. It
+refuses the job when a check fails and records the refusal in the hospital's
+audit chain. It returns only counts, aggregate metrics, the size of its update and
 the update's digest, and only when its `before_send` Guard permits the round's
 contribution for the number of records it used.
 
@@ -524,7 +541,7 @@ A pilot runs these rounds, in the order a real study would:
 
 1. **Analytics**: every site reports its record count, completeness and outcome
    rate, so the consortium can check the data before anything is trained. A
-   site reports its outcome rate only when its planner permits a table request
+   site reports its outcome rate only when its Guard permits a table request
    for the outcome at that many labelled records; below the minimum cohort of
    20 it reports none.
 2. **Evaluation**: each site measures the model in use (the seed rule,
@@ -577,7 +594,9 @@ that role also holds `pg_read_all_data`. So the isolation binds the code paths
 (every query runs as a site role), not the credential. A real deployment gives
 each site's LMA its own login and database. The store reads an optional
 connection string per site for that case, for example
-`HEALTHCARE_DEMO_SITE_UK_134_DATABASE_URL`.
+`HEALTHCARE_DEMO_SITE_UK_134_DATABASE_URL`. The database owner has to create the
+logins first; [`docs/deployment.md`](docs/deployment.md#give-each-hospital-its-own-login)
+has the SQL.
 
 ### What leaves a site
 
@@ -867,10 +886,16 @@ planner built, or install Dagents as a dependency.
 - **A restart during a pilot fails that pilot.** The GMA keeps enrolments,
   rounds and pending updates in memory. Model versions, release decisions and
   audit chains survive with a database.
-- **Digests are not signatures.** The round digest is a content hash that
-  detects changes. It does not prove who sent the round; signing is separate work.
-- **The audit chain is not an audit store.** Chaining makes tampering detectable
-  in a test. Production needs append-only storage, retention rules and signing.
+- **Round manifests are not signed.** The round digest is a content hash that
+  detects changes. It does not prove who sent the round.
+- **The audit chain is not an audit store.** Each record is linked to the one
+  before it and, with `HEALTHCARE_DEMO_AGENT_SECRET` set, signed with the
+  agent's key. Without a database, the API makes a new secret at each start, so
+  those chains are signed too. Two changes still go unnoticed inside the
+  database: removing the newest records, and replacing a whole chain with an
+  unsigned one. To find them, keep each chain's last digest and its record and
+  signed counts somewhere else. In this demo one party holds the secret of every
+  agent. Production also needs append-only storage and retention rules.
 - **Clipping and noise are not differential privacy.** The Guard bounds each
   update and can add noise, which shows where a privacy mechanism belongs. A real
   deployment needs a privacy accountant and a tracked privacy budget.

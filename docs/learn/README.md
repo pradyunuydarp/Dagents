@@ -40,6 +40,7 @@ You do not need to know OCaml. Step 3 explains why part of Dagents is written in
 | Classification | A list of fields and how sensitive each one is (low, medium or high). |
 | Granularity | How much data a request asks for: a cell, a row, a column, a table, or a model update. |
 | Guard | The component that applies a governance decision to real data and records it in an audit log. |
+| Audit chain | An audit log in which each record holds the digest of the one before it. An agent with a signing key also signs each record. |
 | Planner | A pure function, written in OCaml, that makes a decision from typed inputs. Dagents calls it through `dagentsc`. |
 
 ## Try the live demos

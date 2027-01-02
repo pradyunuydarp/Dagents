@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **Changed: a request must carry a registered classification.** A Guard request
+  whose classification is not registered, or differs from the registered one,
+  answers `409` on every LMA. Before, an LMA without a site used what the
+  request sent. Register the classification first with
+  `PUT /governance/classifications/{classification_id}`, or set
+  `LMA_ALLOW_INLINE_CLASSIFICATIONS=1` for local experiments. An LMA started for
+  a site ignores that setting.
+- The LMA's planner decides whether the site takes a job
+  (`dagentsc federation job check`), when it is offered and again before it
+  runs. The LMA no longer runs `federation round digest`.
+- Every refused classification and every refused job is recorded in the audit
+  chain, at the new boundaries `policy_check` and `job_check`.
+- The site's label-rate decision is recorded in the audit chain
+  (`before_send`, `table`), once per labelled count, before the rate is
+  reported. Before, it was planned and left no record.
+- The Guard's noise comes from a secret key (`LMA_NOISE_SECRET`), not from a
+  seed a caller can compute. Without the setting, the LMA makes a new key each
+  time it starts. `AuditRecord.noise_key_id` names the key.
+- Audit records can be signed with Ed25519: `LMA_AUDIT_SIGNING_KEY`, and
+  `LMA_AUDIT_VERIFY_KEYS` for earlier keys. Each signed record has
+  `signing_key_id` and `signature`, and the audit summary has `signed_count`,
+  `signing_key_id` and `public_key`. It needs the new `signing` extra. Records
+  stored before still verify, and no migration is needed.
 - An LMA can run as a Flower ClientApp: `create_client_app`
   (`adapters/flower_client.py`) runs each job message through the same service
   as `jobs:run` and puts the update the `before_send` Guard returned into the

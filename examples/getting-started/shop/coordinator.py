@@ -25,8 +25,10 @@ from shop.store_site import StoreSite
 
 STUDY_ID = "returns-pilot"
 
-#: The people who approve a release. Their identity is checked elsewhere; the
-#: Guard reads the result of those checks as verified attributes.
+#: Who asks for a release: the committee as a group. Their identity is checked
+#: elsewhere; the Guard reads the result of those checks as verified attributes.
+#: At a GMA, a person with a token of their own approves the release afterwards,
+#: and that person may not be the one who asked.
 RELEASE_COMMITTEE = Requester(
     requester_id="returns-release-committee",
     requester_kind="human",

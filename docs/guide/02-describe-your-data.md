@@ -412,9 +412,9 @@ The LMA answers with the classification it stored:
 
 `GET /api/v1/governance/classifications` lists what the agent holds. A request
 to the Guard over HTTP carries its classification in the request body, so your
-client reads it from here or from your own code. An LMA started for a site, and
-a GMA with condition packs, refuse a request whose classification differs from
-the registered one ([Step 4](04-govern-every-read.md#5-the-guard-over-http)).
+client reads it from here or from your own code. The agent refuses a request
+whose classification is not registered with it, or differs from the registered
+one ([Step 4](04-govern-every-read.md#5-the-guard-over-http)).
 The classification endpoints are in the API reference, under
 [LMA governance](../reference/api/agents.md#lma-governance).
 

@@ -50,8 +50,12 @@ the Guard denies. Every audit record names its planner (`planner_version`,
 committed file or a test, and list both fields as volatile wherever stored
 records are compared. A new `AuditRecord` field goes into
 `DIGEST_FIELDS_LEFT_OUT_WHEN_NULL`, or every stored chain stops verifying.
+An audit sink chains and signs each record with `seal()` and checks a chain with
+`ChainCheck` (`dagents/common/application/ethical_guard.py`); **never** write a
+second copy of either in a new sink.
 A planner call outside the Guard that changes stored state (a round, a model
-version) goes through `DecisionLog.decide`
+version) or refuses a request (a policy check, a job check, a round step) goes
+through `DecisionLog.decide`
 (`dagents/common/application/decision_log.py`), so its answer is in the audit
 chain before anything acts on it. **Never** act on an answer whose record could
 not be stored.
@@ -74,7 +78,7 @@ the same inputs?**
 
 - Yes: it is a planner rule. It goes in an OCaml compiler module, as an
   algebraic data type with exhaustive matching, and Python calls it.
-- No, because it needs real data, a clock, a socket, a random seed or an audit
+- No, because it needs real data, a clock, a socket, a secret key or an audit
   log: it is runtime code. It goes in Python, and it calls the planner for the
   deterministic part.
 
@@ -90,8 +94,8 @@ copies of one rule drift apart; this repo has had that bug (see §5).
 | `lib/pipeline_compiler` | Whether a pipeline is a valid DAG, and the order of its steps |
 | `lib/model_router` | Dataset profile + task → model family + packaging mode |
 | `lib/manifest_compiler` | Typed workload spec → Kubernetes YAML or a Docker Compose file |
-| `lib/governance_compiler` | GRAILS: the protection each field of a request needs |
-| `lib/federation_compiler` | Round manifests, eligibility, quorum, aggregation readiness, release gates, every change of a model version's status, whether a round that a restart left unfinished is kept or closed |
+| `lib/governance_compiler` | GRAILS: the protection each field of a request needs, and whether a request's classification is the registered one |
+| `lib/federation_compiler` | Round manifests, eligibility, quorum, whether a site accepts a job, whether a step of a round may happen, aggregation readiness, release gates, every change of a model version's status (approval included), whether a round that a restart left unfinished is kept or closed |
 
 ## 2. Hard rules
 
@@ -109,7 +113,11 @@ copies of one rule drift apart; this repo has had that bug (see §5).
   that includes the digest of the previous record.
 - Policy is configuration: a `DataClassification`, contributed by an extension
   or registered at runtime. Changing a field's sensitivity must not change any
-  code path.
+  code path. Every agent refuses a request whose classification is not the
+  registered one. **Never** make `*_ALLOW_INLINE_CLASSIFICATIONS` a default.
+- The Guard's noise comes from a secret key
+  (`dagents/common/application/noise.py`). **Never** seed it from values a
+  requester knows, and **never** call it differential privacy.
 - A site's local runner receives the **guarded** payload, not its raw records,
   even though that data never leaves the site. This costs accuracy (the
   healthcare demo measures it). A deployment that finds the cost too high
@@ -117,8 +125,9 @@ copies of one rule drift apart; this repo has had that bug (see §5).
 
 ### Federation
 
-- `bindings/ocaml/lib/federation_compiler` decides eligibility, quorum,
-  aggregation readiness, release gates, every change of a model version's
+- `bindings/ocaml/lib/federation_compiler` decides eligibility, quorum, a
+  site's job check (`federation job check`), each step of a round
+  (`federation round step`), aggregation readiness, release gates, every change of a model version's
   status (`federation model lifecycle`, including the stored-decision rule for
   a retried release evaluation) and whether a round that a restart left
   unfinished is kept or closed (`federation round recover`).
@@ -126,7 +135,13 @@ copies of one rule drift apart; this repo has had that bug (see §5).
   calls the planner for the rest.
 - **Aggregation produces a candidate, never a release.** A release needs its
   gates to pass and a person to approve it. The approver's name comes from the
-  token (`GMA_APPROVER_TOKENS`). **Never** take it from the request.
+  token (`GMA_APPROVER_TOKENS`). **Never** take it from the request. The planner
+  refuses an approver without a name, and one who asked for the release.
+- **A release request carries no gates and no metrics.** They come from the
+  condition pack and the rounds. **Never** add a field for either.
+- **Every refusal leaves an audit record**, written before the error is raised.
+- **An update reaches the store only through `UpdateIntake`**
+  (`dagents/gma/application/update_intake.py`), whichever engine carries it.
 - **A release gate whose metric is missing blocks the release.** It never passes
   by default.
 - The federated protocol belongs to a dedicated runtime behind
@@ -150,7 +165,7 @@ consumer that stores site data:
   `SET ROLE`, and never bind a role name as a query parameter; it is validated
   and quoted as an identifier.
 - **The coordinator never reads site rows.** It sees what sites report (counts,
-  rates only when the site's planner permits a table request at that cohort,
+  rates only when the site's Guard permits a table request at that cohort,
   and each audit chain's state and length) and round results. Its role has no
   grant on any site schema, and a test checks that its reads fail.
 - **Training labels never leave the site.** A site's LMA trains on the

@@ -94,8 +94,11 @@ effort and a check for each item, in
 
 - Sign round manifests and model artifacts. `round_digest` detects drift and carries no
   authenticity guarantee, and the docstring says so — this is the work that makes it a real check.
-- Move the audit log to append-only storage with retention rules and signing. The digest chain
-  makes tampering detectable in a test; it does not make it preventable.
+- Move the audit log to append-only storage with retention rules. Done: each record can be signed
+  with an Ed25519 key of the agent's own (`dagents/common/application/audit_signing.py`). Left: a
+  party with write access can still remove the newest records or replace a whole chain with an
+  unsigned one, so publish each chain's last digest and its counts somewhere the agent cannot
+  write to, and keep the keys in a key store.
 - Verify bundle signatures at the site before a job is accepted, rather than checking a digest
   alone.
 
@@ -106,8 +109,15 @@ effort and a check for each item, in
   so policy can change without a deployment.
 - Disclosure-risk analysis to set minimum cohort sizes. The demo's value of 20 is illustrative.
 
+- Take the name of whoever asks for a release from a token, as the approver's name already is.
+  Today the holder of the GMA's admin token states it in the request.
+
 ### Healthcare demo
 
+- Give each hospital its own database login on the hosted demo. The app supports it
+  (`HEALTHCARE_DEMO_SITE_<SITE>_DATABASE_URL`) and a test runs a pilot with separate logins. Left:
+  the database owner creates the logins and sets the variables
+  (`apps/healthcare-demo/docs/deployment.md`, "Give each hospital its own login").
 - Real FHIR and HL7 v2 adapters with terminology-service lookups, USCDI conformance, and patient
   matching. The current mapper recognizes a handful of hardcoded LOINC codes.
 - A clinically appropriate stroke model or ruleset, with external and site-specific validation. The

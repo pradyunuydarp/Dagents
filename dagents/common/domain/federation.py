@@ -909,7 +909,7 @@ class ModelReleaseDecision(DagentsModel):
     metrics_source: MetricsSource | None = Field(
         default=None,
         description=(
-            "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine "
+            "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine "
             "collected from the sites, `request` when they read results a caller posted. Only `rounds` can "
             "lead to an approval. Null for an older decision."
         ),
@@ -1116,7 +1116,7 @@ class ReleaseEvaluation(DagentsModel):
     )
     metrics_source: MetricsSource = Field(
         description=(
-            "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine "
+            "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine "
             "collected from the sites. `request` when they read aggregates of rounds whose results callers posted "
             "(a GMA on the simulator). Only `rounds` can lead to an approval."
         )

@@ -10,7 +10,7 @@ named ``<short handler>_v1``, calls the short one, so the two cannot answer
 differently.
 
 Tokens. With tokens configured, the routes need a bearer token of the scopes
-below; without tokens the LMA runs open, as before tokens existed.
+below; without tokens the LMA answers every caller.
 
 | Routes | Scopes |
 |---|---|

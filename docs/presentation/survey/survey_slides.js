@@ -168,18 +168,18 @@ async function discussion(k) {
     bullets(s, [
       "A strategy is not a privacy proof: clipping and noise are not differential privacy without an accountant and a budget",
       "The table encodes a judgement; typing makes it complete, a consortium must still review it",
-      "Noise is seeded from the request id, which the coordinator knows for an update, so it can remove the noise",
-      "Nothing checks that the approver is not the person who asked; decisions are made one request at a time, with exact-count thresholds",
+      "The noise is secret, but its size comes from a table and not from a privacy budget",
+      "The approver must not be the person who asked, but the check compares names; a token can be lent",
       "Trust is computed from attributes the caller supplies",
-      "Refusals made before the planner is asked, and a site's outcome-rate check, are not logged",
-      "The chain detects tampering; records are not signed",
+      "Decisions are made one request at a time, with exact-count thresholds",
+      "Removing the newest log records is only visible to someone who kept the last digest",
     ], M + 0.22, 2.6, 5.6, 4.0, { fontSize: 14 });
     card(s, 6.73, 1.95, 6.0, 4.75);
     text(s, "Limits of the evidence", 6.95, 2.1, 5.6, 0.4, { fontSize: 16, bold: true });
     bullets(s, [
       "One study, one model, one dataset, run by the authors; records from 1991 to 1996",
       "Planner timed at about 2 ms a call on one machine, not under load; adoption effort not measured",
-      "No independent deployment; the comparison is an analysis of designs",
+      "Flower was tried on one machine with a toy model; no independent deployment; the comparison is an analysis of designs",
       "The survey is a narrative review by the authors of one of the systems it compares",
     ], 6.95, 2.6, 5.6, 4.0, { fontSize: 14 });
     notes(s, `These are stated once in the paper's limitations section. Architecture is not compliance: regulations also
@@ -190,7 +190,7 @@ async function discussion(k) {
     s.addText("Summary", { placeholder: "kicker" });
     s.addText("One planner decides, and a guard at each site carries it out", { placeholder: "title" });
     s.addText([
-      { text: "Next: a privacy accountant, a site secret in the noise seed, a second person for approvals, signed records, a test of monotonicity in sensitivity, and a study with an independent team.", options: { breakLine: true } },
+      { text: "Next: a privacy budget, an outside witness for the logs, a comparison with the same study built from existing tools, and a study with an independent team.", options: { breakLine: true } },
       { text: " ", options: { breakLine: true } },
       { text: "Paper: docs/reports/dagents_survey_paper.pdf · Framework site: pradyunuydarp.github.io/Dagents" },
     ], { placeholder: "body" });

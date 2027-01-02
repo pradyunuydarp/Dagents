@@ -98,7 +98,13 @@ Each audit record the Guard writes with `dagentsc` names the planner that
 decided, in `planner_version` and `planner_sha256`. The hash differs between
 machines and between builds, so a test that compares stored audit records
 should leave out these two fields, as it leaves out `digest`,
-`previous_digest`, `audit_id` and `recorded_at`.
+`previous_digest`, `signature`, `audit_id` and `recorded_at`. A refusal is a
+record too: count `policy_check`, `job_check` and `round_step` records as well
+as the Guard's.
+
+A Guard that adds noise makes a new key for each process, so two runs give
+different values. To compare them, give the Guard a fixed key in the test:
+`GovernanceService(noise=NoiseKey(b"a test key of at least 32 bytes!!"))`.
 
 ## 3. Count the skips
 

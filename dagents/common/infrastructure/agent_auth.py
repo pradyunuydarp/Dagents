@@ -17,8 +17,8 @@ site in its path only for its own site. A token with a holder
 (``TokenGrant.holder``) names who holds it, so a route can record who called
 it from the token and not from what the request says.
 
-With no token configured an agent runs open, as before tokens existed: every
-caller may call every route, and :func:`install_agent_access` logs a warning.
+With no token configured an agent runs open: every caller may call every
+route, and :func:`install_agent_access` logs a warning.
 An agent started with ``require_tokens=True`` (``LMA_REQUIRE_TOKENS=1``,
 ``GMA_REQUIRE_TOKENS=1``) refuses to start without tokens.
 

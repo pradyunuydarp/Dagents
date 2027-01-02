@@ -454,6 +454,30 @@ class HttpEngineTests(unittest.TestCase):
         self.assertEqual(self.study.state.updates.pending_rounds(), [])
         self.assertIsNone(self.gma.get_round(round_id).candidate)
 
+    def last_refusal(self, round_id: str) -> str:
+        """The newest record of the GMA's chain, which must refuse this round; returns its reason."""
+        record = self.study.state.governance.guard.audit.list_recent(1)[0]
+        self.assertEqual(("deny", round_id), (record.decision, record.correlation_id))
+        return record.violations[0]
+
+    def test_a_round_that_names_the_wrong_starting_model_is_refused_and_logged(self) -> None:
+        manifest = toy_manifest("round-wrong", "training", INITIAL_VERSION, self.digests[THRESHOLD_VERSION])
+        with self.assertRaises(AgentError) as caught:
+            self.gma.dispatch_round(manifest)
+        self.assertLess(caught.exception.status, 500)
+        self.assertIn(INITIAL_VERSION, self.last_refusal("round-wrong"))
+
+    def test_a_candidate_name_that_holds_another_model_is_refused_and_logged(self) -> None:
+        record = self.gma.dispatch_round(self.training_manifest())
+        round_id = record.manifest.round_id
+        self.study.state.models.register(
+            f"toy-linear+{round_id}", ModelVersionRegistration(kind="toy_threshold", params={"threshold": 0.5})
+        )
+        with self.assertRaises(AgentError) as caught:
+            self.gma.aggregate(round_id)
+        self.assertEqual((caught.exception.status, caught.exception.code), (409, "conflict"))
+        self.assertIn("different contents", self.last_refusal(round_id))
+
     def test_aggregation_is_refused_when_a_stored_update_changed_after_it_was_received(self) -> None:
         record = self.gma.dispatch_round(self.training_manifest())
         round_id = record.manifest.round_id

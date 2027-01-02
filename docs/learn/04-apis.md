@@ -154,8 +154,8 @@ are `systolic_bp` (high sensitivity), `age_band` (medium) and `onset_on_waking`
 | `{"requested_fields": ["poor_outcome_6m"]}` | — | HTTP 422: `requested_fields`: poor_outcome_6m cannot be requested, followed by the fields that can |
 | `{"requester_id": "me"}` | — | HTTP 422: `requester_id` is not a field of this request; the server sets the requester and the purpose |
 
-Every visitor can read a hospital's audit chain, and nobody can edit a chain
-without breaking it, so a probe body takes no free text. `requested_fields` may
+Every visitor can read a hospital's audit chain, and its records are kept, so a
+probe body takes no free text. `requested_fields` may
 name only the contract's fields other than the outcome label.
 
 The verified row request releases 5 records with the fields `systolic_bp`,
@@ -276,8 +276,9 @@ curl -s $API/api/v1/hospitals/it-002
 `contributions` lists each round with its phase, the number of examples, the
 clipped update norm and the metrics. The update itself never appears there.
 The pilot response itself tells the coordinator only whether each hospital's
-audit chain verifies and how many decisions it holds (`site_audits`); the
-decisions stay at the hospital, in `GET /api/v1/hospitals/{id}/audit`.
+audit chain verifies, how many decisions it holds and how many of them are
+signed (`site_audits`, with the public key); the decisions stay at the
+hospital, in `GET /api/v1/hospitals/{id}/audit`.
 
 `GET /api/v1/models` lists the model in use and the 20 newest registered
 versions. Every pilot registers several.
@@ -328,6 +329,22 @@ commands below from a clone, where the request files are.
 
 The example request bodies are in [`docs/learn/examples/`](examples/).
 
+### Register the classification
+
+A request carries a classification, which says how sensitive each field is. The
+agent accepts only one it knows, so that a caller cannot send a weaker policy.
+An application registers its classifications through an extension. This GMA has
+none, so register [`classification.json`](examples/classification.json):
+
+```bash
+curl -s -X PUT http://localhost:8020/api/v1/governance/classifications/patients \
+  -H "Content-Type: application/json" \
+  -d @docs/learn/examples/classification.json
+```
+
+Without this step, the requests below answer `409` with "classification patients
+is not registered with this agent".
+
 ### Plan a governed request
 
 [`restriction-request.json`](examples/restriction-request.json) asks for three
@@ -342,7 +359,8 @@ curl -s -X POST http://localhost:8020/api/v1/governance/restrictions:plan \
 Result: trust is high (score 0.97), `diagnosis` (high sensitivity) is
 generalized, and `age_band` and `region` are returned in full. Edit the file to
 change the granularity, remove a verified attribute or lower the cohort size,
-and run it again.
+and run it again. Changing its classification gives `409`, because it no longer
+matches the registered one.
 
 ### Enforce it on data
 
@@ -422,7 +440,16 @@ the same manifest again answers `409`. Only the sites the plan selected may
 post a result; any other site gets `403`. The readiness `GET` asks the planner
 and stores nothing. With the HTTP engine the GMA collects the results itself,
 and the dispatch answer already carries the readiness. A round is aggregated once and takes one release decision;
-a second attempt answers `409`. The request schemas are on the GMA's `/docs` page and in
+a second attempt answers `409`. The planner makes each of these refusals, and
+the GMA records them in its audit chain.
+
+A release evaluation names a condition pack, which an extension contributes and
+which holds the gates. The GMA started here has no extension, so
+`:evaluate-release` answers `404`. Releasing a model then needs one more step:
+a person with an approver token approves the version
+(`POST /api/v1/model-versions/{version}:approve`). The GMA refuses an approval
+by whoever asked for the release, and refuses every approval when no approver
+is named. The request schemas are on the GMA's `/docs` page and in
 the [federated rounds](../reference/api/agents.md#federated-rounds) section of
 the API reference.
 

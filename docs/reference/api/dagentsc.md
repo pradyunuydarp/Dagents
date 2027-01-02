@@ -13,7 +13,7 @@ the service, and lets either side be upgraded alone.
 | Binary | `bindings/ocaml/_build/default/bin/dagentsc.exe` locally, `dagentsc` on `PATH` in the containers |
 | How services find it | `DAGENTSC_BIN`, then the planner bundled in a platform wheel of the `dagents` package (`dagents/_bin/dagentsc`), then `dagentsc` on `PATH`. `python -m dagents` prints which one it found, and an LMA or GMA that cannot start one logs a warning |
 | Python wrapper | `dagents/common/infrastructure/dagents_runner.py` |
-| Commands | 19, in six groups |
+| Commands | 22, in six groups |
 
 Every command is pure: it reads its input, decides, and prints the result. It
 opens no database, no network connection and no file other than the ones its
@@ -93,8 +93,11 @@ Which services run which commands:
 | `pipeline compile` | pipeline-service, when it registers or checks a pipeline; the NL2SQL and healthcare demos, in their traces |
 | `model route` | the NL2SQL and healthcare demos, in their traces |
 | `dataset source validate`, `source extract`, `schema validate`, `quality evaluate` | the NL2SQL demo for every question; the healthcare demo's trace (validate, schema, quality) |
-| `governance restrict` | the Ethical Guard in the LMA, the GMA and each healthcare hospital, and every planning endpoint of the agents |
-| `federation round digest`, `round plan`, `aggregate readiness`, `release evaluate` | the round controller in the GMA and in the healthcare demo |
+| `governance restrict` | the Ethical Guard in the LMA and the GMA, and every planning endpoint of the agents |
+| `governance policy` | the LMA and the GMA, before they plan or enforce with a request's classification, and when a caller registers one under an id an extension contributes |
+| `federation job check` | the LMA, when a job is offered and again before it runs |
+| `federation round step` | the GMA's round controller, before each step of a round: dispatch, a posted result, a stored update, aggregation and the release decision |
+| `federation round digest`, `round plan`, `aggregate readiness`, `release evaluate` | the GMA's round controller |
 | `federation model lifecycle` | the GMA's model registry, for every change of a model version's status |
 | `federation round recover` | the GMA's round controller, once after a restart for each unfinished round, and before each dispatch for each round whose stored updates are older than the age limit |
 
@@ -595,13 +598,14 @@ classes:
 - Dagents_governance_compiler (bindings/ocaml/lib/governance_compiler/dagents_governance_compiler.ml)
 endpoints:
 - dagentsc governance restrict
+- dagentsc governance policy
 - dagentsc governance assess
 ```
 
-The Ethical-Restriction Rails: decide what protection a request needs, and how
-far a requester can be trusted. Both commands decide and never enforce. The
-Ethical Guard in the agents and in the healthcare demo applies the plan to real
-data and writes the audit record
+The Ethical-Restriction Rails: decide what protection a request needs, whether
+an agent may use the policy a request brings, and how far a requester can be
+trusted. The commands decide and never enforce. The Ethical Guard in the agents
+applies the plan to real data and writes the audit record
 ([LMA governance](agents.md#lma-governance)).
 
 **Trust.** The Know-Your-User (KYU) score is 0.7 times the share of attribute
@@ -647,7 +651,8 @@ decision (`deny` when a request-level check fails or any field is `refuse`,
 score (the mean weight of the strategies, from 0 for `allow_full` to 1 for
 `refuse`), the obligations the Guard must meet, and the violations. A `deny` is
 a normal result with exit code `0`. The classification is sent in full with
-every request.
+every request. This command does not check where it came from;
+[`governance policy`](#dagentsc-governance-policy) does.
 
 **Errors.** Exit `2` when a required key is missing (`requestId`, `boundary`,
 `requester`, `classification`, `granularity`), or a boundary, granularity or
@@ -655,6 +660,32 @@ sensitivity is not a known value.
 
 **Related.** [Plan a restriction on the LMA](agents.md#lma-governance),
 [the Guard probe in the healthcare demo](demo-apps.md#healthcare-demo-backend-post-api-v1-governance-probe).
+
+### Decide whether an agent may use a policy
+
+```api-endpoint
+dagentsc governance policy
+```
+
+A classification is the policy a request is checked against, so a caller must
+not choose it. This command compares the one a caller sends with the one the
+agent holds. It reads `use`, `classification` and one more key, and prints
+`allowed`, `refusal` (`null` or a kind) and `reason`. A refusal is a normal
+result with exit code `0`.
+
+| `use` | Third key | Refusals |
+|---|---|---|
+| `request`: plan or enforce with it | `registered`: the classification the agent holds under this id, or `null` | `not_registered`, `differs_from_registered` |
+| `register`: store it under its id | `contributed`: the classification an extension contributes under this id, or `null` | `contributed_by_extension` |
+
+Two classifications are the same when their id, field sensitivities, default
+sensitivity, regulations and minimum cohort are equal. The order of the fields
+makes no difference.
+
+**Errors.** Exit `2` when `use` or `classification` is missing, or `use` is not
+a known value.
+
+**Related.** [Register a classification on the LMA](agents.md#lma-governance).
 
 ### Assess a requester's trust
 
@@ -683,18 +714,21 @@ classes:
 endpoints:
 - dagentsc federation round plan
 - dagentsc federation round digest
+- dagentsc federation round step
 - dagentsc federation round recover
+- dagentsc federation job check
 - dagentsc federation aggregate readiness
 - dagentsc federation release evaluate
 - dagentsc federation model lifecycle
 ```
 
-Govern a federated study without running one. Four commands (`round plan`,
-`round digest`, `aggregate readiness` and `release evaluate`) make every
-deterministic decision of a round; the round controller
+Govern a federated study without running one. Five commands (`round plan`,
+`round digest`, `round step`, `aggregate readiness` and `release evaluate`)
+make every deterministic decision of a round; the round controller
 (`dagents/common/application/federation.py`) holds the state and calls them.
-`round recover` decides whether a round stored before a restart is kept or
-closed. `model lifecycle` decides how each event changes a model version's
+`job check` is the site's side: it decides whether a site takes the job it was
+offered. `round recover` decides whether a round stored before a restart is
+kept or closed. `model lifecycle` decides how each event changes a model version's
 status, so a model registry applies its answer and keeps no status rule of its
 own. The federated protocol itself belongs to a runtime behind
 `FederationEngine`.
@@ -716,13 +750,20 @@ site's update.
 sequenceDiagram
     participant Controller as round controller
     participant Planner as dagentsc
+    participant Site as each site's LMA
     Controller->>Planner: federation round digest
+    Controller->>Planner: federation round step, dispatch
     Controller->>Planner: federation round plan, with the registrations
     Planner-->>Controller: selected and excluded sites, quorum
-    Note over Controller: sites run the job and return results
+    Controller->>Site: the job
+    Site->>Planner: federation job check, at the offer and before the run
+    Site-->>Controller: results, and updates after a training round
+    Controller->>Planner: federation round step, store_update for each update
+    Controller->>Planner: federation round step, aggregate
     Controller->>Planner: federation aggregate readiness, with the results
     Planner-->>Controller: accepted sites and their weights
     Note over Controller: the runtime aggregates a candidate
+    Controller->>Planner: federation round step, decide_release
     Controller->>Planner: federation release evaluate, with the gates and metrics
     Planner-->>Controller: release, another_round or reject
     Note over Controller: a person asks to approve the candidate
@@ -761,9 +802,10 @@ dagentsc federation round digest
 
 Reads `{"manifest": ...}` and prints `roundId` and `roundDigest`: `fnv1a:`
 followed by a 64-bit FNV-1a hash of every manifest field, with the lists sorted
-so their order does not matter. A site compares the digest of the job it is
-offered with the digest it computes, and every result must carry it as its
-`jobDigest`. The digest detects drift; it is not a signature.
+so their order does not matter. Every result must carry it as its `jobDigest`.
+A site does not run this command: [`federation job
+check`](#dagentsc-federation-job-check) computes the same digest and compares
+it with the job's. The digest detects drift; it is not a signature.
 
 **Errors.** As for planning a round.
 
@@ -820,6 +862,87 @@ the wrong type, an age below 0, a limit of 0 or less, or an age or limit that
 is not a finite number.
 
 **Related.** [Decide a model version's status](#dagentsc-federation-model-lifecycle).
+
+### Decide whether a round may take a step
+
+```api-endpoint
+dagentsc federation round step
+```
+
+Reads `roundId`, `round` and `step`, and decides whether the round, in its
+stored state, may take that step. It prints `allowed`, `refusal` (`null` or a
+kind) and `reason`. A refusal changes nothing and is a normal result with exit
+code `0`. The round controller sends the state it holds and applies the answer.
+
+`round` is `null` when no round has this id; then only `dispatch` can be
+decided. Otherwise it has `status`, `phase`, `discardReason` (required, may be
+`null`), `selectedSites`, `roundDigest` and `decided` (whether the round holds
+a release decision).
+
+The checks run in the order listed, and the first that fails is the refusal:
+
+| Step `kind` | Keys | Refusals |
+|---|---|---|
+| `dispatch` | `beingDispatched` | `round_id_used`, `being_dispatched` |
+| `post_result` | `siteId`, `collectingEngine` (the engine that collects results itself, or `null`) | `site_not_selected`, `round_finished`, `engine_collects_results` |
+| `store_update` | `siteId`, `jobDigest`, `alreadyStored`, `modelKind`, `trainable` | `site_not_selected`, `not_a_training_round`, `round_discarded`, `round_finished`, `digest_differs`, `model_not_trainable`, `update_already_stored` |
+| `aggregate` | none | `round_discarded`, `round_finished` |
+| `decide_release` | `subject` (may be `null`) | `not_the_candidate`, `another_condition`, `metrics_of_another_model`, `already_decided`, `round_finished` |
+
+`subject` describes the release request: `candidateVersion`,
+`producedCandidate` (the candidate this round produced, or `null`),
+`conditionId` and `roundConditionId`, and `metricsRound` with
+`measuredVersion`, the round the metrics come from and the model version it
+measured. The last two come together or not at all.
+
+**Errors.** Exit `2` when a required key is missing, `roundId` is empty, a
+status, phase or step is not a known value, or `round` is `null` for a step
+other than `dispatch`.
+
+**Related.** [Federated rounds on the GMA](agents.md#federated-rounds).
+
+### Decide whether a site takes a job
+
+```api-endpoint
+dagentsc federation job check
+```
+
+Reads `step`, `job`, `model` and `site`, and decides whether the site takes the
+job. A site's LMA asks when a job is offered and again before it runs. The
+output has `allowed`, `refusal`, `reason`, `digestVerified` (the job's digest
+is the one the planner computed from the manifest) and `permittedFields` (the
+job's fields that the site approved; empty after a refusal). A refusal is a
+normal result with exit code `0`.
+
+| Key | What it holds |
+|---|---|
+| `step` | `{"kind": "offer", "alreadyOffered": ...}`, or `{"kind": "run", "accepted": ...}` with `this_job`, `another_job` or `none` |
+| `job` | `roundId`, `siteId`, `task` (`profile`, `evaluate` or `train`), `manifestDigest`, `featureFields` and the round's `manifest` |
+| `model` | `state`: `not_checked`, `missing`, `malformed` or `given`. A given model has `version`, `digest`, `kind` and `runtime`: `known_kind` with the `parameterDigest` and `codeDigest` the site computed and `trainable`, `invalid_parameters` with a `parameterError`, or `unknown_kind` |
+| `site` | `siteId`, `featureContractVersion`, `approvedFields`, and `conditionId`, `hasLabel` and `roundDigest`, each of which may be `null` or left out, and then its check is skipped |
+
+The digests of the parameters and of the code come from the site's runtime. The
+planner compares them with the manifest and computes the round digest itself.
+
+The checks run in this order, and the first that fails is the refusal:
+
+1. The step: `already_offered` for an offer; `not_accepted` or `job_differs`
+   for a run.
+2. The address of the job: `another_site`, `round_id_differs`,
+   `another_condition`, `task_differs`.
+3. The model: `model_missing`, `model_malformed`, `model_version_differs`,
+   `model_digest_differs`, `model_kind_unknown`, `parameters_invalid`,
+   `parameters_differ`, `code_differs`, `model_not_trainable`.
+4. The data and the round: `label_missing`, `digest_differs`,
+   `contract_differs`, `fields_not_approved`.
+
+A job whose site lists no approved fields keeps its own list, and a job that
+names no fields gets the site's list.
+
+**Errors.** Exit `2` when a required key is missing, or a step, task, model
+state or runtime is not a known value.
+
+**Related.** [Offer a job to an LMA](agents.md#lma-federated-jobs).
 
 ### Decide which results may be aggregated
 
@@ -895,14 +1018,14 @@ is a normal result, so the exit code is 0.
 | `registered` | `requestedStatus` (`candidate`, the default, or `released`), `releasedVersion` | The version is added as a candidate, or as the release when it asks to be one and nothing is released | `already_released` |
 | `aggregated` | `parentVersion`, `parentStatus` | The version a training round produced is added as a candidate. Its parent becomes `superseded` when the parent is a candidate, and keeps its status otherwise | none |
 | `release_evaluated` | `status`, `action` (the gates' `release`, `another_round` or `reject`), `guardPermitted` (default false). To check a repeated decision, also `storedDecision`, `roundId`, `baselineVersion`, `metricsSource` and `gateResults` | The version stays a candidate when the gates decided `release` and the release Guard permitted it, and becomes `rejected` otherwise. A repeated decision for the same round changes nothing (see below) | `not_candidate`, `decision_differs` |
-| `approval_requested` | `status`, `decision`, `releasedVersion` | The version becomes `released`, and `releasedVersion` becomes `superseded` | `no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, `baseline_changed` |
+| `approval_requested` | `status`, `decision`, `releasedVersion`, `approver` (a name or `null`), `unnamedApproverAllowed` (default false) | The version becomes `released`, and `releasedVersion` becomes `superseded` | `no_decision`, `gates_decided`, `guard_denied`, `metrics_not_from_rounds`, `not_candidate`, `approver_not_named`, `requester_not_recorded`, `approver_is_requester`, `baseline_changed` |
 
 `decision` is the release decision stored with the candidate: `action`,
-`guardPermitted` (default false), `metricsSource` and `baselineVersion` (the
-released version the gates compared the candidate with). `metricsSource` is
-`rounds` when the gate metrics came from the stored aggregates of the study's
-rounds, `request` when the caller sent them, and `unrecorded` when it is
-missing. An approval checks, in this order, and refuses at the first check
+`guardPermitted` (default false), `metricsSource`, `baselineVersion` (the
+released version the gates compared the candidate with) and `requesterId` (who
+asked for the release, or `null`). `metricsSource` is `rounds` when the
+coordinator's engine collected the results behind the gate metrics itself,
+`request` when callers posted them, and `unrecorded` when it is missing. An approval checks, in this order, and refuses at the first check
 that fails:
 
 1. `no_decision`: the version has no stored decision.
@@ -910,7 +1033,15 @@ that fails:
 3. `guard_denied`: the release Guard did not permit the release.
 4. `metrics_not_from_rounds`: `metricsSource` is not `rounds`.
 5. `not_candidate`: the version is not a candidate.
-6. `baseline_changed`: `baselineVersion` is not the version released now.
+6. `approver_not_named`: `approver` is missing or blank.
+7. `requester_not_recorded`: the decision does not say who asked for the
+   release, so nobody can tell whether the approver is another person.
+8. `approver_is_requester`: the approver asked for the release. Names are
+   compared without case and surrounding spaces.
+9. `baseline_changed`: `baselineVersion` is not the version released now.
+
+With `unnamedApproverAllowed`, an approval without a name passes checks 6, 7
+and 8. A named approver is always checked.
 
 The reasons use the wording of the healthcare demo's approval, for example
 "the release gates decided reject for VERSION".
@@ -940,8 +1071,8 @@ same number written with a fraction, such as `1` and `1.0`, are equal, and so
 are `-0.0` and `0.0`. The same decision is allowed on a `rejected` version
 too, so a retry after a rejection is not refused as `not_candidate`. Without
 `storedDecision`, the new decision's four keys are optional, but they must come
-together, and they do not change the answer. The GMA's round-flow release
-evaluation sends `storedDecision`, with the new decision's four keys, whenever
+together, and they do not change the answer. The GMA's release evaluation
+sends `storedDecision`, with the new decision's four keys, whenever
 the version already holds a decision.
 
 **Errors.** Exit `2` when `version` or `event` is missing or `version` is

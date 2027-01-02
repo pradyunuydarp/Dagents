@@ -18,12 +18,12 @@ const STEPS: { title: string; art: StepArtKind; text: string }[] = [
   {
     title: "A coordinator",
     art: "coordinator",
-    text: "The GMA registers the local agents, plans federated rounds and combines their results. A candidate model must pass its release gates before it can be used."
+    text: "The GMA registers the local agents, plans federated rounds and combines their results. A candidate model must pass its release gates, and a named person must approve it, before it can be used."
   },
   {
     title: "Typed planners",
     art: "planners",
-    text: "Decisions such as which protection a request needs, or whether enough sites can join a round, are made by pure OCaml functions. The services call them through a command-line tool and apply the result."
+    text: "Decisions such as which protection a request needs, whether a site accepts a job, or who may approve a release, are made by pure OCaml functions. The services call them through a command-line tool and apply the result."
   }
 ];
 
@@ -45,6 +45,8 @@ const STATUS = [
   "The agents deliver messages in memory. By default the GMA keeps its site enrolments, its rounds and the training updates of running rounds in memory, so a restart loses a round in progress. With a database, an LMA keeps its audit chain and job log in Postgres, and the GMA can keep its model registry, audit chain, rounds, site enrolments and, if the operator chooses, training updates there. Such a GMA recovers after a restart, and the study goes on. Recovery assumes one GMA process with one uvicorn worker. A round that a restart cut during its dispatch is closed and runs again under a new id. With a database, the stroke demo keeps each hospital's records in its own Postgres schema; without one, in memory. Its GMA keeps its rounds in memory.",
   "The GMA can send each round's jobs to the LMAs over their HTTP APIs and combine training updates through a model kind the application contributes. It is not a secure-aggregation protocol: the GMA sees each site's clipped update. The in-process engine is a simulator for tests and the getting-started example.",
   "The LMA and GMA accept bearer tokens with fixed scopes. The framework services check no identity, so they belong on a private network.",
+  "Each agent records its planner's decisions and refusals in an audit chain, and signs each record when it has a signing key. Removing the newest records, or replacing a whole chain with an unsigned one, shows only when the last digest and the counts are also kept somewhere else. Round manifests are not signed.",
+  "The Guard's noise comes from a secret key. It is not calibrated to a privacy budget, so it does not give differential privacy.",
   "The stroke demo calls one LMA per hospital and a GMA only through their HTTP APIs. On the published demo, and locally by default, the agents run inside the demo's server and are called without a socket. With the network option of the local start script, in Docker Compose and in one CI test they run as separate processes, called by the same client code. Such a run on one machine can add a fourth hospital while it runs: core-service renders the new LMA's Compose file, the app starts it, and the GMA accepts only the address it was configured to accept.",
   "Kubernetes manifests and Docker Compose files are generated and tested, but CI deploys neither.",
   "The stroke demo's store and isolation tests run in CI against PostgreSQL 16. The tests that need the pagila sample database are skipped in CI."

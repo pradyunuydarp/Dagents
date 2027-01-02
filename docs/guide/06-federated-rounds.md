@@ -26,8 +26,8 @@ sequenceDiagram
   C->>P: round plan: manifest + enrolments
   P-->>C: selected and excluded stores, quorum met or not, manifest digest
   C->>S: job: manifest + digest
-  S->>P: its own digest of the manifest
-  S->>S: check digest, contract version, rule
+  S->>S: check that the round names its rule
+  S->>P: job check: digest, contract version, approved fields
   S->>P: Guard before_train (table)
   S->>P: Guard before_read (row)
   S->>S: run the rule on the guarded orders
@@ -243,15 +243,22 @@ def evaluate(orders: list[Mapping[str, Any]]) -> dict[str, float]:
     }
 ```
 
-When the coordinator offers a job, the worker checks, in order:
+When the coordinator offers a job, the worker asks the planner about it
+(`dagentsc federation job check`). The planner checks, in order:
 
-1. that the round asks for at least one field the source approved;
-2. that the job's digest matches the digest the source computed;
+1. that the job is for this source, and for the round and the phase its
+   manifest names;
+2. that the job's digest is the one the planner computes from the manifest,
+   and the one the source computed (`expected_digest`);
 3. that the round's contract version is the one the source produces;
-4. the Guard at `before_train`, at `table` granularity, with the source's
-   record count as the cohort.
+4. that the round asks for at least one field the source approved. The planner
+   returns the fields the job may use: the ones it asks for, narrowed to the
+   approved ones.
 
-When it runs the job, the worker:
+Then the Guard decides at `before_train`, at `table` granularity, with the
+source's record count as the cohort.
+
+When it runs the job, the worker asks the planner about the job again, then:
 
 1. reads the records and sends them through the Guard at `before_read`;
 2. hands the **guarded** records to your runner, never the raw ones, because the
@@ -268,7 +275,10 @@ the source as your runner wrote them, in `SiteResult.metrics` and
 but nothing checks what it puts in them, so put only aggregate numbers there,
 such as a precision or a count, never a value from one record.
 
-Any failure is a refusal, recorded in the result with its reason. The example
+Any failure is a refusal, with its reason in the result and a record in the
+source's audit chain: the Guard's own decision, or a `job_check` record for
+any other refusal. When the planner cannot be run, the worker refuses the job.
+The example
 adds one check of its own in front of the framework's worker: the round must
 name the rule the store runs.
 
@@ -363,7 +373,7 @@ class FederationEngine(Protocol):
     approved runtime, or the in-process simulator below. Nothing above this
     interface should know which.
 
-    Five members are optional. The controller uses them only when the engine
+    Six members are optional. The controller uses them only when the engine
     has them:
 
     - ``dispatch_calls(round_id) -> list[DispatchCall]``: the calls the engine
@@ -391,6 +401,9 @@ class FederationEngine(Protocol):
       deletes the updates of rounds that are no longer unfinished.
       :meth:`FederatedRoundController.expire_updates` finds with it the
       rounds whose updates are older than the age limit.
+    - ``use_rounds(controller)``: called once, when the controller is built.
+      An engine that receives the sites' updates itself, as the Flower engine
+      does, passes each one through the controller's checks.
     """
 
     name: str
@@ -417,9 +430,10 @@ Dagents has three engines:
 
 The Flower engine shows that the runtime can be replaced: the same study on the
 HTTP engine and on a Flower SuperLink gives the same candidate models and the
-same release decision (`dagents/tests/test_flower_engine.py`). Flower carries
-the messages only. Its strategies, its secure aggregation and its differential
-privacy are not used. The engine runs inside a Flower `ServerApp`, so a GMA
+same release decision (`dagents/tests/test_flower_engine.py`). Each update that
+arrives passes the same checks as an upload to the GMA, and the same audit
+records are written. Flower carries the messages only. Its strategies, its
+secure aggregation and its differential privacy are not used. The engine runs inside a Flower `ServerApp`, so a GMA
 started as a service cannot use it. The
 [GMA's README](../../dagents/gma/README.md#rounds-over-flower) has an example
 and the other limits.
@@ -536,8 +550,12 @@ with its reason in `readiness.rejected_contributions`, when:
 | `update norm 12.5 exceeds the permitted bound 10` | Under a `secure_aggregation` profile, the update's norm is above 10 |
 | `update norm is required under a secure-aggregation profile` | Under a `secure_aggregation` profile, the result has no update norm |
 
-The controller (`FederatedRoundController`) adds rules of its own, the same in
-your process and at the GMA:
+Before a round changes, the controller (`FederatedRoundController`) asks the
+planner whether the round takes the step (`dagentsc federation round step`).
+The rules are the same in your process and at the GMA. Every refusal is
+recorded in the coordinator's audit chain, as `round_step`, before it is
+raised. A posted result that is accepted is recorded too, with the site as the
+`requester_id`.
 
 - **A round id is used once.** Dispatching a round whose id is stored raises
   `RoundConflict`; the GMA answers `409`. A new round needs a new id.
@@ -554,6 +572,9 @@ your process and at the GMA:
   `aggregate`, an `aggregate` of a `closed` round, and a second release
   decision raise `RoundConflict` (`409`). The stored candidate and decision
   stay as they were.
+
+The controller also does this:
+
 - **Readiness can be checked without saving it.**
   `evaluate_readiness(round_id, save=False)` asks the planner without storing
   the answer. The GMA's readiness `GET` works this way;
@@ -603,8 +624,8 @@ sequenceDiagram
   App->>GMA: POST /api/v1/federation/rounds
   GMA->>P: federation round plan
   GMA->>LMA: POST /api/v1/federation/jobs:run, with the job and the model
-  LMA->>P: round digest, then the before_train Guard
-  LMA->>P: when it accepts: before_read Guard, then before_send Guard
+  LMA->>P: job check, then the before_train Guard
+  LMA->>P: when it accepts: job check, before_read Guard, then before_send Guard
   LMA-->>GMA: accepted or refused, with the reason, and the SiteResult: counts and metrics, no orders
   GMA->>P: federation aggregate readiness, with the selected sites
   GMA-->>App: the round, with each result, each call it made and the readiness
@@ -719,8 +740,8 @@ def build_agents() -> Agents:
   and model job endpoints, because the coordinator never reads orders.
 - `LmaDeps(site=SiteConfig(...), source=...)` starts the LMA for one store. It
   reads the condition pack (label field, purposes, classification) and the
-  model kinds from the registry, and runs its Guard strict about
-  classifications ([Step 4](04-govern-every-read.md#5-the-guard-over-http)).
+  model kinds from the registry, and accepts only the classifications
+  registered there ([Step 4](04-govern-every-read.md#5-the-guard-over-http)).
 - `AgentNetwork.in_process()` runs every agent in this process. Each call
   still goes through the agent's routes, request checks and token checks.
 
@@ -890,32 +911,38 @@ How to read it:
   select store-east.
 - Each store reported a return rate because its own planner permitted a table
   request about 60 and 45 labelled orders, more than the minimum cohort of 20.
-  Each audit chain holds 3 decisions: `before_train`, `before_read` and
-  `before_send`.
+  Each audit chain holds 4 decisions: `before_train`, `before_read` and
+  `before_send` for the round, and one more `before_send` for the return rate.
 - The call log lists the 9 calls the script made, by route, never by address.
   The GMA's calls to the LMAs are not in it; they are the dispatch rows.
 
 ### What an LMA checks before it reads an order
 
-When the GMA offers a job, the LMA checks, in this order
-(`dagents/lma/application/federation_jobs.py`):
+When the GMA offers a job, the LMA gathers the facts only it knows, such as
+the digest of the job's model parameters
+(`dagents/lma/application/federation_jobs.py`). Its planner then checks, in
+this order (`dagentsc federation job check`):
 
-1. the job is for this site and for the round its manifest names, and the
+1. it is the first job offered for the round;
+2. the job is for this site and for the round its manifest names, and the
    manifest is for this site's condition;
-2. the job's task is the task of the round's phase: `profile` for analytics,
+3. the job's task is the task of the round's phase: `profile` for analytics,
    `evaluate` for evaluation, `train` for training;
-3. the job carries a model (`parameters["model"]`) for the manifest's model
-   version and model digest;
-4. a model kind from the site's extensions runs the model, the parameters match
-   their digest, and the manifest's code digest is the kind's;
-5. a training job's kind can be trained;
-6. it computes the round digest with its own planner;
-7. then the framework's worker checks the digest, the contract version, the
-   approved fields and the `before_train` Guard, as in section 3.
+4. the job carries a model (`parameters["model"]`) for the manifest's model
+   version and model digest; a model kind from the site's extensions runs it;
+   the parameters match their digest; the manifest's code digest is the kind's;
+   and a training job's kind can be trained;
+5. the site's condition pack names a label field, if the job needs one;
+6. the job's digest is the one the planner computes from the manifest;
+7. the site produces the round's contract version and approved at least one of
+   its fields.
 
-A refusal is an answer, with its reason, and goes into the site's job log. A
-second offer for the same round answers `409`. The LMA executes only a job it
-accepted, once, and only the same job it accepted.
+Then the `before_train` Guard decides, as in section 3.
+
+A refusal is an answer, with its reason. It goes into the site's audit chain
+as `job_check`, and into the job log. A second offer for the same round answers
+`409`, and is recorded too. The LMA executes only a job it accepted, once, and
+only the same job it accepted.
 
 ### Run the agents as separate processes
 
@@ -971,10 +998,12 @@ this:
    with the kind's `train`. The labels never leave the site.
 3. The LMA's channel, `HttpUpdateChannel`, sends the clipped update to the
    GMA's update store: `PUT /api/v1/federation/rounds/{round_id}/updates/{site_id}`,
-   with the LMA's `site` token, which is bound to that site. The store checks
+   with the LMA's `site` token, which is bound to that site. The planner checks
    that the round is a running training round that selected the site, that the
-   job digest is the round's, that the site has not sent an update already,
-   and that the kind's `check_update` accepts the update. It answers with the
+   job digest is the round's, and that the site has not sent an update already.
+   The kind's `check_update` checks the values. The GMA's audit chain gets one
+   `round_step` record for each upload, accepted or refused, with the site as
+   the `requester_id`; it never holds the update. The GMA answers with the
    update's digest, and the LMA refuses the job if that digest is not its own.
    No route reads an update back.
 4. `POST /api/v1/federation/rounds/{round_id}:aggregate` checks, for each site
@@ -1064,26 +1093,27 @@ approves the candidate, and the approval is refused when the decision was not
 The GMA does both steps for a candidate in its model registry.
 
 **Evaluate the release.** `POST /api/v1/federation/rounds/{round_id}:evaluate-release`
-with a `condition_id` runs the round flow:
+takes these fields and refuses any other with `422`:
 
 | Request field | What the GMA does with it |
 |---|---|
 | `candidate_version` | Must be the candidate the round produced (`409` otherwise) |
-| `condition_id` | The condition pack whose gates, classification and approved purposes apply |
-| `metrics_from_round` | The round whose stored aggregate holds the candidate's metrics, usually a validation round. A round that was not aggregated gives no metrics, so every gate is `not_evaluated` and the release is blocked |
+| `condition_id` | The condition pack whose gates, classification and approved purposes apply. It must be the round's condition (`409` otherwise) |
+| `metrics_from_round` | The round whose stored aggregate holds the candidate's metrics, usually a validation round. It must have measured this candidate (`409` otherwise). A round that was not aggregated gives no metrics, so every gate is `not_evaluated` and the release is blocked |
 | `baseline_from_round` | The round whose stored aggregate holds the metrics of the model in use, for `improves_on_baseline` gates |
 | `change_from_version` | The version the release Guard measures the candidate's change from, with the kind's `parameter_change` |
-| `release_requester`, `declared_purpose` | Who asks and why, for the `before_release` Guard |
+| `release_requester`, `declared_purpose` | Who asks and why, for the `before_release` Guard. The `requester_id` is stored with the decision, and the same person cannot approve the release |
 | `rollback_version` | The version to keep using if the candidate is not released |
 
-The GMA runs the `before_release` Guard, then the planner's gates, then the
-planner's model lifecycle rule. Each of the three answers joins the GMA's audit
-chain. The
+The planner first checks the request against the stored rounds. A refusal is
+recorded as `round_step`, and nothing else runs. Then the GMA runs the
+`before_release` Guard, the planner's gates and the planner's model lifecycle
+rule. Each of the three answers joins the GMA's audit chain. The
 candidate stays a `candidate` when the gates decided `release` and the Guard
 permitted it, and becomes `rejected` otherwise. The decision is stored with
 the version, with its `metrics_source` and the version the baseline round
-measured, and then on the round. The body may not carry gates or metrics in
-this flow, and with the HTTP engine no result can be posted, so a caller cannot
+measured, and then on the round. The body may not carry gates or metrics,
+and with the HTTP engine no result can be posted, so a caller cannot
 choose the numbers a release is decided on. `metrics_source` is `rounds` only
 on a GMA with the HTTP engine; on the simulator every result was posted by a
 caller, so it is `request`, and an approval is refused.
@@ -1114,8 +1144,11 @@ refusal's kind, at the first check that fails:
 | `no_decision` | The version has no stored release decision |
 | `gates_decided` | The gates decided something other than `release` |
 | `guard_denied` | The release Guard did not permit the release |
-| `metrics_not_from_rounds` | The gates read metrics a caller sent, not the study's rounds |
+| `metrics_not_from_rounds` | The gates read results a caller posted, not results the GMA collected from the sites |
 | `not_candidate` | The version is not a candidate |
+| `approver_not_named` | The token that approves has no name |
+| `requester_not_recorded` | The decision was stored before the GMA recorded who asked for the release. Evaluate a new candidate |
+| `approver_is_requester` | The approver's name is the `requester_id` of the person who asked. The comparison ignores case and spaces around the name |
 | `baseline_changed` | The version released now is not the one the gates compared the candidate with |
 
 A version is `candidate`, `released`, `rejected` or `superseded`, and at most
@@ -1124,9 +1157,16 @@ version released before it `superseded`, in one step. The same step stores who
 approved and when, in the version's `release_decision`:
 
 - With `GMA_APPROVER_TOKENS=NAME=TOKEN,...`, each person who may approve has a
-  token of their own. The GMA records the token's name, and the operator's
-  `admin` token answers `403`.
-- Without it, the `admin` token approves, and `approved_by` is null.
+  token of their own, and the GMA records the token's name.
+- The operator's `admin` token has no name, so it is refused
+  (`approver_not_named`). Without `GMA_APPROVER_TOKENS`, nobody can approve.
+- For a local experiment without approver tokens, `GMA_ALLOW_UNNAMED_APPROVER=1`
+  lets the `admin` token approve. `approved_by` is then null, and the audit
+  record says `unnamed approver`.
+
+Every refused approval joins the audit chain. The approver's name comes from
+the token. The requester's name comes from the request, so the holder of the
+`admin` token is trusted to state it correctly.
 
 The model registry
 endpoints are in the API reference, under
@@ -1134,11 +1174,16 @@ endpoints are in the API reference, under
 
 ## Post results to the GMA yourself
 
-A GMA started with nothing configured uses the in-process engine with no
-workers attached. The sources run their own work and post their results, and
-the release is evaluated with the gates and metrics in the request: the bare
-flow. The bare flow changes no model version, so its decision can never lead to
-an approval. The commands below use the GMA from Step 1.
+A GMA without `GMA_ENGINE=http` uses the in-process engine with no workers
+attached. The sources run their own work and post their results. The GMA then
+cannot vouch for the numbers, so a release decided on them can never be
+approved. The release evaluation reads its gates from a condition pack, so stop
+the GMA from Step 1 and start it again with the example's extension:
+
+```bash
+GMA_EXTENSIONS=shop.extension:ReturnsExtension PYTHONPATH=.:examples/getting-started \
+  .venv/bin/python -m uvicorn dagents.gma.main:app --port 8020
+```
 
 Enrol three stores. store-east still produces the old contract version:
 
@@ -1227,21 +1272,34 @@ It stores nothing; the round's `readiness` stays `null`.
 `return-check-rule-v2+returns-eval-http-1` with the weighted metrics, and the
 round becomes `aggregated`.
 
-Evaluate the release with the gates and the candidate's metrics in the body.
-This `release.json` adds a fourth gate on a metric the candidate never
-reported:
+The gates need the candidate's metrics from a round that measured the
+candidate itself, so run a second round on it. In `manifest.json`, change
+`round_id` to `returns-validation-http-1` and `model_version` to
+`return-check-rule-v2+returns-eval-http-1`, and dispatch it. Its digest is
+`fnv1a:29c504e64a516c51`. Post both stores' results to it with that digest and
+the same numbers, but leave out `recall`, to see what a missing metric does.
+Then aggregate it.
+
+Save this as `release.json`:
 
 ```json
 {
   "candidate_version": "return-check-rule-v2+returns-eval-http-1",
-  "candidate_metrics": {"precision": 0.744, "recall": 0.749, "flag_rate": 0.409},
-  "rollback_version": "return-check-rule-v1",
-  "gates": [
-    {"gate_id": "precision", "metric": "precision", "comparison": {"kind": "at_least", "value": 0.60}},
-    {"gate_id": "recall", "metric": "recall", "comparison": {"kind": "at_least", "value": 0.70}},
-    {"gate_id": "flag_rate", "metric": "flag_rate", "comparison": {"kind": "at_most", "value": 0.45}, "blocking": false},
-    {"gate_id": "returns_caught", "metric": "returns_caught", "comparison": {"kind": "at_least", "value": 10}}
-  ]
+  "condition_id": "order_returns",
+  "metrics_from_round": "returns-validation-http-1",
+  "release_requester": {
+    "requester_id": "returns-release-committee",
+    "requester_kind": "human",
+    "affiliation": "returns-team",
+    "stated_purpose": "order_returns",
+    "attributes": [
+      {"attribute_id": "verified_identity", "verified": true},
+      {"attribute_id": "signed_study_protocol", "verified": true}
+    ],
+    "compliance_history": 0.9
+  },
+  "declared_purpose": "order_returns",
+  "rollback_version": "return-check-rule-v1"
 }
 ```
 
@@ -1251,7 +1309,7 @@ curl -s -X POST "$GMA/api/v1/federation/rounds/returns-eval-http-1:evaluate-rele
 ```
 
 Expected output, shortened (each gate result also has `observed` and
-`threshold`):
+`threshold`, and `guard` also has the full plan):
 
 ```json
 {
@@ -1259,26 +1317,32 @@ Expected output, shortened (each gate result also has `observed` and
         "round_id": "returns-eval-http-1",
         "candidate_version": "return-check-rule-v2+returns-eval-http-1",
         "gate_results": [
-            {"gate_id": "precision", "outcome": "passed", "detail": "precision=0.744 required >= 0.6"},
-            {"gate_id": "recall", "outcome": "passed", "detail": "recall=0.749 required >= 0.7"},
-            {"gate_id": "flag_rate", "outcome": "passed", "detail": "flag_rate=0.409 required <= 0.45"},
-            {"gate_id": "returns_caught", "outcome": "not_evaluated", "detail": "candidate reported no metric named returns_caught"}
+            {"gate_id": "precision", "outcome": "passed", "detail": "precision=0.744429 required >= 0.6"},
+            {"gate_id": "recall", "outcome": "not_evaluated", "detail": "candidate reported no metric named recall"},
+            {"gate_id": "flag_rate", "outcome": "passed", "detail": "flag_rate=0.409429 required <= 0.45"}
         ],
         "action": "reject",
-        "blocking_failures": ["returns_caught: candidate reported no metric named returns_caught"],
+        "blocking_failures": ["recall: candidate reported no metric named recall"],
         "rollback_version": "return-check-rule-v1"
     },
-    "guard": null,
+    "guard": {
+        "boundary": "before_release",
+        "permitted": true,
+        "payload": [{"model_update": 0.0}],
+        "message": "permitted with restrictions"
+    },
     "candidate_status": null,
     "metrics_source": "request",
     "baseline_version": null
 }
 ```
 
-A gate whose metric is missing blocks the release. `guard` is `null` because
-the bare flow runs no Guard, and `metrics_source` is `request` because the
-metrics came from the body. The round is now `closed`: a late result and a
-second evaluation of the round both answer `409`. The round endpoints are in the API reference, under
+A gate whose metric is missing blocks the release, although the Guard permitted
+it. `metrics_source` is `request` because callers posted the results, and
+`candidate_status` is `null` because the model registry does not hold the
+candidate. The round is now `closed`: a late result and a second evaluation of
+the round both answer `409`, and both refusals are in
+`GET /api/v1/governance/audit`. The round endpoints are in the API reference, under
 [Federated sites](../reference/api/agents.md#federated-sites) and
 [Federated rounds](../reference/api/agents.md#federated-rounds).
 
@@ -1297,6 +1361,9 @@ second evaluation of the round both answer `409`. The round endpoints are in the
 | `NotSelected`, or `403` "site X was not selected for round Y" | A result came from a site the plan did not select | Only the selected sites report. Read `plan.selected_sites` |
 | A store's result is `rejected` and its `refusal_reason` is `the runner produced a model update but this site has no update channel` | A training runner returned an update and the worker has no channel | Pass `update_channel=` to the worker (section 7) |
 | A result is `rejected` with a `refusal_reason` from the LMA, such as a digest that does not match | The LMA refused the job when it was offered (section 6) | Read the reason in the result, or in the LMA's job log (`GET /api/v1/federation/jobs`) |
+| `409` with the refusal `approver_not_named` on an approval | The `admin` token was used, or the GMA has no `GMA_APPROVER_TOKENS` | Give each approver a token of their own and approve with it |
+| `409` with the refusal `approver_is_requester` on an approval | The same person asked for the release | Another person approves |
+| `409` "round X measured A, not the candidate B" on a release evaluation | `metrics_from_round` names a round that measured another model | Run a validation round whose `model_version` is the candidate |
 | `409` with the refusal `baseline_changed` on an approval | Another version was released after the gates compared the candidate | Run the evaluation and validation rounds again, then evaluate the release again |
 | `409` with the code `conflict` and "model version ... is already registered with different contents" from `:aggregate` | The candidate's name `<version_prefix>+<round_id>` holds another model. With the default round store in memory, a GMA restart frees every round id, while a model store in Postgres keeps the candidates of the rounds before it. The GMA deleted the round's updates | Use a new round id for every round, also after a restart |
 | `409` with the refusal `decision_differs` on a release evaluation | An earlier request stored its decision with the version but not on the round, and the decision computed now differs, for example in `baseline_version` | Run a new training round and evaluate its candidate |

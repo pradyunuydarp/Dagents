@@ -227,7 +227,7 @@ How to read it:
 | `redact` | Leaves the field out |
 | `aggregate_only:N` | Returns one summary row (a count and means) instead of the records, and nothing for fewer than N records |
 | `clip_contribution:B` | Scales a number or vector down so its size is at most B |
-| `add_noise:S` | Adds random noise of scale S, seeded by the request so an audit can repeat it |
+| `add_noise:S` | Adds random noise of scale S, drawn with the agent's secret key ([section 9](#9-keep-the-noise-secret)) |
 | `refuse` | Leaves the field out and denies the whole request |
 
 ## 4. Change the policy, not the code
@@ -246,9 +246,20 @@ the original classification.
 
 ## 5. The Guard over HTTP
 
-The LMA exposes the same Guard. Send the request and the records together.
-The request has the same fields as above, with the classification from Step 2
-written out in full. Save this as `enforce.json`:
+The LMA exposes the same Guard. An agent accepts only a classification that is
+registered with it, so a caller cannot send a weaker policy of its own. An
+extension registers one with the agent (`LMA_EXTENSIONS`). The LMA from Step 1
+has no extension and keeps what you register in memory, so send it the
+`classification.json` of Step 2 again if you restarted it:
+
+```bash
+curl -s -X PUT http://127.0.0.1:8010/api/v1/governance/classifications/retail-orders \
+  -H 'Content-Type: application/json' -d @classification.json
+```
+
+Then send the request and the records together. The request has the same fields
+as above, with the classification written out in full. Save this as
+`enforce.json`:
 
 ```json
 {
@@ -313,7 +324,21 @@ The full answer also holds the plan, with the reason for each strategy, such as
 `sensitivity=high trust=high granularity=row -> generalize:1`. Read the audit
 log with `GET /api/v1/governance/audit?limit=1`. It returns `chain_intact` and
 the newest records. Use `POST /api/v1/governance/restrictions:plan` to see a
-decision without enforcing it. That call writes no audit record. The LMA runs
+decision without enforcing it. That call writes no audit record.
+
+Now change `"order_value": "high"` to `"order_value": "low"` in `enforce.json`
+and send it again. The agent answers `409`, and no Guard runs:
+
+```json
+{"detail":"the request's classification retail-orders differs from the one registered with this agent","code":"conflict"}
+```
+
+The planner compares the two classifications (`dagentsc governance policy`).
+The refusal joins the audit chain as a `policy_check` record, with the caller's
+`requester_id`. A classification that is not registered at all gets the same
+status, with `classification retail-orders is not registered with this agent`.
+
+The LMA runs
 inside the source's boundary, because the records travel to it. The endpoints
 are in the API reference, under [LMA governance](../reference/api/agents.md#lma-governance).
 
@@ -322,11 +347,12 @@ Three things change when the agent is configured:
 - **Tokens.** An agent started with tokens needs the header
   `Authorization: Bearer <token>` on every route except `/health`. The Guard
   routes of an LMA take its `site` token ([Step 8](08-deploy.md#6-who-may-call-the-agents-and-services)).
-- **The registered classification wins.** An LMA started for a site, and a GMA
-  with condition packs, look the classification up by its id and refuse a
-  request whose inline classification differs, with `409`:
-  `the request's classification retail-orders differs from the one registered with this agent`.
-  A caller cannot send a lower sensitivity and get a wider answer.
+- **The extension's classification wins.** A classification registered over
+  HTTP cannot replace one an extension contributes: the agent answers `409`
+  and records the refusal. For a local experiment,
+  `LMA_ALLOW_INLINE_CLASSIFICATIONS=1` (or `GMA_ALLOW_INLINE_CLASSIFICATIONS=1`)
+  lets a request bring its own. An LMA started for a site ignores the setting,
+  and so does a GMA whose extensions contribute a condition pack.
 - **The records stay at the site.** An LMA started for a site reads its records
   from its own source, so a caller does not send them. Use the probe below.
 
@@ -384,10 +410,15 @@ shortened:
 ```
 
 The request id and the audit id are new for every call. Then
-`GET /api/v1/governance/audit:summary` answers
-`{"chain_intact": true, "record_count": 1}`: whether the site's chain verifies
-and how many decisions it holds, without the decisions. The GMA reads the same
-summary from every site (Step 6). The probe and the summary are in the API
+`GET /api/v1/governance/audit:summary` answers, in an LMA without a signing key:
+
+```json
+{"chain_intact": true, "record_count": 1, "signed_count": 0, "signing_key_id": null, "public_key": null}
+```
+
+It says whether the site's chain verifies, how many decisions it holds and how
+many of them are signed (section 8), without the decisions. The GMA reads the
+same summary from every site (Step 6). The probe and the summary are in the API
 reference, under [LMA site](../reference/api/agents.md#lma-site).
 
 ## 7. The Guard fails closed
@@ -420,7 +451,7 @@ Audit log at store-north: 3 records, chain intact: True
 The Guard denies every request and records every denial. Never add a fallback
 that permits a request when the planner fails.
 
-## 8. Choose where the audit log is kept
+## 8. Choose where the audit log is kept, and sign it
 
 `GovernanceService()` keeps its audit log in memory. Pass your own sink to keep
 it elsewhere:
@@ -429,7 +460,7 @@ it elsewhere:
 |---|---|---|
 | `InMemoryAuditLog` | This process | Tests and examples. Appends take a lock, so concurrent requests keep one chain |
 | `PostgresAuditSink` | A table in the source's own schema, written as the source's role | A deployment with Postgres (Step 3) |
-| Your own class | Anywhere | Implement `append`, `list_recent`, `count` and `verify_chain` from the `AuditSink` protocol in `ethical_guard.py` |
+| Your own class | Anywhere | Implement `append`, `list_recent`, `count`, `signed_count` and `verify_chain` from the `AuditSink` protocol in `ethical_guard.py`. Call `seal` on each record before you store it, and check a chain with `ChainCheck` |
 
 An LMA started from settings keeps its chain in Postgres when it has
 `LMA_DATABASE_URL`, `LMA_SITE_ROLE` and `LMA_AUDIT_TABLE`; a GMA does the same
@@ -439,11 +470,60 @@ them, each keeps its chain in memory.
 Each record names the planner that decided: `planner_version` (the `dagents`
 version) and `planner_sha256` (the SHA-256 of the planner binary). Its digest
 covers its fields and the previous record's digest, so removing or editing a
-record breaks every digest after it. The two planner fields are left out of
-the digest when they are empty, so chains stored before they existed still
-verify. `verify_chain()` recomputes the chain. The chain shows tampering. It is
-not a signature. A
-production audit store also needs append-only storage and retention rules.
+record breaks every digest after it. Fields added after chains were first
+stored are left out of the digest when they are empty, so older chains still
+verify. `verify_chain()` recomputes the chain.
+
+Anyone who can write to the store can also compute every digest again. A
+**signature** closes that gap: it needs the agent's private key, which is not
+in the store.
+
+1. Install the `signing` extra: `pip install "dagents[signing]"` (it is part
+   of `all`).
+2. Make a key for each agent: `openssl rand -base64 32`.
+3. Give it to the agent as `LMA_AUDIT_SIGNING_KEY` or `GMA_AUDIT_SIGNING_KEY`.
+   In code, pass the keys to the sink:
+   `InMemoryAuditLog(AuditKeys(key_bytes))`, or `keys=` for `PostgresAuditSink`.
+4. Read the agent's `public_key` from `GET .../governance/audit:summary` once,
+   when you set it up, and keep a copy somewhere else.
+
+Each record then holds `signature` (Ed25519 over the digest) and
+`signing_key_id`, and the check has three more rules:
+
+- A signed record must carry a valid signature of a key the agent knows.
+- After the first signed record, every later record must be signed too.
+- To change the key, set the new one and put the old **public** key in
+  `LMA_AUDIT_VERIFY_KEYS` or `GMA_AUDIT_VERIFY_KEYS`. Without it, the records
+  signed with the old key no longer verify.
+
+A signature does not show two things, so check them from outside the agent:
+
+- **The newest records were removed.** Keep the last `record_count` and
+  `digest` in a place the agent cannot write to, and compare.
+- **The whole chain was replaced by an unsigned one.** Compare `signed_count`
+  with `record_count`.
+
+An agent that keeps its chain in Postgres without a signing key logs a warning
+when it starts. A production audit store also needs append-only storage and
+retention rules, which Dagents does not provide.
+
+## 9. Keep the noise secret
+
+`add_noise` hides a value only from someone who cannot work out the noise. So
+the Guard draws it with a secret key:
+
+- Set `LMA_NOISE_SECRET` or `GMA_NOISE_SECRET` to a random value of at least 32
+  characters, such as the output of `openssl rand -base64 32`. In code, pass
+  `noise=NoiseKey(secret_bytes)` to `GovernanceService`.
+- Without the setting, the agent makes a new key each time it starts. The
+  noise is as hard to guess, but nobody can compute it again after a restart.
+- The audit record names the key in `noise_key_id` and never holds the key.
+- The same request with the same value gets the same noise. A different value
+  or scale gets unrelated noise.
+
+This is not calibrated differential privacy. A caller who asks for the same
+value under many request ids gets a new draw each time and can average them,
+and the Guard keeps no privacy budget that would stop it.
 
 ## What can go wrong
 
@@ -456,7 +536,9 @@ production audit store also needs append-only storage and retention rules.
 | Every decision is `deny` with "The planner could not be reached" | The planner is missing in this process, or it failed: the log line "restriction planner failed for ..." says why | Set `DAGENTSC_BIN` or put `dagentsc` on `PATH`. For a timeout, a size limit or a pinned hash, see [Planner settings](08-deploy.md#planner-settings) |
 | Every decision is `deny` with "The planner's plan names a strategy the Guard cannot apply" | The planner comes from another version of Dagents than the package, so it sends a strategy this Guard does not know, or a `generalize` level above 308 | Use the planner from the same release as the package |
 | A decision is `deny` with "The Guard could not apply the planner's plan to these records" | A record holds a value the strategy cannot be computed on, such as an integer too large for a float. The log line "the Guard could not apply the plan for ..." names the error's type | Check the records your source returns for that field |
-| `409` with "the request's classification X differs from the one registered with this agent" | The agent runs with a site or condition packs, and the request's inline classification is not the registered one | Send the registered classification (`GET /api/v1/governance/classifications`), or change it in the extension |
+| `409` with "the request's classification X differs from the one registered with this agent", or "classification X is not registered with this agent" | The request's inline classification is not the one registered under its id | Send the registered classification (`GET /api/v1/governance/classifications`), register yours, or change it in the extension |
+| `chain_intact` is `false` after you changed a signing key | The agent does not know the key that signed the older records | Add the old public key to `LMA_AUDIT_VERIFY_KEYS` or `GMA_AUDIT_VERIFY_KEYS` |
+| The agent stops at start with "LMA_AUDIT_SIGNING_KEY must hold 32 bytes in base64" or "LMA_NOISE_SECRET must be a random secret of at least 32 characters" | The value is too short, or the key is not base64 | Make one with `openssl rand -base64 32` |
 | `503` with the code `planner_unavailable` from an agent's `restrictions:plan` | The agent cannot run `dagentsc` | Put the planner in the agent's container (Step 8) |
 
 Next: [Step 5: Compute at each source and combine](05-compute-and-combine.md).

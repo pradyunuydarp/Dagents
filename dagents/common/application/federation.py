@@ -829,8 +829,9 @@ class FederatedRoundController:
             )
             results = self._engine.collect_results(round_id)
             dispatch = self._dispatch_calls(round_id)
-        except Exception:
+        except Exception as error:
             self._discard_after_failure(round_id)
+            self._record_engine_refusal(round_id, error)
             raise
 
         def collected(current: RoundRecord) -> RoundRecord:
@@ -850,10 +851,11 @@ class FederatedRoundController:
 
         try:
             record = self._rounds.update(round_id, collected)
-        except Exception:
+        except Exception as error:
             # Results the store cannot keep, such as one holding NaN, end the
             # dispatch as an engine failure does, so the engine's updates go too.
             self._discard_after_failure(round_id)
+            self._record_engine_refusal(round_id, error)
             raise
         if not self.engine_collects_results or record.status != "collecting":
             return record
@@ -869,6 +871,11 @@ class FederatedRoundController:
         if not callable(dispatch_calls):
             return []
         return [DispatchCall.model_validate(call) for call in dispatch_calls(round_id)]
+
+    def _record_engine_refusal(self, round_id: str, error: Exception) -> None:
+        """Record a step the engine or the round store refused. An outage is a failure, not a refusal: no record."""
+        if isinstance(error, DagentsError) and error.http_status < 500 and not error.recorded:
+            self._steps.refuse(round_id, error)
 
     def _discard_after_failure(self, round_id: str, reason: str = ENGINE_FAILED_REASON) -> None:
         """Close a round whose dispatch failed, and delete what the engine holds for it.
@@ -1041,9 +1048,10 @@ class FederatedRoundController:
             )
         try:
             candidate = self._engine.aggregate(record.manifest, readiness, record.results)
-        except AggregationRefused as error:
-            # The planner permitted it, and a check on the stored updates did not.
-            self._steps.refuse(round_id, error)
+        except Exception as error:
+            # The planner permitted it, and a check on the stored updates or the candidate's name did not.
+            self._record_engine_refusal(round_id, error)
+            raise
 
         def aggregated(current: RoundRecord) -> RoundRecord:
             return current.model_copy(

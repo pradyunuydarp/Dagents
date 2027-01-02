@@ -21,13 +21,21 @@ Check each item before your application handles real data.
 - [ ] Each source has its own store, and no code reads two sources' records together.
 - [ ] A Postgres store runs every query through `acting_as`, as the source's role.
 - [ ] The coordinator's role has no grant on any source's schema.
-- [ ] Each source has its own database login in production.
+- [ ] Each source has its own database login in production, and that login can
+      act only as the source's own role.
 
 **Governance**
 
 - [ ] Every read of records goes through `GovernanceService.enforce`.
 - [ ] Every requester attribute marked `verified=True` was checked by your application.
 - [ ] Each source has its own audit sink, and the coordinator has one for releases.
+- [ ] Each agent signs its audit chain with a key of its own, and its public
+      key and the last `record_count` and `digest` are kept somewhere the agent
+      cannot write to.
+- [ ] Each agent has a noise secret of its own, if a classification can lead to
+      `add_noise`.
+- [ ] `LMA_ALLOW_INLINE_CLASSIFICATIONS`, `GMA_ALLOW_INLINE_CLASSIFICATIONS` and
+      `GMA_ALLOW_UNNAMED_APPROVER` are not set.
 - [ ] No code path permits a request when the planner fails.
 
 **Rounds and release**
@@ -40,7 +48,8 @@ Check each item before your application handles real data.
 - [ ] Every metric a release gate names is reported, under the same name.
 - [ ] A person approves each release, with a token of their own in
       `GMA_APPROVER_TOKENS`, so the approval records their name. The person who
-      runs the study does not hold that token.
+      runs the study does not hold that token, and the release request names the
+      person who really asks, because the approver must be someone else.
 - [ ] Every round gets a new round id, also after a restart.
 - [ ] If your round store outlives the process, the process calls `recover`
       once when it starts, before any round write
@@ -74,6 +83,7 @@ Check each item before your application handles real data.
 | Reading every source's records into one list to compute a metric | Records stay at their source | Compute at each source; combine what each source's Guard permits |
 | Sending a profile snapshot to the coordinator | What leaves a source goes through `before_send` | Send the payload of a `table` request through the Guard |
 | Putting the model update in `SiteResult.metrics` | The update vector never enters a result | Send it through the worker and an `UpdateChannel` |
+| Sending the gates or metrics of a release in the request | The gates come from the condition pack and the metrics from the rounds | Name the condition pack and the rounds |
 | Treating `release` as a deployment | Aggregation produces a candidate, never a release | Record a person's approval before any source uses the candidate |
 | A session-level `SET ROLE` on a pooled connection | Every database operation runs in one transaction that starts with `SET LOCAL ROLE` | Use `acting_as` |
 | Patching a framework file to add your domain | Applications contribute through extensions | Register an extension; if it cannot express what you need, propose a change to the extension interface |

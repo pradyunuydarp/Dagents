@@ -60,8 +60,8 @@ The planner modules:
 | `pipeline_compiler` | Whether a pipeline is a valid DAG, and the order to run its steps |
 | `model_router` | Which model family suits a dataset and task |
 | `manifest_compiler` | Kubernetes or Docker Compose YAML for a workload |
-| `governance_compiler` | What protection a request needs (Step 2) |
-| `federation_compiler` | Which sites may join a round, whether quorum is met, whether aggregation may run, whether a candidate passes its release gates, every change of a model version's status, and whether a round that a restart left unfinished is kept or closed |
+| `governance_compiler` | What protection a request needs (Step 2), and whether a request's classification is the one registered with the agent |
+| `federation_compiler` | Which sites may join a round, whether quorum is met, whether a site accepts a job, whether each step of a round may happen, whether aggregation may run, whether a candidate passes its release gates, every change of a model version's status (approval included), and whether a round that a restart left unfinished is kept or closed |
 
 ## The two agents
 
@@ -70,8 +70,8 @@ database, a service. It profiles the local data, runs local work, and applies
 governance before data is read, before training, and before anything leaves the
 site. An LMA started for one site reads that site's records from its own
 source, keeps a running profile of them, reports counts and the rates its
-planner permits, and runs the site's part of each federated round. It keeps a
-log of every job it refused or ran.
+Guard permits, and runs the site's part of each federated round. It keeps a
+log of every job it refused or ran, and its audit chain records each refusal.
 
 **GMA (global monitoring agent).** It registers the LMAs, plans federated rounds,
 sends each site its job over the LMA's API, combines results, and decides
@@ -124,7 +124,7 @@ flowchart LR
 | `before_train` | LMA | Whether the site may train on the requested fields for this round. Checked when the job is offered. |
 | `before_read` | LMA | Which records and fields the job may read. The job runs on this governed data, not the raw records. |
 | `before_send` | LMA | What may leave the site: a round's result, with its counts, metrics and bounded model update, leaves only when this boundary permits the contribution for the number of records the round used. It bounds the update; it does not inspect each metric. |
-| `before_release` | GMA | Whether a candidate model may be released. The GMA's release evaluation runs this Guard request before the gates when the request names a condition pack. A coordinator that runs the round in its own code sends the request itself. |
+| `before_release` | GMA | Whether a candidate model may be released. The GMA's release evaluation always runs this Guard request before the gates. A coordinator that runs the round in its own code sends the request itself. |
 
 ## A federated round in Dagents
 
@@ -135,7 +135,7 @@ sequenceDiagram
     G->>G: Plan: check each site's contract, capabilities and cohort size
     G->>G: Check quorum (enough eligible sites)
     G->>L: Offer the job: the manifest, its digest and the starting model
-    L->>L: Check the digest, the model's digest and its code digest
+    L->>L: The planner checks the job: site, condition, digests, model, label, fields
     L->>L: before_train: may this site train on these fields?
     L-->>G: Accept or decline
     G->>L: Run the job
@@ -160,13 +160,20 @@ The GMA keeps an audit chain of its own. It holds the release Guard's decisions
 and every other planner decision that changes a round or a model version: who
 joins a round, whether the results may be combined, the release gates, each
 change of a version's status, and what happens to a round that a restart left
-unfinished. Each record names the planner and is stored before the GMA acts on
+unfinished. It also holds each step the planner refused, such as a result from
+a site the round did not select or an update that fails the model kind's
+checks. Each record names the planner and is stored before the GMA acts on
 the answer. If the record cannot be stored, the GMA does not act.
 
-Two rules always hold, and both have tests:
+An operator asks for a release with three things: the candidate version, the
+condition pack and who asks. The GMA takes the gates from the condition pack and
+the metrics from the rounds, so the request cannot carry either.
+
+Three rules always hold, and each has tests:
 
 1. Aggregation produces a **candidate**, never a release. Release needs the gates to pass.
 2. A release gate whose metric is missing **blocks** the release. It never passes by default.
+3. A release needs a **named person** to approve it, and that person's name must differ from the name of whoever asked for it.
 
 The planner also decides every change of a model version's status
 (`dagentsc federation model lifecycle`). A version is a `candidate`,
@@ -174,7 +181,10 @@ The planner also decides every change of a model version's status
 A candidate becomes `rejected` when the gates or the release Guard say no. A
 person's approval releases a candidate only when the stored decision says
 `release`, the Guard permitted it, its metrics came from the study's rounds,
-and the model it was compared with is still the one in use. The GMA's model
+the approver is named and is not the requester, and the model it was compared
+with is still the one in use. The approver's name comes from the approver's
+token. The requester's name is what the operator stated, so a deployment gives
+the two tokens to different people. The GMA's model
 registry applies the planner's answer and keeps no status rule of its own.
 
 When the candidate is in the model registry, the GMA stores the release
@@ -249,10 +259,10 @@ What crosses from a hospital, and what stays:
 
 | Crosses to the coordinator | Stays at the hospital |
 |---|---|
-| Record counts, and an outcome rate when the hospital's planner permits a table request for the outcome at that many labelled records (at least 20) | The records, including every outcome label |
+| Record counts, and an outcome rate when the hospital's Guard permits a table request for the outcome at that many labelled records (at least 20) | The records, including every outcome label |
 | Each round's aggregate metrics, such as AUC and sensitivity, when the `before_send` Guard permits the round's contribution | The guarded records the round's code trains on |
 | The size of its model update after the Guard clipped it, and the update's digest | The audit chain of its Guard decisions |
-| Whether its audit chain verifies, and how many decisions it holds | The decisions in that chain |
+| Whether its audit chain verifies, how many decisions it holds, how many are signed, and the public key for the signatures | The decisions in that chain, and the key that signs them |
 
 The model update itself goes from the hospital's `before_send` Guard, which
 clips it to a norm of 1.0, to the GMA's update store. When the round is
@@ -273,7 +283,10 @@ One limit applies to the published demo. Supabase gives the API one database
 login, and that login can read every schema. The isolation therefore holds
 because every query the code runs switches to a hospital's role, not because the
 login is restricted. A real deployment gives each hospital's LMA its own login
-and database.
+and database. The demo accepts one connection string per hospital for that, and
+its [deployment page](../../apps/healthcare-demo/docs/deployment.md#give-each-hospital-its-own-login)
+shows how to create the logins. The demo also derives every agent's signing key
+from one secret. In a real deployment each hospital keeps its own key.
 
 ## How applications extend Dagents
 

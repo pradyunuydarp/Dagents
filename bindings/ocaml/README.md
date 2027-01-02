@@ -135,6 +135,9 @@ touching data.
 - `plan_restrictions`: a full restriction plan, with per-field strategies, the overall decision,
   GRAILS' Filtering Score, the obligations the enforcing guard must discharge, and any
   request-level violations.
+- `decide_policy_use`: whether an agent may use the classification a request brings, or replace
+  one an extension contributes. A classification that is not registered, or differs from the
+  registered one, is refused.
 
 This is the clearest case in the repository for why the planning layer is OCaml. Adding a
 sensitivity level, a trust level, or a granularity fails to compile until every combination has
@@ -159,6 +162,12 @@ audit.
 
 - `round_digest`: a deterministic content digest over a round manifest. Non-cryptographic, for
   drift detection and stable round identity — explicitly not a signature.
+- `decide_round_step`: whether a round, in its stored state, may take a step: dispatch, a posted
+  result, a stored update, aggregation or a release decision. The round controller sends the
+  state it holds and applies the answer.
+- `check_job`: the site's side of a round. Whether a site takes the job it was offered, and
+  whether it may run the job it accepted: the address, the task, the model and its digests, the
+  round digest (computed here), the feature contract and the approved fields.
 - `compile_round_plan`: site eligibility and quorum, with a recorded reason for every exclusion.
 - `evaluate_aggregation_readiness`: which contributions may enter an aggregate, and the FedAvg
   weights, reported rather than applied. Given the round plan's selection (`Selected sites`), it
@@ -196,8 +205,14 @@ The module's main rule: aggregation produces a candidate, never a release. The l
 holds it: an aggregated version is always a candidate, and only an `approval_requested` event can
 release one. An approval is refused, in this order, when the version has no release decision, the
 gates did not decide `release`, the release Guard did not permit it, the gate metrics did not come
-from the rounds, the version is not a candidate, or the model the gates compared it with is no
-longer the released one.
+from the rounds, the version is not a candidate, the approver has no name, the decision does not
+say who asked for the release, the approver is that person, or the model the gates compared it with
+is no longer the released one. `unnamedApproverAllowed` lets an approval without a name through,
+for experiments.
+
+A refusal is a normal result with exit code 0 for `governance policy`, `federation job check`,
+`federation round step` and `federation model lifecycle`. Each answers with `allowed`, `refusal`
+(a kind) and `reason` (a sentence), and the agents record each refusal in their audit chain.
 
 ## CLI Surface
 
@@ -217,9 +232,12 @@ dagentsc dataset quality evaluate --records records.json --rules rules.json
 dagentsc dataset transform compile --records records.json --operations operations.json
 dagentsc dataset transform apply --records records.json --operations operations.json
 dagentsc governance restrict --input request.json
+dagentsc governance policy --input '{"use": "request", "classification": {...}, "registered": {...}}'
 dagentsc governance assess --input requester.json
 dagentsc federation round plan --input '{"manifest": {...}, "registrations": [...]}'
 dagentsc federation round digest --input '{"manifest": {...}}'
+dagentsc federation round step --input '{"roundId": "...", "round": {...}, "step": {"kind": "store_update", ...}}'
+dagentsc federation job check --input '{"step": {"kind": "offer", ...}, "job": {...}, "model": {...}, "site": {...}}'
 dagentsc federation round recover --input '{"status": "collecting", "phase": "training", ...}'
 dagentsc federation aggregate readiness --input '{"manifest": {...}, "results": [...], "selectedSites": [...]}'
 dagentsc federation release evaluate --input '{"gates": [...], "candidateMetrics": {...}}'
@@ -297,9 +315,11 @@ Model lifecycle, an approval:
       "action": "release",
       "guardPermitted": true,
       "metricsSource": "rounds",
-      "baselineVersion": "returns-rule-1.0"
+      "baselineVersion": "returns-rule-1.0",
+      "requesterId": "returns-release-committee"
     },
-    "releasedVersion": "returns-rule-1.0"
+    "releasedVersion": "returns-rule-1.0",
+    "approver": "returns-lead"
   }
 }
 ```
@@ -531,13 +551,19 @@ not permission:
 | lifecycle `requestedStatus` | `candidate` | a registration that does not ask for a release does not get one |
 | lifecycle `guardPermitted` | `false`, and required with a `storedDecision` | a release Guard verdict nobody recorded is not a permit |
 | decision `metricsSource` | `unrecorded` | only metrics from the rounds can lead to an approval |
+| lifecycle `approver`, decision `requesterId` | none, and the approval is refused | a release needs two named people |
+| lifecycle `unnamedApproverAllowed` | `false` | an approval without a name has to be allowed explicitly |
 
 One optional key is not a cautious default: readiness without `selectedSites` does not check the
 selection, so inputs written before the key existed give the same answer. A caller that has the
 round plan should send its `selectedSites`. The same holds for `storedDecision` on a
 `release_evaluated` event: without it, the event gets the answer it got before the key existed.
 
-`federation round recover` has no defaults: every key is required.
+`federation round recover` and `federation round step` have no defaults: every key is required,
+and a fact that may be absent, such as `discardReason`, is sent as `null`. `federation job check`
+requires the job, the model's state and the site's id, contract and fields. The site's
+`conditionId`, `hasLabel` and `roundDigest` may be left out, and then their checks are skipped, so
+a caller that knows them should send them.
 
 ## Extension Guidelines
 

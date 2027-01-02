@@ -281,14 +281,15 @@ async function build(k) {
       ["obligations", "what the Guard must do, such as record accounting"],
       ["planner_version, planner_sha256", "the planner that decided"],
       ["previous_digest, digest", "SHA-256 chain: an edit breaks every later digest"],
-    ], 6.75, 2.6, 5.8, [2.4, 3.4], { fontSize: 12, rowH: 0.55 });
-    text(s, "Noise is seeded from the request so an auditor can reproduce it. The coordinator can too; see the limits.", 6.75, 5.95, 5.8, 0.5, { fontSize: 13, color: HEX.grey });
+      ["signature", "Ed25519, when the agent has a signing key"],
+    ], 6.75, 2.6, 5.8, [2.4, 3.4], { fontSize: 12, rowH: 0.48 });
+    text(s, "Noise is derived from the request and a secret the site keeps. The coordinator cannot remove it; an auditor given the secret can recompute it.", 6.75, 6.08, 5.8, 0.5, { fontSize: 13, color: HEX.grey });
     notes(s, `The planner runs as a separate process, dagentsc, with fixed limits; the runner kills it with its process
       group if it exceeds them. An operator can pin the planner binary's SHA-256. Whatever goes wrong, the answer
       is a recorded denial. The coordinator's log also holds what the planner decides about the study: who joins a
       round, whether results may be combined, the release gates, model status and approvals, and interrupted
-      rounds. Each record is stored before the coordinator acts on the answer. The chain is tamper-evident, not tamper-proof: production needs append-only storage
-      and signing.`);
+      rounds. Each record is stored before the coordinator acts on the answer. The chain is tamper-evident, not tamper-proof: production needs a signing key and
+      append-only storage.`);
   }
   {
     const s = content("The Dagents design", "P9", "A candidate is not a release");
@@ -306,7 +307,7 @@ async function build(k) {
     bullets(s, [
       "Aggregation produces a candidate, never a release",
       "A release gate whose metric is missing blocks the release",
-      "Approval releases a candidate only if the stored decision says release, the Guard permitted it, its metrics came from the study's rounds, and the model it was compared with is still in use. With named approvers set up, it records who approved",
+      "Approval releases a candidate only if the stored decision says release, the Guard permitted it, its metrics came from the study's rounds, and the model it was compared with is still in use. The approver has a token of their own, is recorded by name, and cannot be the person who asked",
       "Every status change comes from the planner; at most one version is released",
     ], M, 4.65, W - 2 * M, 2.1, { fontSize: 14 });
     notes(s, `The model registry applies the planner's lifecycle answer and keeps no status rule of its own. The round

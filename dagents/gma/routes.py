@@ -7,8 +7,8 @@ answer differently. The services come from ``app.state.gma``
 can serve several GMAs.
 
 Tokens (``dagents/common/infrastructure/agent_auth.py``). With no token
-configured every caller may call every route, as before tokens existed. With
-tokens:
+configured every caller may call every route, but an approval then has no named
+approver and is refused (see ``GMA_ALLOW_UNNAMED_APPROVER``). With tokens:
 
 | Routes | Scopes |
 |---|---|
@@ -16,6 +16,8 @@ tokens:
 | The LMA reports: registration, heartbeats, telemetry, deployment sync | `admin`, `site` (a site token only for an agent registered with its own site in `scope.site`) |
 | `PUT /federation/rounds/{round_id}/updates/{site_id}` | `site`, bound to `site_id` |
 | `GET /model-versions:released` | `admin`, `site` |
+| `GET /model-versions`, `GET /model-versions/{version}` | `admin`, `approver` |
+| `POST /model-versions/{version}:approve` | `approver`; the planner refuses `admin` unless ``GMA_ALLOW_UNNAMED_APPROVER=1`` |
 | Every other route | `admin` |
 
 With ``GMA_ALLOW_SOURCE_READS=0`` the source, dataset profile and model job
@@ -745,7 +747,8 @@ class GuardEnforcementRequest(BaseModel):
 
 _CLASSIFICATION_ID = Path(description="The classification's id. It must equal `classification_id` in the body.")
 _STRICT_CONFLICT = _coded(
-    "`conflict`: the GMA has condition packs, and the request's classification is not the one registered under its id."
+    "`conflict`: the request's classification is not the one registered under its id. "
+    "A GMA started with `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` accepts it."
 )
 
 
@@ -846,8 +849,9 @@ def enforce_restriction_v1(payload: GuardEnforcementRequest, governance: Governa
 def governance_audit(governance: GovernanceDep, limit: Annotated[int, Query(description=_LIMIT_HELP)] = 50):
     """List the coordinator's recent decisions and whether the digest chain still verifies.
 
-    The chain holds the Guard's decisions and the planner's decisions about
-    rounds, release gates, model versions and round recovery.
+    The chain holds the Guard's decisions, the planner's decisions about
+    rounds, release gates, model versions and round recovery, and the
+    refusals of both.
     """
     return {
         "chain_intact": governance.audit_chain_intact(),
@@ -1217,8 +1221,8 @@ def submit_result(round_id: Annotated[str, _ROUND_ID], result: SiteResult, round
 
     The result replaces any earlier result from the same site, and the round's
     status becomes `collecting`. A site the plan did not select is refused with
-    403, and a round that was aggregated or closed with 409. The planner is not
-    called.
+    403, and a round that was aggregated or closed with 409. The planner
+    decides that, and the audit chain records a refusal.
     """
     if result.round_id != round_id:
         raise HTTPException(

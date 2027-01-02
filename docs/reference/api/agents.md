@@ -34,6 +34,13 @@ something that is not a plan, or sends a plan with a strategy the Guard cannot
 apply. Each audit record names the planner that decided. The planner settings
 (`DAGENTSC_*`) are listed under each agent's settings below.
 
+**What the audit chain holds.** Each agent keeps one audit chain. It holds
+every Guard decision and every refusal the planner decides: a policy the agent
+does not accept, a job the site does not take, a step a round may not take, a
+release or an approval the rules do not allow. A refusal is recorded before the
+caller gets the error. With an audit signing key, each agent also signs each
+record ([Read the audit log](#lma-get-api-v1-governance-audit)).
+
 Each agent serves short paths (`/health`, `/models/run`) and versioned paths
 (`/api/v1/health`, `/api/v1/model-jobs`). Most versioned paths run the same
 handler as a short twin, and the page shows the pair on one card. Some paths
@@ -100,7 +107,7 @@ and each token has one scope:
 |---|---|---|---|---|
 | LMA | `site` | `LMA_SITE_TOKEN` | The site's staff and the site's own applications | Every route except the three coordinator routes below |
 | LMA | `coordinator` | `LMA_COORDINATOR_TOKEN` | The GMA, which reads it from `GMA_LMA_TOKENS` | `GET /federation/registration`, `POST /federation/jobs:offer`, `POST /federation/jobs:execute` and `POST /federation/jobs:run`; also `GET /site`, `GET /site/summary` and `GET /governance/audit:summary` |
-| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token, and, when `GMA_APPROVER_TOKENS` is set, the approval |
+| GMA | `admin` | `GMA_ADMIN_TOKEN` | The study operator | Every route except the update upload, which takes only the site's own token. It reaches the approval route, but it names nobody, so the planner refuses the approval (`409`, `approver_not_named`) |
 | GMA | `approver`, with a name | `GMA_APPROVER_TOKENS` (`NAME=TOKEN,...`) | A person who approves releases | `POST /model-versions/{version}:approve`, and the two routes that list and read the model versions |
 | GMA | `site`, bound to one site | `GMA_SITE_TOKENS` (`SITE=TOKEN,...`) | That site's LMA, which reads it from `LMA_GMA_TOKEN` | `PUT /federation/rounds/{round_id}/updates/{site_id}` for its own site only, `GET /model-versions:released`, and the LMA reports (registration, heartbeats, telemetry and deployment sync) for an agent registered with its own site in `scope.site` |
 
@@ -117,6 +124,13 @@ cannot be `coordinator`, the name the audit chain uses for the GMA itself. A
 token shows that the caller holds it, not who the caller is: give each person
 their own.
 
+Without `GMA_APPROVER_TOKENS`, nobody can approve a candidate, and the GMA logs
+a warning when it starts. `GMA_ALLOW_UNNAMED_APPROVER=1` is for experiments on
+one machine: it lets the admin token approve without a name, or any caller of a
+GMA that has no tokens. The release decision then holds no approver, and the
+audit record says `unnamed approver`. The setting does nothing when approver
+tokens are set.
+
 **Errors with a code.** The token checks, the routes for sites, jobs, updates,
 model versions and releases, and the framework's typed errors answer
 `{"detail": "...", "code": "..."}`. No `detail` holds a host, a token or a
@@ -127,9 +141,9 @@ connection string.
 | `unauthorized` | 401 | No token, or a token the agent does not accept |
 | `forbidden` | 403 | A token of the wrong scope; a site the round did not select; a request that sends a site's LMA a source that only configuration may set; a GMA started with its source reads off |
 | `not_found` | 404 | An LMA started without a site; no released model; an unknown model version, model kind or condition pack |
-| `conflict` | 409 | A round id used twice, a late result, a second offer, update or approval, a model that does not match its digest, a classification that differs from the registered one. A refusal by the planner's model lifecycle rule adds `refusal` |
+| `conflict` | 409 | A round id used twice, a late result, a second offer, update or approval, a model that does not match its digest, a classification that is not registered or differs from the registered one. A refusal by the planner's model lifecycle rule adds `refusal`. The audit chain records each refusal the planner decided |
 | `aggregation_refused` | 409 | The planner does not permit aggregation, or a stored update is missing or changed |
-| `invalid_request` | 422 | A release evaluation the GMA cannot run as asked, a model version whose name or parameters are not valid, or a round record that holds NaN or an infinite number |
+| `invalid_request` | 422 | A model version whose name or parameters are not valid, a site address that is not valid, or a round record that holds NaN or an infinite number |
 | `planner_unavailable` | 503 | `dagentsc` could not be run, ran past `DAGENTSC_TIMEOUT_SECONDS`, printed more than `DAGENTSC_MAX_OUTPUT_BYTES`, or its answer could not be used (not JSON, nested more than 200 levels deep, or not the plan the route asked for); or the input was over `DAGENTSC_MAX_INPUT_BYTES`, or the binary's SHA-256 is not the one `DAGENTSC_SHA256` requires, so it was not started |
 | `store_unavailable`, `store_not_set_up` | 503 | The agent's database could not be reached, or is not set up for the agent's role |
 | `recovery_failed` (GMA) | 503 | A round write reached a GMA whose rounds are in a table (`GMA_ROUND_TABLE`), and the GMA could not yet [recover](#recovery-after-a-restart) the rounds a restart left unfinished. The `detail` names the cause's code, such as `planner_unavailable` or `store_unavailable`, and the next round write tries again |
@@ -160,16 +174,16 @@ An LMA **started for a site** serves one site of a study. It reads the site's
 records through a site source, plans every Guard request against the
 classification of the site's condition pack, and takes federated jobs from the
 GMA ([LMA site](#lma-site) and [LMA federated jobs](#lma-federated-jobs)). An
-LMA started without a site serves the other routes as before sites existed, and
-its site and job routes answer `404`.
+LMA started without a site serves the other routes, and its site and job routes
+answer `404`.
 
 | | |
 |---|---|
 | Code | `dagents/lma/`: the routes in `routes.py`, the app built by `app_factory.py` from `config.py` and `di.py`, the use cases in `application/` (`monitoring_service.py`, `site_service.py`, `federation_jobs.py`), the GMA link and update channel in `adapters/`, and the stores and job log in `infrastructure/` |
-| Shared code it serves | `dagents/common/`: sources (`infrastructure/sources.py`), profiles and model runs (`application/ml_orchestration.py`), governance (`application/governance_service.py`, `application/ethical_guard.py`), the site's part of a round (`application/federation_worker.py`), the running profile (`application/running_profile.py`), the agent client and tokens (`infrastructure/agent_client.py`, `infrastructure/agent_auth.py`) and extensions (`extensions/registry.py`) |
+| Shared code it serves | `dagents/common/`: sources (`infrastructure/sources.py`), profiles and model runs (`application/ml_orchestration.py`), governance (`application/governance_service.py`, `application/ethical_guard.py`), the site's part of a round (`application/federation_worker.py`, `application/job_check.py`), the noise and the record signatures (`application/noise.py`, `application/audit_signing.py`), the running profile (`application/running_profile.py`), the agent client and tokens (`infrastructure/agent_client.py`, `infrastructure/agent_auth.py`) and extensions (`extensions/registry.py`) |
 | Port | 8010 (`LMA_API_PORT` in `env/.env.lma`, read by uvicorn) |
 | Settings | `env/.env.shared`, then `env/.env.lma`, read by `Settings.from_env()` in `dagents/lma/config.py`. A variable already set in the environment wins. |
-| Planner | `dagentsc governance restrict` for the plan, enforce and probe endpoints, the site's label rate and the Guard of each job; `dagentsc federation round digest` when the LMA checks a job offer |
+| Planner | `dagentsc governance restrict` for the plan, enforce and probe endpoints, the site's label rate and the Guard of each job; `dagentsc governance policy` for the classification a request brings; `dagentsc federation job check` when a job is offered and again before it runs |
 | Start it | `PYTHONPATH=. .venv/bin/uvicorn dagents.lma.main:app --port 8010`, from the repository root, with `DAGENTSC_BIN` set ([how](overview.md#run-a-service-to-try-the-examples)). The container image builds `dagentsc` and puts it on its `PATH`. |
 | Its own docs | `http://127.0.0.1:8010/docs` and `/openapi.json` |
 
@@ -187,6 +201,10 @@ The settings that start an LMA for a site:
 | `LMA_CAPABILITIES`, `LMA_POLICY_VERSION` | What the site's registration says. A round selects only sites that have every capability in its `required_capabilities`. The default policy version is `site-policy-v1`. |
 | `LMA_GMA_ENDPOINT`, `LMA_GMA_TOKEN` | The GMA's address, and the GMA token bound to this site |
 | `LMA_SITE_TOKEN`, `LMA_COORDINATOR_TOKEN`, `LMA_REQUIRE_TOKENS` | The tokens this LMA accepts ([Tokens](#tokens-errors-and-calls-between-agents)) |
+| `LMA_ALLOW_INLINE_CLASSIFICATIONS` | `1` lets a request bring a classification the LMA does not hold. For experiments with an LMA without a site. An LMA started for a site ignores it and logs a warning. Default off. |
+| `LMA_NOISE_SECRET` | The secret key of the Guard's noise, at least 32 characters. Without it the LMA makes a new key each time it starts. |
+| `LMA_AUDIT_SIGNING_KEY` | The Ed25519 key that signs each audit record: 32 random bytes in base64, as `openssl rand -base64 32` prints. Needs the `signing` extra. Without it the records are not signed. |
+| `LMA_AUDIT_VERIFY_KEYS` | The public keys of earlier signing keys, separated by commas, so a chain still verifies after the key changes. |
 | `LMA_SOURCE_MAX_STALENESS_MS` | How long the LMA uses the records it read before it asks the source for its version again. Default 30000. |
 | `LMA_STATEMENT_TIMEOUT_MS` | The statement timeout of each database operation. Default 15000. |
 | `DAGENTSC_BIN`, `DAGENTSC_SHA256` | The planner to start, and the SHA-256 its file must have. With another hash the runner starts no planner, so the Guard denies every request and the LMA logs a warning when it is built. |
@@ -211,9 +229,11 @@ How the LMA relates to the other modules:
   ([LMA federated jobs](#lma-federated-jobs)).
 - **It calls the planner for every decision.** The plan, enforce and probe
   endpoints, the site's label rate and each job's Guard run
-  [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict), and
-  a job offer runs [`dagentsc federation round digest`](dagentsc.md#dagentsc-federation-round-digest).
-  The source, profile, model-run and bundle endpoints call no planner command.
+  [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict). A
+  request that carries a classification also runs
+  [`dagentsc governance policy`](dagentsc.md#dagentsc-governance-policy), and
+  each job runs [`dagentsc federation job check`](dagentsc.md#dagentsc-federation-job-check)
+  when it is offered and before it runs. The source, profile, model-run and bundle endpoints call no planner command.
 - **The core service knows its address.** The core service lists the LMA in its
   [catalog](framework-services.md#core-service-get-api-v1-services), and its
   [workload compiler](framework-services.md#workload-compiler) can render the
@@ -236,12 +256,17 @@ flowchart TB
     Resolver --> Adapters["Source adapters"]
     Site --> SiteSource[("The site source: the site's records")]
     Site --> Gma["GmaLink: the released model"]
+    Jobs --> Checks["JobChecks"]
     Jobs --> Worker["LocalFederatedWorker"]
+    Worker --> Checks
+    Checks --> JobCLI["dagentsc federation job check"]
+    Checks --> Audit
     Worker --> Channel["HttpUpdateChannel: the clipped update to the GMA"]
     Jobs --> JobLog["Job log: memory or Postgres"]
     Worker --> Governance
     Site --> Governance
     Governance --> Guard["EthicalGuard"]
+    Governance --> Policy["dagentsc governance policy"]
     Guard --> CLI["dagentsc governance restrict"]
     Guard --> Audit["Audit chain: memory or Postgres"]
 ```
@@ -260,7 +285,7 @@ table for them.
 | Model runs | `InMemoryModelRunRepository` | `POST /api/v1/model-jobs` | `GET /api/v1/model-jobs`, the health check |
 | Source definitions | `InMemorySourceCatalog`, inside `DefaultSourceResolver` | `POST /api/v1/sources` | The source endpoints, and profiles and model runs that name a `source_id` |
 | Data classifications added at runtime | `GovernanceService` | `PUT /api/v1/governance/classifications/{classification_id}` | `GET /api/v1/governance/classifications` |
-| Guard decisions | `InMemoryAuditLog`, or `PostgresAuditSink` with `LMA_AUDIT_TABLE` | Enforce, the probe, and the Guard of each job | `GET /api/v1/governance/audit`, `GET /api/v1/governance/audit:summary` |
+| Guard decisions, and refused policies and jobs | `InMemoryAuditLog`, or `PostgresAuditSink` with `LMA_AUDIT_TABLE` | Enforce, the probe, the label rate, the Guard of each job, and the policy and job checks | `GET /api/v1/governance/audit`, `GET /api/v1/governance/audit:summary` |
 | The site's records and their running profile, kept until the source's version changes | `SiteService` | The site source | The site routes and the jobs |
 | The label-rate decision, one per labelled count | `SiteService` | The summary | The summary and profile jobs |
 | Accepted job offers, so each runs once | `FederationJobService` | `POST /api/v1/federation/jobs:offer`, `POST /api/v1/federation/jobs:run` | `POST /api/v1/federation/jobs:execute`, `POST /api/v1/federation/jobs:run` |
@@ -279,6 +304,9 @@ table for them.
 - An LMA remembers the last 1,024 rounds it was offered. A restart forgets the
   accepted offers, so a job accepted before a restart cannot be executed after
   it (`409`).
+- The Guard's noise is not calibrated differential privacy. The same request
+  always gets the same noise, but a caller that sends many request ids can
+  average the noise away. A limit on that needs a privacy budget.
 - Without tokens, any caller that can reach the LMA can call every route. Run it
   with tokens, or on a private network.
 
@@ -795,17 +823,17 @@ explains the rules, and
 [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict)
 is the command.
 
-Each plan or enforce request carries its classification in full. How the LMA
-treats it depends on how the LMA was started:
+Each plan or enforce request carries its classification in full. It must equal
+the one registered under its id, by an extension or with `PUT`, so a caller
+cannot choose the policy its request is checked against. The planner compares
+them ([`dagentsc governance policy`](dagentsc.md#dagentsc-governance-policy)).
+A request that differs, or names an id no classification has, is refused with
+`409` (`conflict`) before any plan is made, and a refused enforcement is
+recorded in the audit chain at the boundary `policy_check`.
 
-- **Started without a site**, the LMA uses the classification as the request
-  sends it. The classification endpoints keep a list an application can read
-  back to build its requests.
-- **Started for a site**, the LMA runs strict: the classification in the
-  request must equal the one registered under its id, by an extension or with
-  `PUT`. A request that differs, or names an id no classification has, is
-  refused with `409` (`conflict`) before the planner runs, so it writes no audit
-  record. A caller cannot bring a policy of its own.
+For experiments, an LMA without a site can be started with
+`LMA_ALLOW_INLINE_CLASSIFICATIONS=1`. It then uses the classification as the
+request sends it.
 
 What the Guard does with each strategy:
 
@@ -814,7 +842,7 @@ What the Guard does with each strategy:
 | `allow_full` | The value is returned unchanged. |
 | `generalize:<level>` | A number is rounded to the nearest 10 to the power `level` (level 1: the nearest 10). A text value longer than 4 − `level` characters (at least 1) is cut to that length and followed by `*`. |
 | `clip_contribution:<bound>` | A number is limited to between −bound and bound. A list or map of numbers is scaled so its L2 norm is at most bound, keeping its direction. |
-| `add_noise:<scale>` | Gaussian noise with standard deviation `scale` is added, from a generator seeded by the request id, the field and the record's position, so an auditor can reproduce it. |
+| `add_noise:<scale>` | Gaussian noise with standard deviation `scale` is added. It is an HMAC-SHA256 under the LMA's secret noise key (`LMA_NOISE_SECRET`) of the request id, the field, the record's position, the scale and the value. So the same request on the same value gets the same noise, and a caller without the key cannot compute it and subtract it. The audit record names the key in `noise_key_id`. |
 | `aggregate_only:<minimum>` | The records are replaced by one summary row: `record_count`, a `<field>_mean` for numeric fields and a `<field>_distinct` count for others. A field that is `allow_full` also gets `<field>_min` and `<field>_max`. With fewer records than the minimum, nothing is returned. |
 | `redact`, `refuse` | The field is removed. |
 
@@ -829,6 +857,11 @@ sequenceDiagram
     participant Planner as dagentsc
     participant Audit as Audit chain
     Caller->>Guard: POST /api/v1/governance/restrictions:enforce
+    Guard->>Planner: governance policy, the request's classification and the registered one
+    opt the policy is refused
+        Guard->>Audit: append(record), boundary policy_check
+        Guard-->>Caller: 409
+    end
     Guard->>Planner: governance restrict, the request as JSON on stdin
     alt the planner answers
         Planner-->>Guard: restriction plan
@@ -885,11 +918,13 @@ PUT /api/v1/governance/classifications/{classification_id}
 Stores the classification in memory under its id and returns it. A
 classification added earlier with `PUT` under the same id is replaced. An
 extension's classification is not: sending a different one under its id is
-refused with `409`, and sending the same one changes nothing. It calls no
-planner command and writes no audit record. Changing a field's sensitivity
-this way changes what later requests get, without any code change. An LMA
-started for a site plans with the registered classification, so the change
-reaches every request; an LMA without a site uses what each request sends.
+refused with `409`, and sending the same one changes nothing. When an extension
+contributes the id, the planner decides this
+([`dagentsc governance policy`](dagentsc.md#dagentsc-governance-policy)), and a
+refusal is recorded in the audit chain. Otherwise no planner command runs and
+nothing is recorded. Changing a field's sensitivity this way changes what later
+requests get, without any code change: each request must then carry the new
+classification.
 
 **Errors.** `400` when the id in the path differs from `classification_id` in
 the body. `409` (`conflict`) when an extension contributes a different
@@ -915,9 +950,10 @@ A request-level problem, such as a group smaller than the classification's
 `minimum_cohort`, is not an error: the plan's `decision` is `deny`, its
 `violations` say why, and every field gets `refuse`.
 
-**Errors.** `409` (`conflict`) when the LMA serves a site and the request's
-classification is not the registered one, as the example "A request that
-brings its own policy under the site's classification id" shows. `422` when a
+**Errors.** `409` (`conflict`) when the request's classification is not the
+registered one, as the example "A request that brings its own policy under the
+site's classification id" shows. Planning records nothing, and that includes
+this refusal. `422` when a
 field fails validation, for example a `granularity` that is not in the list.
 `503` (`planner_unavailable`) when the planner cannot be run or its answer
 cannot be read. Planning does not fail closed the way enforcement does.
@@ -953,8 +989,8 @@ is "The Guard could not apply the planner's plan to these records, so the Guard
 denied the request." Each record names the planner the Guard ran, or tried to
 run.
 
-**Errors.** `409` (`conflict`) when the LMA serves a site and the request's
-classification is not the registered one. `422` when a field fails validation,
+**Errors.** `409` (`conflict`) when the request's classification is not the
+registered one; the audit chain records the refusal. `422` when a field fails validation,
 for example a body without `request`.
 
 **Related.** [Plan without enforcing](#lma-post-api-v1-governance-restrictions-plan),
@@ -969,17 +1005,44 @@ GET /api/v1/governance/audit
 ```
 
 Returns the newest audit records, newest first, and whether the digest chain
-verifies. The Guard writes one record per enforcement, permitted or not: the
-enforce endpoint, the [probe](#lma-post-api-v1-governance-restrictions-probe)
-and the Guard of each federated job. Planning writes none. Each record names
-the planner that decided, in `planner_version` and `planner_sha256`. Each
-record's `digest` is a SHA-256 hash of its other fields, including
-`previous_digest`, the digest of the record before it. The hash leaves out
-`planner_version`, `planner_sha256`, `input_sha256` and `outcome_sha256` when they are `null`, so records written
-before these fields existed still verify. Editing or removing a record changes
-the hashes from that record on, and `chain_intact` becomes false. The chain is not signed. In memory, it shows
-changes inside one running process only. With `LMA_AUDIT_TABLE` it is kept in
-Postgres, written as the site's role.
+verifies. Planning writes no record. These do:
+
+| `boundary` | Written by | `requester_id` |
+|---|---|---|
+| `before_train`, `before_read`, `before_send` | One record per Guard decision, permitted or not: the enforce endpoint, the [probe](#lma-post-api-v1-governance-restrictions-probe), the Guard of each federated job, and the site's [label rate](#lma-get-api-v1-site-summary), once per labelled count | The requester in the request |
+| `policy_check` | A refused classification, on enforce or `PUT` | The requester in the request, or `operator` for a `PUT` |
+| `job_check` | A job the site refused, at the offer or before the run | The study in the job's manifest |
+
+A refusal's `violations` start with its kind, for example
+`code_differs: ...`. A policy or a job the planner accepts writes no record of
+its own; the Guard decision that follows does.
+
+Each record names the planner that decided, in `planner_version` and
+`planner_sha256`.
+
+**The chain.** Each record's `digest` is a SHA-256 hash of its other fields
+except `signature`. The fields include `previous_digest`, the digest of the
+record before it. The hash leaves out `planner_version`, `planner_sha256`,
+`input_sha256`, `outcome_sha256`, `noise_key_id` and `signing_key_id` when they
+are `null`, so records written before these fields existed still verify.
+Editing a record, or removing one from the middle, breaks the chain, and
+`chain_intact` becomes false. In memory, the chain covers one running process
+only. With `LMA_AUDIT_TABLE` it is kept in Postgres, written as the site's role.
+
+**Signatures.** With `LMA_AUDIT_SIGNING_KEY`, the LMA signs each record's
+digest with Ed25519 and names the key in `signing_key_id`. Then
+`chain_intact` is true only when:
+
+- every signature verifies with the LMA's key or one in `LMA_AUDIT_VERIFY_KEYS`;
+- every record after the first signed one is signed too. Older unsigned records
+  are accepted, and [the audit summary](#lma-get-api-v1-governance-audit-summary)
+  shows how many records are signed.
+
+So someone who can write to the database but does not hold the key cannot
+rewrite the signed records. The chain alone cannot show two things: that the
+newest records were removed, or that the whole chain was replaced with an
+unsigned one. To find those, keep the public key, `record_count`,
+`signed_count` and the last digest somewhere else and compare them.
 
 `limit` defaults to 50 and has no lower bound: `0` returns every record, and a
 negative number leaves out that many of the oldest records.
@@ -1099,6 +1162,7 @@ sequenceDiagram
         LMA->>LMA: rebuild the running profile
     end
     LMA->>Planner: governance restrict, before_send table request for the label rate
+    LMA->>LMA: record the decision in the site's audit chain
     LMA-->>Staff: counts, and the rate if the planner permits it
     Staff->>LMA: GET /api/v1/site/model
     LMA->>GMA: GET /api/v1/model-versions:released, If-None-Match the digest it holds
@@ -1139,8 +1203,8 @@ minimum cohort and the label rate's status. A record carries a label when its
 label field holds a yes/no value or a finite number. The rate is the share of
 yes among the yes/no labels.
 
-The rate leaves the site only when the site's planner permits it.
-`GovernanceService.plan` asks [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict)
+The rate leaves the site only when the site's Guard permits it.
+`GovernanceService.enforce` asks [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict)
 about a `before_send` request for the label field at `table` granularity, with
 the labelled count as the cohort, the study as the requester and
 `LMA_REPORTING_PURPOSE` as the purpose. `label_rate_status` is:
@@ -1151,11 +1215,12 @@ the labelled count as the cohort, the study as the requester and
 | `no_labels` | The pack names no label field, or no record has a label | null |
 | `below_minimum_cohort` | The planner denies the request because the labelled count is below the minimum cohort; `planner_reason` says so | null |
 | `denied` | The planner denies it for another reason, given in `planner_reason` | null |
-| `withheld` | The planner could not be run. The Guard fails closed. | null |
+| `withheld` | The planner could not be run, its plan could not be used for a rate, or the audit record could not be written. The Guard fails closed. | null |
 
-Planning writes no audit record, so reading the summary does not grow the
-audit chain. The LMA keeps each decision per labelled count and asks again when
-the count changes; a `withheld` answer is not kept. The GMA reads this summary
+The decision joins the site's audit chain before the rate is reported. The LMA
+keeps one decision per labelled count and asks again when the count changes, so
+reading the summary again adds no record. A `withheld` answer is not kept, and
+only the first of several in a row is recorded. The GMA reads this summary
 for its [site summaries](#gma-get-api-v1-federation-sites-summaries).
 
 **Errors.** As for [the site description](#lma-get-api-v1-site).
@@ -1275,8 +1340,11 @@ does not define.
 GET /api/v1/governance/audit:summary
 ```
 
-Returns whether the site's audit chain verifies and how many decisions it
-holds, without any record. The GMA reads it for its
+Returns whether the site's audit chain verifies, how many records it holds and
+how many of them are signed (`signed_count`), without any record.
+`signing_key_id` and `public_key` name the key the LMA signs with; both are
+`null` without `LMA_AUDIT_SIGNING_KEY`. Copy the public key when the site is set
+up, and compare later answers with the copy. The GMA reads this summary for its
 [site summaries](#gma-get-api-v1-federation-sites-summaries) with
 `include=audit`, so the coordinator sees the chain's state, never its records.
 It calls no planner command and stores nothing.
@@ -1295,6 +1363,7 @@ code: dagents/lma/routes.py
 classes:
 - FederationJobService (dagents/lma/application/federation_jobs.py)
 - LocalFederatedWorker (dagents/common/application/federation_worker.py)
+- JobChecks (dagents/common/application/job_check.py)
 - HttpUpdateChannel (dagents/lma/adapters/http_update_channel.py)
 - InMemoryJobLog (dagents/lma/infrastructure/job_log.py)
 - PostgresJobLog (dagents/lma/infrastructure/job_log.py)
@@ -1321,25 +1390,31 @@ round's manifest, its digest, the task of the round's phase (`profile` for
 analytics, `evaluate` for evaluation, `train` for training) and the round's
 starting model in `parameters.model` ([the JobModel object](#the-jobmodel-object)).
 
-The site checks the job before it reads any data, in this order:
+The site checks the job before it reads any data. The LMA computes the digests
+of the model's parameters and code, and its own planner decides
+([`dagentsc federation job check`](dagentsc.md#dagentsc-federation-job-check)),
+in this order:
 
-1. The job is addressed to this site, its round id is the manifest's, and the
+1. The site was not offered a job for this round before.
+2. The job is addressed to this site, its round id is the manifest's, and the
    manifest is for this site's condition.
-2. The task is the task of the round's phase.
-3. The job carries a model, for the manifest's model version and model digest.
-4. A model kind this site's extensions contribute runs the model, the
+3. The task is the task of the round's phase.
+4. The job carries a model, for the manifest's model version and model digest.
+5. A model kind this site's extensions contribute runs the model, the
    parameters match their digest, and the manifest's training code digest is
-   the code the kind runs.
-5. A training job's kind can be trained, and an evaluation or training job's
-   condition pack names a label field.
-6. The site computes the manifest's round digest with its own planner
-   ([`dagentsc federation round digest`](dagentsc.md#dagentsc-federation-round-digest)).
-7. `LocalFederatedWorker` checks that digest, the feature contract version and
-   the approved fields, and runs the `before_train` Guard at `table`
-   granularity with the site's record count.
+   the code the kind runs. A training job's kind can be trained.
+6. An evaluation or training job's condition pack names a label field.
+7. The job's digest is the round digest the planner computes from the manifest.
+8. The feature contract version is the site's, and the site approved the
+   fields.
 
-A refusal at any step is an answer, not an error, and the job log records it. A
-planner failure refuses the job.
+`LocalFederatedWorker` then runs the `before_train` Guard at `table`
+granularity with the site's record count. Before an accepted job runs, the
+planner makes the same check again, with the job the site accepted in place of
+step 1.
+
+The audit chain records each refusal at the boundary `job_check`, and the job
+log records it too. A planner failure refuses the job.
 
 ```mermaid
 sequenceDiagram
@@ -1348,10 +1423,11 @@ sequenceDiagram
     participant Planner as dagentsc
     participant Store as GMA update store
     GMA->>LMA: POST /api/v1/federation/jobs:run
-    LMA->>LMA: check site, round, task, model, digests
-    LMA->>Planner: federation round digest
+    LMA->>LMA: compute the digests of the model's parameters and code
+    LMA->>Planner: federation job check, offer
     LMA->>Planner: governance restrict, before_train
     opt the site accepted the job
+        LMA->>Planner: federation job check, run
         LMA->>Planner: governance restrict, before_read
         LMA->>LMA: the model kind runs on the Guard's payload
         LMA->>Planner: governance restrict, before_send
@@ -1392,10 +1468,11 @@ Runs the checks above and returns a [JobAcceptance](#the-jobacceptance-object):
 contract version. A refusal answers `200` with `accepted: false`, as the
 example of a training job for the rule shows. An accepted offer is kept, so the
 site can execute that exact job once. The `before_train` decision is written to
-the site's audit chain; a refusal is written to the job log.
+the site's audit chain. A refusal by the job check is written to the audit
+chain and the job log.
 
 **Errors.** `409` (`conflict`) when the site was already offered a job for this
-round, accepted or not. `404` when the LMA was started without a site. `422`
+round, accepted or not; the audit chain records this refusal. `404` when the LMA was started without a site. `422`
 when the body is not a valid job. `403` for a `site` token.
 
 **Related.** [The FederatedJob object](#the-federatedjob-object),
@@ -1433,7 +1510,7 @@ written to the job log, and each Guard decision to the audit chain.
 
 **Errors.** `409` (`conflict`) when the site has no accepted offer for the
 round, has run the job already, or is sent a job that differs from the one it
-accepted. `404` when the LMA was started without a site. `403` for a `site`
+accepted; the audit chain records this refusal. `404` when the LMA was started without a site. `403` for a `site`
 token.
 
 **Related.** [The SiteResult object](#the-siteresult-object),
@@ -1506,17 +1583,18 @@ Terms used in this part of the page:
 
 | | |
 |---|---|
-| Code | `dagents/gma/`: the routes in `routes.py`, the app built by `app_factory.py` from `config.py`, the use cases in `application/` (`aggregation_service.py`, `model_registry.py`, `release_service.py`, `site_directory.py`, `site_addresses.py`), the HTTP engine in `adapters/http_federation_engine.py`, and the stores in `infrastructure/` (`persistence.py`, `update_store.py`, `postgres_models.py`) |
-| Shared code it serves | `dagents/common/`: federated rounds (`application/federation.py`, `domain/federation.py`), governance (`application/governance_service.py`, `application/ethical_guard.py`), sources (`infrastructure/sources.py`), profiles and model runs (`application/ml_orchestration.py`), the agent client and tokens (`infrastructure/agent_client.py`, `infrastructure/agent_auth.py`) and extensions (`extensions/registry.py`) |
+| Code | `dagents/gma/`: the routes in `routes.py`, the app built by `app_factory.py` from `config.py`, the use cases in `application/` (`aggregation_service.py`, `model_registry.py`, `release_service.py`, `site_directory.py`, `site_addresses.py`, `update_intake.py`), the HTTP and Flower engines in `adapters/` (`http_federation_engine.py`, `flower_federation_engine.py`), and the stores in `infrastructure/` (`persistence.py`, `update_store.py`, `postgres_models.py`) |
+| Shared code it serves | `dagents/common/`: federated rounds (`application/federation.py`, `application/round_steps.py`, `domain/federation.py`), the audited planner decisions (`application/decision_log.py`), governance (`application/governance_service.py`, `application/ethical_guard.py`), sources (`infrastructure/sources.py`), profiles and model runs (`application/ml_orchestration.py`), the agent client and tokens (`infrastructure/agent_client.py`, `infrastructure/agent_auth.py`) and extensions (`extensions/registry.py`) |
 | Port | 8020 (`GMA_API_PORT` in `env/.env.gma`, read by uvicorn) |
 | Settings | `env/.env.shared`, then `env/.env.gma`, read by `Settings.from_env()` in `dagents/gma/config.py`. A variable already set in the environment wins. |
-| Planner | `dagentsc governance restrict` for governance and the release Guard; `dagentsc federation round plan`, `federation aggregate readiness`, `federation release evaluate` and `federation model lifecycle` for rounds and model versions; `federation round recover` after a restart and before each dispatch |
+| Planner | `dagentsc governance restrict` for governance and the release Guard; `dagentsc governance policy` for the classification a request brings; `dagentsc federation round step` before each step of a round; `federation round plan`, `federation round digest`, `federation aggregate readiness`, `federation release evaluate` and `federation model lifecycle` for rounds and model versions; `federation round recover` after a restart and before each dispatch |
 | Start it | `PYTHONPATH=. .venv/bin/uvicorn dagents.gma.main:app --port 8020`, from the repository root, with `DAGENTSC_BIN` set ([how](overview.md#run-a-service-to-try-the-examples)). The container image builds `dagentsc` and puts it on its `PATH`. |
 | Its own docs | `http://127.0.0.1:8020/docs` and `/openapi.json` |
 
-The settings beyond the app name and log level. A GMA with none of them set
-behaves as it did before they existed: the simulator engine, no tokens, the
-process-wide extension registry, everything in memory and source reads on.
+The settings beyond the app name and log level. A GMA with none of them set has
+the simulator engine, no tokens, the process-wide extension registry,
+everything in memory and source reads on. It refuses a classification it does
+not hold, and nobody can approve a candidate.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1525,6 +1603,11 @@ process-wide extension registry, everything in memory and source reads on.
 | `GMA_JOINABLE_SITE_ENDPOINTS` | none | `SITE=URL,...`: sites that may join while the GMA runs, each with the one address the GMA accepts for it ([give the GMA a site's address](#gma-put-api-v1-federation-sites-site-id-address)). Needs `GMA_ENGINE=http`. With tokens, each site also needs entries in `GMA_LMA_TOKENS` and `GMA_SITE_TOKENS`. |
 | `GMA_LMA_TOKENS` | none | `SITE=TOKEN,...`: the `coordinator` token the GMA sends to each LMA |
 | `GMA_ADMIN_TOKEN`, `GMA_APPROVER_TOKENS`, `GMA_SITE_TOKENS`, `GMA_REQUIRE_TOKENS` | none, none, none, `0` | The tokens this GMA accepts ([Tokens](#tokens-errors-and-calls-between-agents)) |
+| `GMA_ALLOW_UNNAMED_APPROVER` | `0` | `1` lets an approval go through without a name ([Tokens](#tokens-errors-and-calls-between-agents)). For experiments on one machine. |
+| `GMA_ALLOW_INLINE_CLASSIFICATIONS` | `0` | `1` lets a request bring a classification the GMA does not hold. For experiments. A GMA whose extensions contribute a condition pack ignores it and logs a warning. |
+| `GMA_NOISE_SECRET` | a new key each start | The secret key of the Guard's noise, at least 32 characters |
+| `GMA_AUDIT_SIGNING_KEY` | none | The Ed25519 key that signs each audit record: 32 random bytes in base64, as `openssl rand -base64 32` prints. Needs the `signing` extra. |
+| `GMA_AUDIT_VERIFY_KEYS` | none | The public keys of earlier signing keys, separated by commas |
 | `GMA_DISPATCH_CONCURRENCY` | `3` | How many sites a round's jobs run at at once, 1 to 64 |
 | `GMA_SUMMARY_TTL_SECONDS` | `2` | How long the site summaries are kept |
 | `GMA_SUMMARY_TIMEOUT_SECONDS` | `30` | How long the GMA waits for each LMA's summary, audit state and site description. An LMA that takes longer is reported as not reachable. |
@@ -1566,7 +1649,11 @@ How the GMA relates to the other modules:
   has [sent its address](#gma-put-api-v1-federation-sites-site-id-address).
   With the simulator it calls no other service.
 - **It calls the planner for every decision.** The governance plan and enforce
-  endpoints and the release Guard run [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict).
+  endpoints and the release Guard run [`dagentsc governance restrict`](dagentsc.md#dagentsc-governance-restrict),
+  and [`governance policy`](dagentsc.md#dagentsc-governance-policy) decides
+  whether the request's classification may be used. Before each step of a round
+  the controller runs
+  [`federation round step`](dagentsc.md#dagentsc-federation-round-step).
   Planning, dispatch, readiness, aggregation and release evaluation run
   [`dagentsc federation round plan`](dagentsc.md#dagentsc-federation-round-plan),
   [`federation aggregate readiness`](dagentsc.md#dagentsc-federation-aggregate-readiness)
@@ -1601,7 +1688,9 @@ flowchart TB
     Routes --> Rounds["FederatedRoundController"]
     Routes --> Directory["SiteDirectory"]
     Routes --> Models["ModelRegistry"]
-    Routes --> Updates["Update store: memory or Postgres"]
+    Routes --> Intake["UpdateIntake"]
+    Intake --> Rounds
+    Intake --> Updates["Update store: memory or Postgres"]
     Routes --> Releases["ReleaseService"]
     Routes --> Addresses["SiteAddressBook"]
     Addresses --> Network["Agent network: configured and joined LMA addresses"]
@@ -1643,7 +1732,7 @@ tables. Nothing is removed while it runs, except the stored updates.
 | Aggregate model runs | `InMemoryModelRunRepository` | `POST /api/v1/model-jobs` | `GET /api/v1/model-jobs`, the overview |
 | Source definitions | `InMemorySourceCatalog`, inside `DefaultSourceResolver` | `POST /api/v1/sources` | The source endpoints, and profiles and model runs that name a `source_id` |
 | Data classifications added at runtime | `GovernanceService` | `PUT /api/v1/governance/classifications/{classification_id}` | `GET /api/v1/governance/classifications` |
-| Guard decisions | `InMemoryAuditLog`, or `PostgresAuditSink` with `GMA_AUDIT_TABLE` | Enforce, and the release Guard of each release evaluation | `GET /api/v1/governance/audit`, `GET /api/v1/governance/audit:summary` |
+| Guard decisions, the planner's other decisions, and refusals | `InMemoryAuditLog`, or `PostgresAuditSink` with `GMA_AUDIT_TABLE` | Enforce, the release Guard, every step of a round, and every change of a model version | `GET /api/v1/governance/audit`, `GET /api/v1/governance/audit:summary` |
 | Site enrolments, one per site id | `InMemorySiteRegistry`, `PostgresEnrolmentStore` with `GMA_ENROLMENT_TABLE`, or the `SiteRegistry` in `GmaDeps.enrolments` | `PUT /api/v1/federation/sites/{site_id}`, `POST /api/v1/federation/sites:refresh` | The site list, round planning and dispatch |
 | Site summaries, for `GMA_SUMMARY_TTL_SECONDS` | `SiteDirectory` | `GET /api/v1/federation/sites/summaries` | The same endpoint |
 | Addresses of sites that joined while the GMA runs | `SiteAddressBook`, in the agent network | `PUT /api/v1/federation/sites/{site_id}/address`, `DELETE` of the same path | The site address list, the site refresh, the summaries and round dispatch |
@@ -1719,8 +1808,12 @@ what resumes at each point of a study.
   enforced by the server, so it does not end this wait.
 - A round that a restart cut during its dispatch cannot resume under its id.
   The operator dispatches it again under a new id, and its results can differ,
-  because the candidate name and the Guard's noise seeds contain the round
-  id.
+  because the candidate name contains the round id and the Guard's noise
+  depends on it.
+- The name of the person who asks for a release is what the holder of the admin
+  token sends. The approver's name comes from a token. So the rule that two
+  people are involved holds only as far as the admin token's holder names the
+  requester correctly.
 - A run dispatch is recorded only. Nothing sends it to an LMA or runs it.
 - Model runs train no model, and the simulator engine combines no model
   parameters. Their metrics are estimates or weighted means of what the sites
@@ -2341,39 +2434,36 @@ the strategies and the audit chain. What differs at the GMA:
 - **What its chain holds.** Its Guard's decisions and the planner's other
   decisions about rounds and model versions, as
   [read the audit log](#gma-get-api-v1-governance-audit) lists.
-- **When it runs strict.** A GMA whose own registry (handed to it, or loaded
-  from `GMA_EXTENSIONS`) has condition packs plans every request against the
-  registered classification, as an LMA started for a site does: a request whose
-  classification differs is refused with `409`. A GMA that reads the
-  process-wide registry uses the classification each request sends.
+- **Its setting for experiments.** Like the LMA, the GMA refuses a request
+  whose classification is not the registered one with `409`.
+  `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` turns this off for a GMA whose own
+  registry has no condition pack.
 - **Its boundary.** The GMA's Guard is the one for `before_release`: may a
   candidate model be released. The boundary is a field of the request, so the
   GMA accepts and records the other three values too.
-- **The release evaluation calls it.** In the round flow,
-  [evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release)
-  runs the `before_release` Guard itself, with the condition pack's
+- **The release evaluation calls it.**
+  [Evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release)
+  always runs the `before_release` Guard itself, with the condition pack's
   classification and purposes, and the decision joins this audit chain. A
-  coordinator that uses the bare flow sends the enforce request itself:
-  `boundary: "before_release"`, `granularity: "model_update"`, the field
-  `model_update` and the candidate's example count as `cohort_size`, before it
-  evaluates the gates. The enforce examples below make that request for round 1,
-  as the diagram shows.
+  caller does not need the enforce endpoint for a release. The enforce examples
+  below ask the same kind of question by hand: `boundary: "before_release"`,
+  `granularity: "model_update"`, the field `model_update` and the candidate's
+  example count as `cohort_size`.
 
 ```mermaid
 sequenceDiagram
-    participant Coordinator
+    participant Operator as Study operator
+    participant Releases as GMA release evaluation
     participant Guard as GMA EthicalGuard
     participant Planner as dagentsc
     participant Audit as Audit chain
-    participant Rounds as GMA round endpoints
-    Coordinator->>Rounds: POST /api/v1/federation/rounds/{round_id}:aggregate
-    Rounds-->>Coordinator: candidate, with contributed_examples
-    Coordinator->>Guard: POST /api/v1/governance/restrictions:enforce, boundary before_release
+    Operator->>Releases: POST /api/v1/federation/rounds/{round_id}:evaluate-release
+    Releases->>Guard: the release request, boundary before_release
     Guard->>Planner: governance restrict
     Planner-->>Guard: plan: permit, narrow or deny
     Guard->>Audit: append the decision, correlation_id = round id
-    Guard-->>Coordinator: permitted true or false
-    Coordinator->>Rounds: POST /api/v1/federation/rounds/{round_id}:evaluate-release, if permitted
+    Guard-->>Releases: permitted true or false
+    Releases-->>Operator: the gates' decision and the Guard's
 ```
 
 ### List the GMA's data classifications
@@ -2400,9 +2490,10 @@ PUT /api/v1/governance/classifications/{classification_id}
 
 Stores the classification in the GMA's memory under its id and returns it. A
 classification added earlier with `PUT` under the same id is replaced; an
-extension's classification is not, as on the LMA. It calls no planner command
-and writes no audit record. A GMA that does not run strict uses the
-classification each request carries, not the stored list.
+extension's classification is not, as on the LMA. The planner decides that case
+([`dagentsc governance policy`](dagentsc.md#dagentsc-governance-policy)), and
+the audit chain records a refusal. For any other id, no planner command runs
+and nothing is recorded.
 
 **Errors.** `400` when the id in the path differs from `classification_id` in
 the body. `409` (`conflict`) when an extension contributes a different
@@ -2428,9 +2519,9 @@ In the first example the release committee is trusted (score 0.97), and the
 than the classification's minimum of 20, so the plan denies it and names the
 violation.
 
-**Errors.** `409` (`conflict`) when the GMA runs strict and the request's
-classification is not the registered one, as the example "A request that brings
-its own policy under the pack's classification id" shows. `422` when a field
+**Errors.** `409` (`conflict`) when the request's classification is not the
+registered one, as the example "A request that brings its own policy under the
+pack's classification id" shows; planning does not record it. `422` when a field
 fails validation, for example a `boundary` that is not one of the four. `503`
 (`planner_unavailable`) when the planner cannot be run or its answer cannot be
 read. Planning does not fail closed the way enforcement does.
@@ -2458,9 +2549,9 @@ with a strategy the Guard cannot apply, or when applying the plan to the
 records fails, the Guard fails closed: it denies the request, records the
 denial and still answers `200`.
 
-**Errors.** `409` (`conflict`) when the GMA runs strict and the request's
-classification is not the registered one. `422` when a field fails validation,
-for example a body without `request`.
+**Errors.** `409` (`conflict`) when the request's classification is not the
+registered one; the audit chain records the refusal. `422` when a field fails
+validation, for example a body without `request`.
 
 **Related.** [The GuardDecision object](#the-guarddecision-object),
 [read the audit log](#gma-get-api-v1-governance-audit),
@@ -2474,32 +2565,50 @@ GET /api/v1/governance/audit
 
 Returns the GMA's newest audit records, newest first, and whether the digest
 chain verifies. The Guard writes one record per enforcement, permitted or not,
-and one for the release Guard of each release evaluation in the round flow. The
-planner's other decisions are in the same chain, one record each:
+and one for the release Guard of each release evaluation. The planner's other
+decisions are in the same chain, one record each:
 
 | `boundary` | The decision | `request_id` | `deny` means |
 |---|---|---|---|
 | `round_plan` | Who joins a dispatched round | The round id | The quorum was not met |
 | `aggregation_readiness` | Whether the results may be combined: when an engine that collects the results itself has them, and again before they are combined | The round id | Aggregation is not permitted |
-| `release_gates` | The gates' decision, in both release flows | The candidate version | `reject` or `another_round` |
+| `release_gates` | The gates' decision | The candidate version | `reject` or `another_round` |
 | `model_lifecycle` | A model version's status: registration, a new candidate, a release evaluation, an approval | The model version | The change was refused. A `permit` can also mark a version `rejected` |
 | `round_recovery` | Whether an unfinished round is kept or closed | The round id | The round is closed |
+| `round_step` | Whether a round may take a step: dispatch, a posted result, a stored update, aggregation or a release decision. A `permit` is recorded for each posted result and each stored update; for the other steps only a refusal is, because the next decision records the step | The round id | The step was refused |
+| `policy_check` | A refused classification, on enforce or `PUT` | The request id, or the classification id | Always: only refusals are recorded |
 
 `narrow` means the round goes ahead without some sites or results. `violations`
-holds the planner's reasons. `requester_id` is `coordinator`, except on the
-record of an approval or its refusal, where it is the approver's name, or
-`unnamed approver` when the GMA names none. `input_sha256` and `outcome_sha256` are the
+holds the planner's reasons; a refusal starts with its kind, for example
+`round_id_used: ...`. `requester_id` is `coordinator`, with these exceptions:
+
+- an approval or its refusal: the approver's name, or `unnamed approver` when
+  the caller's token names nobody;
+- a posted result or a stored update: the site;
+- a release request the round does not take: the requester it names;
+- a refused classification: the requester in the request, or `operator` for a
+  `PUT`.
+
+`input_sha256` and `outcome_sha256` are the
 SHA-256 of what the planner was given and of its answer, so the same hash of a
 round's stored `plan`, `readiness` or `decision` shows whether it was edited.
 Each record is stored before the GMA acts on the answer, and when the chain
 cannot be written the GMA does not act. When the planner fails, the record is a
 `deny` with no `outcome_sha256`, and the request answers with the planner's
-error. Previews write no record: `rounds:plan`, a round's readiness and
+error. A refusal that comes from the GMA's own runtime, such as an update whose
+values the model kind refuses, is recorded too, with no hashes and no planner
+named. So are a starting model that does not match the manifest, a version name
+that already holds another model, a parameter change that cannot be measured
+for a release, and an approval that another approval overtook. A request turned
+away for its token or its format reaches no decision and has no record.
+Previews write no record: `rounds:plan`, a round's readiness and
 `restrictions:plan`. `limit` defaults to 50 and has no lower bound: `0`
 returns every record, and a negative number leaves out that many of the oldest.
 Each record names the planner that decided, and the digest covers it as on the
-[LMA's audit log](#lma-get-api-v1-governance-audit). The chain is in memory, or
-in Postgres with `GMA_AUDIT_TABLE`, and not signed.
+[LMA's audit log](#lma-get-api-v1-governance-audit), which also explains the
+signatures and what they cannot show. The GMA signs each record with
+`GMA_AUDIT_SIGNING_KEY`. The chain is in memory, or in Postgres with
+`GMA_AUDIT_TABLE`.
 
 **Errors.** `422` when `limit` is not an integer.
 
@@ -2512,9 +2621,10 @@ in Postgres with `GMA_AUDIT_TABLE`, and not signed.
 GET /api/v1/governance/audit:summary
 ```
 
-Returns whether the GMA's audit chain verifies and how many decisions it holds,
-without any record. The count covers the Guard's decisions and the planner's
-others. A study's report can show this next to
+Returns whether the GMA's audit chain verifies, how many records it holds and
+how many are signed, without any record. `signing_key_id` and `public_key` name
+the key the GMA signs with, and are `null` without `GMA_AUDIT_SIGNING_KEY`. A
+study's report can show this next to
 each site's [audit summary](#gma-get-api-v1-federation-sites-summaries). It
 calls no planner command and stores nothing.
 
@@ -2744,6 +2854,7 @@ status: complete
 code: dagents/gma/routes.py
 classes:
 - FederatedRoundController (dagents/common/application/federation.py)
+- RoundSteps (dagents/common/application/round_steps.py)
 - HttpFederationEngine (dagents/gma/adapters/http_federation_engine.py)
 - InProcessFederationEngine (dagents/common/application/federation.py)
 - InMemoryRoundRepository (dagents/common/application/federation.py)
@@ -2778,15 +2889,21 @@ produces a candidate, never a release.
 | Step | Endpoint | Planner command | What is stored |
 |---|---|---|---|
 | 1. See which sites may join | [Plan a round](#gma-post-api-v1-federation-rounds-plan) | `federation round plan` | Nothing |
-| 2. Plan again and send the job to the selected sites | [Dispatch a round](#gma-post-api-v1-federation-rounds) | `federation round plan`, and with the HTTP engine `federation aggregate readiness` | The round, with each site's answer to the offer, its result and the calls made; with the HTTP engine, also the readiness |
-| 3. A site sends a result itself (simulator, or a site outside the engine) | [Record a result](#gma-post-api-v1-federation-rounds-round-id-results) | none | The result, replacing that site's earlier one |
+| 2. Plan again and send the job to the selected sites | [Dispatch a round](#gma-post-api-v1-federation-rounds) | `federation round step`, `federation round plan`, and with the HTTP engine `federation aggregate readiness` | The round, with each site's answer to the offer, its result and the calls made; with the HTTP engine, also the readiness |
+| 3. A site sends a result itself (simulator, or a site outside the engine) | [Record a result](#gma-post-api-v1-federation-rounds-round-id-results) | `federation round step` | The result, replacing that site's earlier one |
 | 4. Check which results count | [Check readiness](#gma-get-api-v1-federation-rounds-round-id-readiness) | `federation aggregate readiness` | Nothing |
-| 5. Combine the results that count | [Aggregate](#gma-post-api-v1-federation-rounds-round-id-aggregate) | `federation aggregate readiness`; for a training round, `federation model lifecycle` | The readiness, the candidate and the status `aggregated`; a training round's candidate goes into the [model registry](#model-versions) |
+| 5. Combine the results that count | [Aggregate](#gma-post-api-v1-federation-rounds-round-id-aggregate) | `federation round step`, `federation aggregate readiness`; for a training round, `federation model lifecycle` | The readiness, the candidate and the status `aggregated`; a training round's candidate goes into the [model registry](#model-versions) |
 | 6. End a training round | [Discard](#gma-post-api-v1-federation-rounds-round-id-discard) | none | The reason; the stored updates are deleted |
-| 7. Evaluate the release | [Evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release) | `governance restrict`, `federation release evaluate`, `federation model lifecycle` | The decision, on the round and with the model version; the round is `closed` |
+| 7. Evaluate the release | [Evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release) | `federation round step`, `governance restrict`, `federation release evaluate`, `federation model lifecycle` | The decision, on the round and with the model version; the round is `closed` |
 
 The planner's rules, from `bindings/ocaml/lib/federation_compiler`:
 
+- **Steps.** A round takes a step only in the right state: one dispatch per
+  round id, no results or updates after it is finished, one aggregation, one
+  release decision. The controller asks
+  [`dagentsc federation round step`](dagentsc.md#dagentsc-federation-round-step)
+  first, records a refusal in the audit chain and answers `409`, or `403` for a
+  site the plan did not select.
 - **Eligibility.** A stored site is selected when, checked in this order, it is
   enrolled, it is invited, it has approved the round's condition, its feature
   contract version equals the round's, it has every required capability, and
@@ -2828,11 +2945,10 @@ the GMA uses `HttpFederationEngine`:
    checks its digest against the manifest's `model_artifact_digest`, and puts
    it in the job's `parameters.model`. A model that is not registered or does
    not match stops the dispatch before any site is called (`409`).
-2. It calls the LMA's [offer](#lma-post-api-v1-federation-jobs-offer). A
-   refusal becomes a `rejected` result with the site's reason.
-3. When the site accepted, it calls the LMA's
-   [execute](#lma-post-api-v1-federation-jobs-execute). While a training job
-   runs, the LMA sends its clipped update to the GMA's
+2. It calls the LMA's [run](#lma-post-api-v1-federation-jobs-run), which checks
+   the job and, when the site accepts it, runs it. A refusal becomes a
+   `rejected` result with the site's reason.
+3. While a training job runs, the LMA sends its clipped update to the GMA's
    [update store](#gma-update-store).
 4. A missing LMA, a timeout or an HTTP error becomes a `failed` result whose
    `refusal_reason` says which call failed, never a host. Each call is recorded
@@ -2942,15 +3058,13 @@ are stored, sorted by site, and the round is `collecting`.
 With the HTTP engine, as in the example "Dispatch an evaluation round to the
 stores' LMAs", each selected store's LMA is offered the job and runs it, and
 the planner calls listed with the example include the LMAs' own
-(`federation round digest` and `governance restrict`). The HTTP engine collects
+(`federation job check` and `governance restrict`). The HTTP engine collects
 every result itself, so the GMA then asks the planner for the round's
 [readiness](#the-aggregationreadiness-object) and stores it on the round: the
 answer carries it, and a caller needs no
 [readiness check](#gma-get-api-v1-federation-rounds-round-id-readiness) before
 it aggregates. If that planner call fails, the round is closed and its updates
-are deleted. The LMAs in one process that are offered the same round run the
-planner once for its digest, and each compares the job's digest with it. In "Dispatch a training
-round", store east has no LMA in the GMA's network: its offer fails, and its
+are deleted. In "Dispatch a training round", store east has no LMA in the GMA's network: its offer fails, and its
 result is `failed` with the reason.
 
 A plain GMA's simulator has no site worker attached, so each selected site gets
@@ -2968,7 +3082,7 @@ rounds ([recovery](#recovery-after-a-restart) says when the limit applies).
 
 A round id can be used once: dispatching a manifest whose `round_id` is already
 stored, or that this GMA is dispatching now, is refused with `409`, so the
-first round's results and decision stay.
+first round's results and decision stay. The audit chain records the refusal.
 When the engine fails, or the round store refuses the results it returned, the
 round is closed with `the engine failed while it dispatched the round` as
 `abandoned_reason`, and the engine deletes its updates. A store refuses a result
@@ -3032,10 +3146,13 @@ POST /api/v1/federation/rounds/{round_id}/results
 
 Stores the result in the round, replacing any earlier result from the same
 `site_id`, sorts the results by site id, sets the status to `collecting` and
-returns the round. The site must be one the plan selected, and the round must
-not be `aggregated` or `closed`. Nothing else is checked here and no planner
-command runs: a result with a wrong digest or a failed check is stored, and the
-readiness check rejects it later, as the store east example shows. This
+returns the round. The planner checks the step first
+([`dagentsc federation round step`](dagentsc.md#dagentsc-federation-round-step)):
+the site must be one the plan selected, and the round must not be `aggregated`
+or `closed`. The audit chain gets one record for each posted result, permitted
+or refused, with the site as its `requester_id`. Nothing else is checked here: a
+result with a wrong digest or a failed check is stored, and the readiness check
+rejects it later, as the store east example shows. This
 endpoint is for a GMA on the simulator, where the sites report outside the
 engine. With the HTTP engine every result comes from the site's LMA during the
 dispatch, so a posted result is refused: it could replace a site's metrics or
@@ -3191,63 +3308,85 @@ the model registry, where the metrics came from and the baseline version. The
 action is `reject` when a blocking gate does not pass, `another_round` when
 only non-blocking gates do not pass, and `release` when every gate passes. A
 gate whose metric is missing is `not_evaluated`, which counts as not passing.
-The request picks one of two flows.
 
-**The round flow** (the request names a `condition_id`). The GMA takes nothing
-it decides with from the request body, in this order:
+The GMA takes nothing it decides with from the request body. A body with
+`gates`, `candidate_metrics` or `baseline_metrics`, or any other key the
+request model does not define, is refused (`422`), and so is one without
+`release_requester` or `condition_id`. Then, in this order:
 
-1. The body must not carry `gates`, `candidate_metrics` or `baseline_metrics`,
-   and must name `release_requester` (`422` otherwise).
-2. `candidate_version` must be the candidate the round produced (`409`).
-3. The condition pack must be registered (`404`) and be the round's condition
-   (`409`).
-4. The candidate's metrics are the stored aggregate of `metrics_from_round`,
-   which must have measured this candidate (`409`). The baseline metrics are
-   the stored aggregate of `baseline_from_round`. A round that was not
-   aggregated gives no metrics, so every gate is `not_evaluated` and a blocking
-   gate rejects the candidate.
-5. A round that already holds a release decision, or is `closed`, is refused
-   (`409`) before the Guard and the planner run, so a repeated request leaves
-   no audit record.
-6. The `before_release` Guard runs with the pack's classification and approved
+1. The condition pack must be registered, and the metrics round and the
+   baseline round must exist (`404` otherwise).
+2. The planner checks the step
+   ([`dagentsc federation round step`](dagentsc.md#dagentsc-federation-round-step)):
+   the candidate is the one this round produced, the pack is the round's
+   condition, `metrics_from_round` measured this candidate, and the round holds
+   no release decision and is not `closed`. A refusal (`409`) leaves one record
+   in the audit chain, and no Guard runs.
+3. The candidate's metrics are the stored aggregate of `metrics_from_round`,
+   and the baseline metrics the stored aggregate of `baseline_from_round`. A
+   round that was not aggregated, or not named, gives no metrics, so every gate
+   that needs them is `not_evaluated` and a blocking gate rejects the candidate.
+4. The `before_release` Guard runs with the pack's classification and approved
    purposes, the requester and purpose from the request, the candidate's
    contributed examples as the cohort, and the model kind's
    `parameter_change` from `change_from_version` (default: the version the
    round started from) as the payload. The decision joins the GMA's audit
    chain.
-7. The planner evaluates the pack's `release_gates`
+5. The planner evaluates the pack's `release_gates`
    (`dagentsc federation release evaluate`), and the decision joins the audit
    chain.
-8. When the registry holds the candidate, the planner's lifecycle rule
+6. When the registry holds the candidate, the planner's lifecycle rule
    (`dagentsc federation model lifecycle`, event `release_evaluated`) keeps it a
    `candidate` when the action is `release` and the Guard permitted it, and
    otherwise makes it `rejected`. The decision is stored with the version, with
-   its `metrics_source` and the `baseline_version`: the version
-   `baseline_from_round` measured, or the version released at the time. The
-   event also carries the decision the version already holds, if any. The
-   rule's answer joins the audit chain too.
-9. The decision is saved on the round, which becomes `closed`.
+   its `metrics_source`, the `baseline_version` (the version
+   `baseline_from_round` measured, or the version released at the time) and the
+   `requester_id`, which an [approval](#gma-post-api-v1-model-versions-version-approve)
+   compares with the approver. The event also carries the decision the version
+   already holds, if any. The rule's answer joins the audit chain too.
+7. The decision is saved on the round, which becomes `closed`.
 
-**A retry after a failed round write.** When step 9 fails, for example on a
+```mermaid
+sequenceDiagram
+    participant Operator as Study operator
+    participant GMA
+    participant Planner as dagentsc
+    participant Audit as Audit chain
+    Operator->>GMA: POST evaluate-release: candidate, condition, rounds to read, requester
+    GMA->>Planner: federation round step, decide_release
+    opt the planner refuses the step
+        GMA->>Audit: append the refusal
+        GMA-->>Operator: 409
+    end
+    GMA->>GMA: read the metrics from the stored rounds
+    GMA->>Planner: governance restrict, before_release
+    GMA->>Audit: append the Guard's decision
+    GMA->>Planner: federation release evaluate, the pack's gates
+    GMA->>Audit: append the gates' decision
+    GMA->>Planner: federation model lifecycle, release_evaluated
+    GMA->>Audit: append the status decision
+    GMA-->>Operator: the decision, the Guard's answer, the candidate's status
+```
+
+**A retry after a failed round write.** When step 7 fails, for example on a
 store error (`503`), the version holds the decision and the round does not. A
 retry of the same request runs the Guard again with the same request id, so
 the Guard gives the same answer, and the audit chain gains the retry's three
 records: the Guard, the gates and the lifecycle rule. The
 planner compares the decision it computes again with the one the version
 holds. The same decision for the same round changes nothing on the version,
-and step 9 saves it on the round. This holds for a `release` and for a
+and step 7 saves it on the round. This holds for a `release` and for a
 `reject`, so a rejected candidate is not refused as `not_candidate` on the
-retry. A decision that differs in any recorded field (the action, the Guard's
+retry. A decision that differs in any compared field (the action, the Guard's
 verdict, `baseline_version`, `metrics_source` or a gate result) is refused
 with `409` and `refusal: decision_differs`, for example when another version
 was released between the two requests. The round then stays undecided, and a
 new training round gives a new candidate.
 
-`metrics_source` is `rounds` only on a GMA with the HTTP engine, which takes
-every result from the sites' LMAs and refuses posted results. On the
-simulator every result was posted by a caller, so the round flow records
-`metrics_source: request`, and an approval is refused
-(`metrics_not_from_rounds`).
+`metrics_source` is `rounds` only on a GMA whose engine takes every result from
+the sites' LMAs and refuses posted results. On the simulator every result was
+posted by a caller, so the decision holds `metrics_source: request`, and an
+approval is refused (`metrics_not_from_rounds`).
 
 The example "Evaluate the candidate's release from the study's own rounds"
 reads the metrics from round returns-validate-1 and the baseline from round
@@ -3259,28 +3398,19 @@ no longer a candidate, and holds no decision for this round, is refused with
 anything, and only the audit records of the Guard, the gates and the refusal
 stay.
 
-**The bare flow** (no `condition_id`). The planner evaluates the `gates` in the
-body against the `candidate_metrics` and `baseline_metrics` in the body, as the
-GMA did before the round flow existed. No Guard runs, and the model registry
-does not change, so metrics a caller sends can never lead to an approval:
-`metrics_source` is `request`. A blocking gate on a missing metric rejects the
-candidate, as the example "A blocking gate on a metric the candidate does not
-report" shows. With no gates the action is `release`, so always send the gates.
-When the round stored a candidate, `candidate_version` must be that candidate.
-
-Either way `rollback_version` defaults to the manifest's `model_version`. A
-round takes one release decision in either flow: a second evaluation answers
-`409` and the first decision stays, as the example "Evaluate round 1 a second
-time" shows.
+`rollback_version` defaults to the manifest's `model_version`. A round takes one
+release decision: a second evaluation answers `409` and the first decision
+stays, as the example "Evaluate the same round a second time" shows.
 
 **Errors.** `404` with `unknown round: <round_id>` when no round has the id,
 and `404` (`not_found`) for an unknown condition pack, metrics round or
 baseline round. `409` (`conflict`) as listed above; a refusal by the lifecycle
-rule adds `refusal` (`not_candidate` or `decision_differs`). `422` when a field
-fails validation, for example a body without `candidate_version`; this answer
-has no `code` and its `detail` lists each field, as the example "A body that
-does not match the request model" shows. `422` (`invalid_request`) for a round
-flow with gates or metrics in the body or without `release_requester`. `503`
+rule adds `refusal` (`not_candidate` or `decision_differs`). `409` too when the
+change from `change_from_version` cannot be measured, because that version is
+not registered or is another kind of model. `422` when the body does not match
+the request model; this answer has no `code` and its `detail` lists each field,
+as the examples "A request without a release requester" and "Metrics in the
+body are refused" show. `503`
 (`planner_unavailable`) when the planner cannot be run or its answer cannot be
 read. `503` (`store_unavailable` or `store_not_set_up`) when the model store
 or the round store does not answer; retry the same request, as described
@@ -3300,6 +3430,7 @@ service: gma
 status: complete
 code: dagents/gma/routes.py
 classes:
+- UpdateIntake (dagents/gma/application/update_intake.py)
 - UpdateStore (dagents/gma/infrastructure/update_store.py)
 - InMemoryUpdateStore (dagents/gma/infrastructure/update_store.py)
 - PostgresUpdateStore (dagents/gma/infrastructure/postgres_rounds.py)
@@ -3310,6 +3441,8 @@ endpoints:
 ```
 
 Where a site's LMA puts its clipped model update while it runs a training job.
+The Flower engine puts the updates it receives through the same `UpdateIntake`,
+so they get the same checks and the same audit records.
 The store is write-only: no route reads an update back, and a
 [SiteResult](#the-siteresult-object) never carries one. The HTTP engine reads
 the updates when it [aggregates](#gma-post-api-v1-federation-rounds-round-id-aggregate)
@@ -3339,8 +3472,10 @@ PUT /api/v1/federation/rounds/{round_id}/updates/{site_id}
 Stores one site's update for a training round and returns the store's digest
 of it. The LMA calls it with the GMA `site` token bound to that site, while it
 runs its job, and compares the digest with its own; a different digest refuses
-the job at the site. The store checks the upload against the round as the GMA
-stored it:
+the job at the site. `UpdateIntake` checks the upload against the round as the
+GMA stored it. The GMA's runtime computes the facts, such as whether the model
+kind accepts the values, and the planner decides the step
+([`dagentsc federation round step`](dagentsc.md#dagentsc-federation-round-step)):
 
 | Check | When it fails |
 |---|---|
@@ -3353,7 +3488,9 @@ stored it:
 | The model kind of the round's starting model accepts the update: the parameter names it expects, each a finite number | `409` |
 
 The digest comes from the model kind's `update_digest`. Aggregation computes
-it again, so a stored update that changed is refused. No planner command runs.
+it again, so a stored update that changed is refused. The audit chain gets one
+record for each upload to a stored round: a permit, written before the update is
+stored, or the refusal. The record names the site and never holds the update.
 In the example "Store an update, as a store's LMA does during its job", store
 east's job failed during the dispatch, so the example stores its update by hand.
 
@@ -3402,7 +3539,7 @@ rule, [`dagentsc federation model lifecycle`](dagentsc.md#dagentsc-federation-mo
 |---|---|---|
 | `registered` | [Register a version](#gma-put-api-v1-model-versions-version) | `released` only when asked for and when no version is released; otherwise `candidate` |
 | `aggregated` | [Aggregate a training round](#gma-post-api-v1-federation-rounds-round-id-aggregate) | The new version is a `candidate`; its parent becomes `superseded` when the parent was a candidate |
-| `release_evaluated` | [Evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release), round flow | Stays a `candidate` when the gates decided `release` and the Guard permitted it; otherwise `rejected` |
+| `release_evaluated` | [Evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release) | Stays a `candidate` when the gates decided `release` and the Guard permitted it; otherwise `rejected` |
 | `approval_requested` | [Approve](#gma-post-api-v1-model-versions-version-approve) | The version becomes `released` and the released version `superseded` |
 
 The registry is `InMemoryModelStore`, or `PostgresModelStore` with
@@ -3515,10 +3652,10 @@ a key the body does not define or a field of the wrong type.
 POST /api/v1/model-versions/{version}:approve
 ```
 
-Releases a candidate, as the person who approves releases. On a GMA with
-`GMA_APPROVER_TOKENS`, the caller sends an approver's token, and the study
-operator's `admin` token answers `403`. The planner's lifecycle rule checks the version's stored release decision, in this order,
-and refuses with the first that fails:
+Releases a candidate, as the person who approves releases. The caller sends an
+approver's token from `GMA_APPROVER_TOKENS`. The planner's lifecycle rule
+checks the approval against the version's stored release decision, in this
+order, and refuses with the first that fails:
 
 | Check | `refusal` |
 |---|---|
@@ -3527,22 +3664,31 @@ and refuses with the first that fails:
 | The release Guard permitted it | `guard_denied` |
 | Its metrics came from the study's rounds, not from a request | `metrics_not_from_rounds` |
 | The version is a candidate | `not_candidate` |
+| The caller's token names the approver; the study operator's `admin` token names nobody | `approver_not_named` |
+| The stored decision says who asked for the release | `requester_not_recorded` |
+| The approver is not that person; the names are compared without case and surrounding spaces | `approver_is_requester` |
 | The version released now is the one the gates compared it with | `baseline_changed` |
 
 When every check passes, the version becomes `released` and the version
 released before becomes `superseded`, in one step of the store, and the answer
 names both. The same step stores who approved and when, as `approval` in the
 version's [release decision](#the-modelreleasedecision-object). The name is the
-one `GMA_APPROVER_TOKENS` gives the token. Without that setting, the `admin`
-token approves (any caller, without tokens) and `approved_by` is null. The
-planner's answer goes into the audit chain under the same name, a refusal
-included. The GMA does not check whether the approver also asked for the
-release. Sites read the new version at
+one `GMA_APPROVER_TOKENS` gives the token. The planner's answer goes into the
+audit chain under the same name, a refusal included.
+
+Without `GMA_APPROVER_TOKENS`, every approval is refused
+(`approver_not_named`). With `GMA_ALLOW_UNNAMED_APPROVER=1`, for experiments,
+the `admin` token approves (any caller, without tokens), the three checks on
+names do not run, `approved_by` is null and the audit record says
+`unnamed approver`.
+
+The approver's name comes from a token. The requester's name is the
+`requester_id` the release evaluation was sent, so the check holds only when the
+study operator names the requester correctly. Sites read the new version at
 [`GET /api/v1/model-versions:released`](#gma-get-api-v1-model-versions-released).
 Nothing is deployed.
 
-**Errors.** `401` and `403` for tokens: it needs an `approver` token, or the
-`admin` token when no approver is named. `404` (`not_found`) when no version
+**Errors.** `401` and `403` for tokens: a site's token cannot call it. `404` (`not_found`) when no version
 has this name. `409` (`conflict`) with `refusal` when the lifecycle rule
 refuses, as the examples
 show, and also when another approval changed the release meanwhile. `503`
@@ -3578,7 +3724,7 @@ Returns what the registered extensions contribute: the extensions, feature
 contracts, data classifications, condition packs, pipeline steps, model
 adapters, model kinds and site sources. It reads memory only. The GMA registers
 no extension on its own, so a plain GMA returns empty lists, as in the example.
-The release evaluation's round flow reads a condition pack's release gates,
+The release evaluation reads a condition pack's release gates,
 classification and approved purposes, and the model registry and the HTTP
 engine use the model kinds.
 
@@ -3736,8 +3882,10 @@ example: lma register-classification /response/body
 
 A classification is policy, kept as data: changing a field's sensitivity
 changes what the Guard returns without a code change. Every governance request
-carries one in full, in `classification`; an LMA started for a site, and a GMA
-with condition packs, refuse one that differs from the registered one. An
+carries one in full, in `classification`; the agents refuse one that is not
+registered or differs from the registered one, unless they were started for
+experiments with `LMA_ALLOW_INLINE_CLASSIFICATIONS` or
+`GMA_ALLOW_INLINE_CLASSIFICATIONS`. An
 application contributes its classifications through an extension, or registers
 them at runtime with `PUT /api/v1/governance/classifications/{classification_id}`,
 which cannot replace an extension's.
@@ -3791,15 +3939,18 @@ example: lma audit-log /response/body/records/1
 ```
 
 One entry in an agent's audit log. The Guard writes one for every enforcement,
-permitted or denied, and a GMA also writes one for each of the
-[planner's other decisions](#gma-get-api-v1-governance-audit), which have no
-`granularity` or `filtering_score`. The example is the record of the clipped model update: it shows the
+permitted or denied. An LMA also writes one for each
+[policy or job it refuses](#lma-get-api-v1-governance-audit), and a GMA one for
+each of the [planner's other decisions](#gma-get-api-v1-governance-audit). Those
+have no `granularity` or `filtering_score`. The example is the record of the clipped model update: it shows the
 norm before (1.56) and after (1.0) clipping. Records are listed by
 [read the audit log](#lma-get-api-v1-governance-audit).
 
 `planner_version` and `planner_sha256` name the planner. The example holds the
 hash of the planner it was captured with; yours differs for every build of the
 planner, so the example check does not compare these two fields.
+`signing_key_id` and `signature` are `null` here because the example's LMA has
+no signing key, and `noise_key_id` is set only when the Guard added noise.
 
 ### The GuardEnforcementRequest object
 
@@ -4059,26 +4210,28 @@ round holds metrics only.
 ```api-object
 class: dagents.common.domain.federation.ReleaseGate
 service: gma
-example: gma evaluate-release /request/json/gates/1
+example: healthcare-demo-backend conditions /response/body/implemented/0/release_gates/1
 ```
 
-A caller sends gates in the `gates` of a
-[release evaluation](#gma-post-api-v1-federation-rounds-round-id-evaluate-release).
-An application usually ships its gates in a condition pack. The example is not
-blocking: if recall does not beat the baseline by 0.02, the planner asks for
-another round instead of rejecting the candidate.
+An application ships its gates in a condition pack, and the
+[release evaluation](#gma-post-api-v1-federation-rounds-round-id-evaluate-release)
+reads them from there. A request cannot bring its own. The example is a gate of
+the healthcare demo. It is blocking: if the metric does not beat the baseline
+by 0.02, the candidate is rejected. A gate that is not blocking asks for
+another round instead.
 
 ### The GateResult object
 
 ```api-object
 class: dagents.common.domain.federation.GateResult
 service: gma
-example: gma evaluate-release-missing-metric /response/body/decision/gate_results/2
+example: gma evaluate-release-round-flow /response/body/decision/gate_results/0
 ```
 
 A [ReleaseDecision](#the-releasedecision-object) holds one per gate, in the
-order of the request. The example is a gate on a metric the candidate does not report: it is not
-evaluated, and because it is blocking, the candidate is rejected.
+order of the condition pack's gates. The example is a gate that passed. A gate
+on a metric the candidate does not report is `not_evaluated`, and when it is
+blocking, the candidate is rejected.
 
 ### The ReleaseDecision object
 
@@ -4118,12 +4271,11 @@ example: gma evaluate-release-round-flow /request/json
 ```
 
 What [evaluate the release gates](#gma-post-api-v1-federation-rounds-round-id-evaluate-release)
-takes. In the round flow, as in the example, it names the condition pack, the
-round that measured the candidate, the round that measured the baseline and the
-release requester; the gates and the metrics come from the GMA's own records.
-In the bare flow it carries the gates, the candidate's metrics and, for a gate
-that asks for an improvement, the current model's metrics. Either way a gate
-whose metric is missing blocks the release.
+takes. It names the candidate, the condition pack, the round that measured the
+candidate, the round that measured the baseline and the release requester. The
+gates come from the condition pack and the metrics from the GMA's own rounds;
+a body that carries its own is refused. A gate whose metric is missing blocks
+the release.
 
 ### The SiteInfo object
 
@@ -4393,7 +4545,8 @@ whether the release Guard permitted it, each gate's result, the round, the
 baseline version and where the metrics came from. [Approval](#gma-post-api-v1-model-versions-version-approve)
 reads it, and refuses a version whose decision is missing, is not `release`,
 was denied by the Guard, took its metrics from a request, or was compared with
-a version that is no longer released. `approval` is null until an approval
+a version that is no longer released. `requester_id` is who asked for the
+release; the approver must be someone else. `approval` is null until an approval
 releases the version.
 
 ### The ReleaseApproval object
@@ -4417,7 +4570,7 @@ example: gma evaluate-release-round-flow /response/body
 
 What [evaluate the release](#gma-post-api-v1-federation-rounds-round-id-evaluate-release)
 returns: the planner's [decision](#the-releasedecision-object), the release
-Guard's decision (null in the bare flow), the candidate's status in the
+Guard's decision, the candidate's status in the
 registry after the evaluation, where the metrics came from (`rounds` or
 `request`) and the baseline version.
 
@@ -4429,7 +4582,7 @@ service: gma
 example: gma evaluate-release-round-flow /response/body/guard
 ```
 
-The release Guard's decision in a round-flow release evaluation: whether it
+The release Guard's decision in a release evaluation: whether it
 permitted the release, its plan, the id of its record in the GMA's audit chain
 and its message. In the example the release committee is trusted, and the
 plan narrows the model update with `clip_contribution:1`.

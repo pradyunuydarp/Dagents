@@ -1,0 +1,9 @@
+{
+  "classification_id": "patients",
+  "field_sensitivity": {
+    "diagnosis": "high",
+    "age_band": "medium",
+    "region": "low"
+  },
+  "minimum_cohort": 20
+}

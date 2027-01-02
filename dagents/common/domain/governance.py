@@ -196,7 +196,8 @@ class RestrictionRequest(DagentsModel):
     )
     requester: Requester = Field(description="Who is asking. The planner computes the requester's trust from it.")
     classification: DataClassification = Field(
-        description="The classification to plan against, sent in full. It is not looked up by its id."
+        description="The classification to plan against, sent in full. It must equal the one registered under its id, or the "
+        "agent answers 409, unless its settings allow an inline classification."
     )
     requested_fields: list[str] = Field(
         default_factory=list,
@@ -392,7 +393,8 @@ class AuditRecord(DagentsModel):
     requester_id: str = Field(
         description=(
             "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the "
-            "name the approver's token was granted under, or `unnamed approver` when the token has no name."
+            "name the approver's token was granted under, or `unnamed approver` when the token has no name. For a posted "
+            "result or a stored update, the site."
         )
     )
     decision: PlanDecision = Field(

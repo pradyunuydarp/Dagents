@@ -53,14 +53,14 @@
           "source": "docs/presentation/survey/dagents-survey-and-design.pptx",
           "previewSlide": 12,
           "facts": {
-            "updated": "2026-12-29",
-            "bytes": 224578,
-            "sha256": "844e3f09fac8d621e0252be3ee036ca693f90d650f926f69b0b12c552e9a082c",
+            "updated": "2027-01-02",
+            "bytes": 224660,
+            "sha256": "f5cc012eac3631fbd89f5798d74f119a3600fa708299e1d0bb485f6fab2064eb",
             "slides": 44,
             "pdf": {
               "path": "docs/presentation/exports/survey-deck.pdf",
-              "bytes": 491006,
-              "sha256": "062471555ad6be5a7ba717c2573661babfa28013a14075ccc708c1bab6f96542",
+              "bytes": 491869,
+              "sha256": "972f48e5a34491db158729e3e337ea0b26210a512c9f78f07a40aa1df0073a47",
               "pages": 44,
               "settings": "319627d34f00b00b"
             },
@@ -83,9 +83,9 @@
           "note": "A draft. The venue is still to be decided.",
           "source": "docs/reports/dagents_survey_paper.pdf",
           "facts": {
-            "updated": "2026-12-29",
-            "bytes": 785178,
-            "sha256": "2fd676dd10d831b3e7daca8517e3f25434323bfa1d675ff7f7f2c7df9c554a3a",
+            "updated": "2027-01-02",
+            "bytes": 785084,
+            "sha256": "5354b21e3d7da0c2b2b601c541a571ebe0a65f0753921dd3ee9e5f7c3477dc5a",
             "pages": 34
           }
         }

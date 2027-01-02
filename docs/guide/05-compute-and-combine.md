@@ -221,18 +221,20 @@ version changes, and checks the version at most once every 30 seconds
 | Endpoint (`/api/v1` form) | Token scope | What it answers |
 |---|---|---|
 | `GET /site` | `site`, `coordinator` | The site, its condition, its classification, its label field, its record count, and its source by kind and location, never a host or a connection string |
-| `GET /site/summary` | `site`, `coordinator` | The record count, the labelled count, and the label rate only when the site's planner permits it |
+| `GET /site/summary` | `site`, `coordinator` | The record count, the labelled count, and the label rate only when the site's Guard permits it |
 | `GET /site/profile` | `site` | The running profile. It holds single records' minimums and maximums, so only the site may read it |
 | `POST /site/source:refresh` | `site` | The record count and source version after the LMA asked the source again. Call it after a write |
 | `GET /site/model`, `POST /site/model:evaluate` | `site` | The released model, read from the GMA and checked by its model kind; its metrics on the site's labelled records |
-| `POST /governance/restrictions:probe`, `GET /governance/audit:summary` | `site`; the summary also `coordinator` | What the Guard would release, never the rows (Step 4); the audit chain's state and length |
+| `POST /governance/restrictions:probe`, `GET /governance/audit:summary` | `site`; the summary also `coordinator` | What the Guard would release, never the rows (Step 4); the audit chain's state, its length, and how many records are signed |
 | `GET /federation/registration`, `POST /federation/jobs:offer`, `POST /federation/jobs:execute`, `POST /federation/jobs:run` | `coordinator` | The site's enrolment and its part of a round (Step 6) |
 | `GET /federation/jobs` | `site` | The site's job log: each job it refused or ran, newest first |
 
-The label rate in the summary is decided like any other table request. The LMA
-asks its planner about a `before_send` request for the label field at
-`table` granularity, with the labelled count as the cohort, and records
-nothing. `label_rate_status` says what happened:
+The label rate in the summary is decided like any other table request. The
+LMA's Guard decides a `before_send` request for the label field at `table`
+granularity, with the labelled count as the cohort, and its decision joins the
+audit chain before the rate is reported. The LMA keeps the answer for each
+count, so reading the summary again adds no record. `label_rate_status` says
+what happened:
 
 | `label_rate_status` | `label_rate` |
 |---|---|
@@ -240,7 +242,7 @@ nothing. `label_rate_status` says what happened:
 | `no_labels` | Null: no record has a label, or the condition pack names no label field |
 | `below_minimum_cohort` | Null: the planner denied the request because the labelled count is below the classification's minimum cohort; `planner_reason` says so |
 | `denied` | Null: the planner denied the request for another reason; `planner_reason` says why |
-| `withheld` | Null: the planner could not be run, so the rate does not leave |
+| `withheld` | Null: the planner could not be run, or the decision could not be recorded, so the rate does not leave. The next read asks again |
 
 The GMA combines what each site reports with
 `GET /api/v1/federation/sites/summaries?include=audit`. It calls every LMA it

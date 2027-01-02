@@ -315,6 +315,10 @@ network mode and Compose).
 is not a calibrated differential-privacy mechanism, because that needs a
 privacy accountant. The strategy name can still suggest more than it does.
 
+**Status.** Open. The noise now comes from a secret key
+(`dagents/common/application/noise.py`), so a requester cannot compute it. There
+is still no accountant and no budget.
+
 **Work.**
 
 - Use an existing accounting library instead of writing one. Record the
@@ -382,6 +386,11 @@ credential for site A cannot submit a result for site B.
 **Finding.** `TODO.md` lists signing manifests and moving the audit log to
 append-only storage. The round digest detects drift but proves no origin. The
 audit chain shows tampering in a test but does not prevent it.
+
+**Status.** Partly done. An agent can sign each audit record with an Ed25519 key
+of its own (`LMA_AUDIT_SIGNING_KEY`, `GMA_AUDIT_SIGNING_KEY`), and each audit
+summary carries the public key. Round manifests are not signed, and nothing
+publishes a chain's head digest yet.
 
 **Work.**
 

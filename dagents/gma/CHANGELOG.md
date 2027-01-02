@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- **Changed: a request must carry a registered classification.** A Guard request
+  whose classification is not registered, or differs from the registered one,
+  answers `409` on every GMA. Before, a GMA without condition packs used what
+  the request sent. `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` brings that back for
+  local experiments.
+- **Changed: an approval needs a named approver who did not ask for the
+  release.** The planner refuses it with `approver_not_named`,
+  `requester_not_recorded` or `approver_is_requester` (`409`). The release
+  decision holds the new `requester_id`. A candidate evaluated by an earlier
+  version has none, so evaluate a new candidate. Without `GMA_APPROVER_TOKENS`
+  nobody can approve. `GMA_ALLOW_UNNAMED_APPROVER=1` lets the admin token
+  approve without a name, for local experiments.
+- **Removed: gates and metrics in a release request.** `:evaluate-release`
+  always reads the gates from the condition pack and the metrics from the GMA's
+  rounds, and always runs the release Guard. `condition_id` and
+  `release_requester` are required, and `gates`, `candidate_metrics` or
+  `baseline_metrics` in the body answers `422`. `InvalidReleaseRequest` is gone.
+- Every refusal of a job, a round step, a policy or a release is recorded in the
+  audit chain before the caller gets the error, also when a check in the GMA
+  refuses it and not the planner. `boundary` takes the new values `policy_check` and
+  `round_step`. Each posted result and each stored update adds a record.
+- The planner decides each step of a round (`dagentsc federation round step`)
+  and whether a classification may be used (`dagentsc governance policy`). The
+  controller holds no such rule of its own (`RoundSteps`).
+- The upload route and the Flower engine store updates through one class,
+  `UpdateIntake` (`application/update_intake.py`). `FederationEngine` takes the
+  optional member `use_rounds(controller)`.
+- The Guard's noise comes from a secret key (`GMA_NOISE_SECRET`), not from a
+  seed a caller can compute. Without the setting, the GMA makes a new key each
+  time it starts. `AuditRecord.noise_key_id` names the key.
+- Audit records can be signed with Ed25519: `GMA_AUDIT_SIGNING_KEY`, and
+  `GMA_AUDIT_VERIFY_KEYS` for earlier keys. Each signed record has
+  `signing_key_id` and `signature`, and the audit summary has `signed_count`,
+  `signing_key_id` and `public_key`. It needs the new `signing` extra. Records
+  stored before still verify, and no migration is needed.
 - Rounds can run over Flower. `FlowerFederationEngine`
   (`adapters/flower_federation_engine.py`) sends each selected site's job as a
   Flower message and checks the answer, and `discover_sites` asks the connected
@@ -16,12 +51,8 @@
   token, never from the request. The version's release decision holds the new
   `approval` (`approved_by`, `approved_at`), stored in the same step as the
   status change, and the audit record of the approval, or of its refusal,
-  carries the name as `requester_id`. With the setting, the admin token can no
-  longer approve (`403` `forbidden`). Without it nothing changes for callers:
-  the admin token approves, `approved_by` is null and the record says
-  `unnamed approver`, where it said `coordinator` before. A decision stored
-  before this change reads with `approval: null`. No migration is needed. A
-  `ModelStore` of your own takes the new argument
+  carries the name as `requester_id`. A decision stored before this change
+  reads with `approval: null`. No migration is needed. A `ModelStore` of your own takes the new argument
   `apply(..., approval=(version, approved_by))`.
 - The coordinator's audit chain holds the planner's decisions about rounds and
   model versions, not only its Guard's. `DecisionLog`

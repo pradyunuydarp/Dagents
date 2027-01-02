@@ -5,7 +5,7 @@ Nothing here reads the environment when the module is imported.
 several LMAs with different settings (one per site), and tests can build
 settings without touching the environment.
 
-An LMA without ``LMA_SITE_ID`` behaves as before sites existed: it serves the
+An LMA without ``LMA_SITE_ID`` is a generic LMA: it serves the
 generic profiling, model, source and governance routes, and its site and
 federation job routes answer 404. With ``LMA_SITE_ID`` and
 ``LMA_CONDITION_ID`` it serves one site: it reads that site's records through

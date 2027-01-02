@@ -3240,7 +3240,7 @@
     {
       "id": "audit-summary",
       "endpoint": "GET /api/v1/governance/audit:summary",
-      "title": "The GMA's audit chain: the release Guard's decision",
+      "title": "The GMA's audit chain: its state and length",
       "app": "study",
       "request": {
         "path": "/api/v1/governance/audit:summary",

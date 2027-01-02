@@ -283,6 +283,16 @@ class ReleaseEvaluationTests(unittest.TestCase):
         self.assertIn(THRESHOLD_VERSION, response.json()["detail"])
         self.assertIsNone(self.gma.get_model_version(self.pilot.candidate_version).release_decision)
 
+    def test_a_change_that_cannot_be_measured_is_refused_and_logged(self) -> None:
+        response = self.raw_evaluate(
+            self.pilot.last_training_id,
+            round_flow(self.pilot, change_from_version=THRESHOLD_VERSION).model_dump(mode="json"),
+        )
+        self.assertLess(response.status_code, 500)
+        record = self.study.state.governance.guard.audit.list_recent(1)[0]
+        self.assertEqual(("deny", COMMITTEE.requester_id), (record.decision, record.requester_id))
+        self.assertIn("cannot be measured", record.violations[0])
+
     def test_the_baseline_version_is_the_version_the_baseline_round_measured(self) -> None:
         # Both pilots measured the rule as their baseline. The first candidate
         # is released before the second one is evaluated, so the second one's

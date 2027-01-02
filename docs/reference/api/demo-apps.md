@@ -132,8 +132,8 @@ flowchart TB
     GMA -->|"job runs"| LMA
     LMA -->|"clipped update"| GMA
     GMA --> Registry[("coordinator store: model registry, audit chain")]
-    LMA -->|"governance restrict, federation round digest"| Planner["dagentsc"]
-    GMA -->|"round plan, aggregate readiness, release evaluate, model lifecycle"| Planner
+    LMA -->|"governance policy and restrict, federation job check"| Planner["dagentsc"]
+    GMA -->|"round step, round plan, aggregate readiness, release evaluate, model lifecycle"| Planner
 ```
 
 ### Which agent calls each endpoint makes
@@ -173,7 +173,17 @@ that needs them) and logs none. Over the network, the addresses and
 tokens come from the environment: `HEALTHCARE_DEMO_GMA_URL` and
 `HEALTHCARE_DEMO_GMA_TOKEN`, and `HEALTHCARE_DEMO_LMA_<SITE>_URL` and
 `HEALTHCARE_DEMO_LMA_<SITE>_TOKEN` for each hospital, where `<SITE>` is the
-site id in upper case with `_` for `-` (`UK_134`). An agent's server error
+site id in upper case with `_` for `-` (`UK_134`).
+
+**Signed audit records.** Each agent signs its audit records and keeps a secret
+key for its Guard's noise. Both keys are derived from
+`HEALTHCARE_DEMO_AGENT_SECRET`, different for each agent. Without it, in-process
+agents that keep their chains in memory use a new secret for each run, and
+in-process agents with a database do not sign, which the log says. What a
+signature proves is in
+[Read the audit log](agents.md#lma-get-api-v1-governance-audit).
+
+**Errors from the agents.** An agent's server error
 (`5xx`), or an error the route does not expect, reaches the browser as the
 app's own message, never the agent's: `503` for a planner, store or agent that
 is not available, and `500` for anything else. Two refusals keep the GMA's
@@ -234,10 +244,10 @@ GET /api/v1/overview
 Returns everything the coordinator's page shows about the study, built from
 what each hospital reports through the GMA. The app asks the GMA for the site
 summaries. The GMA asks each hospital's LMA for its summary, and each LMA asks
-its planner whether its outcome rate may leave the hospital
+its Guard whether its outcome rate may leave the hospital
 (`dagentsc governance restrict`, a `before_send` table request at the number of
-labelled records). That question only plans: it writes no audit record, and
-the LMA keeps the answer per labelled count. Each hospital's entered count
+labelled records). The decision joins the hospital's audit chain, once per
+labelled count, and the LMA keeps the answer until the count changes. Each hospital's entered count
 comes from its store, counted by the app at the hospital. The model in use
 comes from the GMA's model registry. Nothing is stored, apart from the model
 versions a first request registers.
@@ -495,7 +505,7 @@ says why:
 | `withheld` | The planner could not be run, so the Guard withholds the rate |
 
 The question is `dagentsc governance restrict`, which each LMA asks once per
-labelled count and does not write to the audit chain. The example ran after
+labelled count and records in the hospital's audit chain. The example ran after
 [the overview](#healthcare-demo-backend-get-api-v1-overview) had asked it for
 the same counts, so the example itself ran no planner command. The answer is a
 JSON list, so it carries no `framework_calls`.
@@ -581,13 +591,14 @@ GET /api/v1/hospitals/{site_id}/audit
 ```
 
 Returns the hospital's Guard decisions, newest first, `limit` of them (default
-50), and `chain_intact`: whether every record's `previous_digest` equals the
-digest of the record before it. The app reads them from the hospital's LMA
+50), and `chain_intact`: whether every record's hash and signature verify and
+each record follows the one before it. The app reads them from the hospital's LMA
 (`GET /api/v1/governance/audit`). The LMA writes a record for every Guard
 decision at the hospital: each [Guard probe](#healthcare-demo-backend-post-api-v1-governance-probe),
 and three per round job in a pilot (`before_train`, `before_read`,
-`before_send`), so one pilot adds 24 records per hospital. Planning questions,
-such as the outcome-rate check, write nothing. Reading the chain stores
+`before_send`), so one pilot adds 24 records per hospital. The outcome-rate
+check adds one for each labelled count, and a job the LMA refuses adds one.
+Reading the chain stores
 nothing.
 
 **Errors.** `404` when no hospital has this id. `422` when `limit` is outside 1
@@ -1012,12 +1023,13 @@ The rounds, in order:
 | candidate validation | Measures the final version | Averages the metrics |
 | release | | Runs the release Guard (`before_release`), the planner's release gates and its model lifecycle rule |
 
-Before it accepts a job, each LMA checks the round: the round digest
-(`dagentsc federation round digest`), the model version from the GMA, that its
-parameters match the digest the manifest names, and that the code digest is
-the code its model kind runs. Each job passes the hospital's Guard three times
+Before it accepts a job, and again before it runs it, each LMA's planner checks
+it (`dagentsc federation job check`): the round digest, the model version from
+the GMA, that its parameters match the digest the manifest names, and that the
+code digest is the code its model kind runs. Each job passes the hospital's Guard three times
 (`before_train`, `before_read`, `before_send`), so a pilot adds 24 records to
-each hospital's audit chain. It adds 31 to the GMA's: 8 round plans, 15
+each hospital's audit chain. It adds 46 to the GMA's: 8 round plans, 15
+stored updates (three hospitals in five training rounds), 15
 readiness checks (two for each round that is aggregated, one for the analytics
 round), 5 new candidates, and the release's Guard, gates and lifecycle verdict.
 The first pilot also finds the 2 records of the models the app registers.
@@ -1065,21 +1077,22 @@ sequenceDiagram
     GMA->>LMA: GET /api/v1/federation/registration
     loop analytics, evaluation, 5 training rounds, candidate validation
         App->>GMA: POST /api/v1/federation/rounds with the manifest
-        GMA->>Planner: federation round plan
+        GMA->>Planner: federation round step, then round plan
         GMA->>LMA: POST /api/v1/federation/jobs:run
-        LMA->>Planner: federation round digest, Guard before_train
-        LMA->>Planner: when it accepts: Guard before_read, then before_send
+        LMA->>Planner: federation job check, Guard before_train
+        LMA->>Planner: when it accepts: job check again, Guard before_read, then before_send
         LMA->>GMA: training only: PUT the clipped update
+        GMA->>Planner: training only: federation round step, store_update
         LMA-->>GMA: result: metrics, counts, update norm and digest
         GMA->>Planner: federation aggregate readiness
         GMA-->>App: the round with its results, acceptances, dispatch rows and readiness
         App->>GMA: POST aggregate, when the planner permits it
-        GMA->>Planner: federation aggregate readiness, again
+        GMA->>Planner: federation round step, and aggregate readiness again
         GMA->>GMA: training only: combine with the app's model kind, store a candidate, delete the updates
         App->>GMA: training only, when not aggregated: POST discard
     end
     App->>GMA: POST evaluate-release on the last training round
-    GMA->>Planner: release Guard, federation release evaluate, federation model lifecycle
+    GMA->>Planner: federation round step, release Guard, federation release evaluate, federation model lifecycle
     App->>GMA: GET site summaries with audit, GET audit summary
     App->>App: store the pilot report
     App-->>Client: 200 with the report and framework_calls
@@ -1094,8 +1107,9 @@ POST /api/v1/pilot:run
 Runs every round above and returns the evidence. The pilot id is
 `<round_prefix>-<UTC timestamp>-<6 random hex characters>`, so two pilots never
 share a round id, and every round id starts with it. The app runs no planner
-command itself. The agents run `federation round digest`,
-`federation round plan`, `governance restrict`,
+command itself. The agents run `federation round step`,
+`federation round plan`, `federation job check`, `governance policy`,
+`governance restrict`,
 `federation aggregate readiness`, `federation release evaluate` and
 `federation model lifecycle`.
 
@@ -1103,7 +1117,7 @@ It stores:
 
 - at the GMA: one candidate model version per training round, each round's
   starting version marked `superseded`, the release decision with the final
-  candidate, and 31 records in the GMA's audit chain;
+  candidate, and 46 records in the GMA's audit chain;
 - at each LMA: its job log entries and its audit records;
 - in the coordinator store: the report itself, so the pilot charts survive a
   restart.
@@ -1122,7 +1136,7 @@ a database, every store operation is a round trip, so a pilot takes longer.
 | `release` | `guard`: the release Guard's decision. `gates`: the [release decision](agents.md#the-releasedecision-object). `metrics_source`: `rounds`, because the GMA collected the results itself. `baseline_version`: the model the gates compared against |
 | `baseline_metrics` | The model in use, measured at every hospital and averaged by size |
 | `stop_reason` | Why training stopped early, or `null` |
-| `site_audits`, `coordinator_audit` | Whether each audit chain verifies and how many records it holds, as each LMA reports it through the GMA and as the GMA reports its own. No audit record is in the report |
+| `site_audits`, `coordinator_audit` | Whether each audit chain verifies, how many records it holds and how many are signed, and the public key they are signed with, as each LMA reports it through the GMA and as the GMA reports its own. No audit record is in the report |
 | `notice`, `dataset_notice` | What the records are, and the IST licence notice |
 | `framework_calls` | Every GMA call the app made, each followed by the GMA's calls to the LMAs for that round (`via: gma`) |
 
@@ -1179,10 +1193,12 @@ releases. The GMA's model lifecycle rule
 ([`dagentsc federation model lifecycle`](dagentsc.md#dagentsc-federation-model-lifecycle))
 decides: the version's last release decision must be `release`, its release
 Guard check permitted, its metrics taken from the rounds, the version still a
-`candidate`, and the model its gates compared it with still the model in use.
+`candidate`, the approver named and not the one who asked for the release, and
+the model its gates compared it with still the model in use.
 The decision is read from the GMA's model registry, which a database keeps
 across restarts. The app calls this route with the GMA's `approver` token,
-because the operator's token cannot approve. The token's name is `demo-visitor`:
+because the operator's token names nobody, so an approval with it is refused.
+The token's name is `demo-visitor`:
 the demo has no accounts, so the recorded name says that a visitor approved,
 not who. On success the version becomes `released`, the previous model
 becomes `superseded`, and the hospital views score with the new model, which

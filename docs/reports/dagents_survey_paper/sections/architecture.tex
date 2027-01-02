@@ -132,8 +132,11 @@ The same program also decides:
 \begin{itemize}
 \item which sites are eligible for a round, and whether there are enough of them;
 \item whether returned results may be combined;
+\item whether a job fits what the site has agreed to;
+\item whether a round can take its next step, such as another result or another attempt;
+\item whether a policy sent with a request may be used;
 \item whether a candidate passes its gates;
-\item how a model version moves between its states;
+\item how a model version moves between its states, and who may approve it;
 \item what to do with a round that a crash left unfinished.
 \end{itemize}
 
@@ -247,7 +250,8 @@ Policy comes from the application:
 \item It registers its field sensitivities, approved purposes and minimum group size
   through one extension file, of 136 lines for the stroke application.
 \item A later registration that conflicts is refused.
-\item An agent that serves a site turns away a request carrying a different policy.
+\item An agent turns away a request whose policy differs from the registered one, or is not
+  registered, unless its operator has allowed that.
 \end{itemize}
 
 \subsection{Four checkpoints}
@@ -263,9 +267,16 @@ An outgoing update is clipped to a fixed norm or has noise added. The vector the
 store at the coordinator that can be written but not read back through the interface, and the
 site's visible result carries only its size and digest.
 
-The GMA runs rounds through a \code{FederationEngine} interface. We ship an in-process
-simulator and an engine that carries jobs over HTTP. The application supplies the arithmetic
-for combining updates as a \emph{model kind}.
+The GMA runs rounds through a \code{FederationEngine} interface, and we ship three
+implementations of it:
+\begin{itemize}
+\item an in-process simulator for tests;
+\item an engine that carries jobs over HTTP;
+\item an engine that carries them as messages of Flower~\citep{beutel2020flower}, a widely used
+  federated-learning framework. It works inside a Flower run.
+\end{itemize}
+The application supplies the arithmetic for combining updates as a \emph{model kind}. With
+Flower we use the messages and not Flower's own averaging strategies.
 
 \subsection{Release and record}
 
@@ -278,9 +289,13 @@ approved, a candidate needs:
 \item metrics that came from the study's own rounds;
 \item an incumbent that has not changed since the comparison.
 \end{itemize}
-A consortium can give each person who may approve a token of their own. The coordinator then
-takes the name from the token and stores it, with the time, beside the decision, and refuses
-approvals made with the token that runs the study.
+Each person who may approve has a token of their own. The coordinator takes the name from the
+token and stores it, with the time, beside the decision. The planner refuses an approval when:
+\begin{itemize}
+\item it was made with the token that runs the study;
+\item nobody is on record as having asked for the release;
+\item the person approving is the one who asked.
+\end{itemize}
 
 Each guard decision becomes a log record. So does each decision the planner makes for
 the coordinator:
@@ -291,11 +306,13 @@ the coordinator:
 \item how a model version's status changes, including an approval or its refusal;
 \item what happens to a round that a restart interrupted.
 \end{itemize}
-The record is stored before the coordinator acts, and a coordinator that cannot write its log
+Refusals of a job, a round step or a release are recorded too, including the few that the
+planner does not make, such as an update with a missing value or a name that is already taken. So is the check that lets a site report its outcome
+rate. The record is stored before the coordinator acts, and a coordinator that cannot write its log
 does not proceed. These records also carry a hash of what the planner was given and one of
 its answer, so an edit to a stored round shows when the two are compared.
 
-Three choices make a record useful to an auditor:
+Four choices make a record useful to an auditor:
 \begin{itemize}
 \item \textbf{A chain.} A record includes a SHA-256 digest of its own contents and of the
   record before it, so changing or deleting one breaks every digest that follows. An early
@@ -304,8 +321,12 @@ Three choices make a record useful to an auditor:
   record.
 \item \textbf{The planner's identity.} A record names the planner's version and the hash of
   its binary.
-\item \textbf{Repeatable noise.} Noise is derived from the request, which lets an auditor
-  recompute it. That choice has a price, which we come to in \cref{sec:limitations}.
+\item \textbf{A signature.} With a signing key, each record is signed with Ed25519. Anyone
+  who can write to the log can recompute its digests. Without the key they cannot sign the
+  changed record.
+\item \textbf{Secret noise.} Noise is derived from the request and a secret that the site keeps.
+  The coordinator cannot work it out and subtract it. An auditor who is given the secret
+  can recompute it, and the record names the secret by a fingerprint.
 \end{itemize}
 
 \subsection{Does the code match the model?}
@@ -314,22 +335,22 @@ Three choices make a record useful to an auditor:
 \begin{table*}[t]
 \centering
 \footnotesize
-\caption{The ten principles against the test suites.}
+\caption{The ten principles against the test suites, and what is left open.}
 \label{tab:conformance}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth} Y Y@{}}
 \toprule
-Principle & What the tests exercise & Where the code falls short of the model \\
+Principle & What the tests exercise & What remains open \\
 \midrule
-P1 Compute at the source & Every pair of hospital roles, and the coordinator's, against a real PostgreSQL server & The hosted demo uses one database login for all sites \\
-P2 Leave the protocol to others & The same study on the simulator and over HTTP & No adapter for an existing runtime such as Flower or NVIDIA FLARE has been written \\
-P3 Separate deciding from doing & Planning alone writes no log entry; the planner contains no input or output & Some refusals are made in service code: a job whose digest or data agreement does not match, a reused round, a conflicting policy \\
-P4 Total function & Monotone in trust over all 45 cases; untrusted requests for sensitive data are always refused & Monotonicity in sensitivity holds but has no test in the repository \\
+P1 Compute at the source & Every pair of hospital roles, and the coordinator's, against a real PostgreSQL server & A separate database login per site is supported and is left to whoever deploys it. The hosted demo uses one login \\
+P2 Leave the protocol to others & A small study over HTTP and over Flower 1.47, with separate processes: same candidates, same decisions, same release verdict & Flower was tried on one machine with a toy model; there is no adapter for NVIDIA FLARE \\
+P3 Separate deciding from doing & Planning alone writes no log entry; the planner contains no input or output & Checks on the form of a message, such as an update with a missing value, stay in service code. They are recorded \\
+P4 Total function & Monotone in trust and in sensitivity over all 45 cases; untrusted requests for sensitive data are always refused & None found \\
 P5 Isolate the planner & Crashes, timeouts, oversized output and a wrong hash & None found, though concurrent load is untested \\
 P6 No plan, no data & A denial and its log entry for each kind of planner failure at a guard, and for a failure while planning a round & None found \\
-P7 Declared policy & Conflicting and unknown policies are refused; the framework's code is searched for domain words & An agent that serves no particular site accepts a policy sent with the request unless configured otherwise \\
-P8 Guard every crossing & Each checkpoint in a full round; updates are never sent untreated & A shorter release evaluation skips the guard, though its verdict cannot be used for an approval \\
-P9 Candidate and release & Each reason for refusing an approval, and a missing metric; the approver's name in the version and in the log & Naming approvers is a setting, off by default. Nothing checks that the approver is not also the person who asked \\
-P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind of decision in one chain; a round that does not start when its plan cannot be recorded; recovery after the coordinator is killed & Refusals made in service code are not logged, nor is the check that lets a site report its outcome rate. Records are not signed \\
+P7 Declared policy & Conflicting, unknown and unregistered policies are refused; the framework's code is searched for domain words & An operator can turn on a setting that accepts a policy from the request \\
+P8 Guard every crossing & Each checkpoint in a full round; updates are never sent untreated; no release evaluation without the guard & None found \\
+P9 Candidate and release & Each reason for refusing an approval, and a missing metric; the approver's name in the version and in the log; an approver who is unnamed, or who asked for the release, is refused & An operator can turn on a setting that accepts an unnamed approver. The name of the person who asked is given by whoever runs the study \\
+P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind of decision in one chain; refusals of each kind; signatures; a round that does not start when its plan cannot be recorded; recovery after the coordinator is killed & Signing needs a key that the operator sets. Removing the newest records needs an outside witness to detect \\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -337,20 +358,26 @@ P10 Leave a trail & Edits, deletions and concurrent writes to the log; each kind
 We went through the principles one at a time and compared them with the code and its tests
 (\cref{tab:conformance}). The results, on Python 3.11 and with a real database:
 \begin{itemize}
-\item The planner's own suite of 57 test groups passes.
-\item So do the 1,463 tests of the agents that could run and the 855 of the stroke
-  application.
+\item The planner's own suite of 62 test groups passes.
+\item So do the 1,495 tests of the agents that could run, and the 41 for Flower, which run in
+  an environment of their own.
+\item Of the 856 tests of the stroke application that could run, 853 pass. The other three
+  compare fitted numbers exactly and differ in the last digits on this machine's processor.
 \item All 45 combinations of the inputs, run through the compiled planner, match
   \cref{tab:rules}, and they are monotone in both trust and sensitivity.
 \item Asking the same question 200 times gave 200 identical plans.
 \end{itemize}
 
-The last column is the more informative one. Two points need more than a table cell:
+An earlier version of this table had more in its last column. We went back and changed the
+code where it departed from the design. Three changes mattered most:
 \begin{itemize}
-\item \textbf{The planner is not quite the only thing that says no.} A site checks the digest
-  of a job before asking the planner about it, and the coordinator refuses a round it has
-  already run. These depend on what the service has stored and not on policy, but a reader of
-  the planner alone would miss them.
-\item \textbf{Replacing the training runtime is lightly tested.} The claim in P2 rests on an
-  interface with two implementations, both ours.
+\item \textbf{The planner now says no.} Refusals that had been written into the services, for
+  a mismatched job or a reused round for instance, are planner rules now and leave a record.
+\item \textbf{The approver is someone else.} Nothing used to check this. It is now a rule of the planner.
+\item \textbf{The training runtime was replaced.} P2 had rested on two engines that were both
+  ours. Flower is the first that is not. Part of the agreement between the two is by
+  construction, since both use the same local training and the same arithmetic. What the test
+  shows is that the planner, the guards and the release rules did not have to change.
 \end{itemize}
+What is left open is mostly in the hands of whoever deploys the system: keys, logins and
+names.

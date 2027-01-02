@@ -8,13 +8,11 @@
   Rounding and minimum group sizes stop careless disclosure and will not stop a determined
   attacker (\cref{sec:survey-pets}). Dagents keeps no privacy budget, so it cannot claim
   differential privacy even when it clips and adds noise.
-\item \textbf{The noise can be undone by the party it is meant to stop.} We seed it from the
-  request's identifier so that an auditor can reproduce it. For an outgoing update that
-  identifier is made of the round and the site, and the coordinator knows both. It could
-  generate the same noise and subtract it. We found this while checking the claims in this
-  paper. The stroke study is unaffected, since its updates are clipped and not noised, but
-  until it is fixed the \emph{add noise} strategy should not be relied on against the
-  coordinator. Mixing in a secret that the site shows only to an auditor would repair it.
+\item \textbf{The noise is secret but not calibrated.} An early version seeded it from the
+  request's identifier, which the coordinator knows, so the coordinator could have removed it.
+  We found this while checking the claims in this paper. The seed now includes a secret that
+  the site keeps. Its size still comes from a table and not from a privacy budget, and the
+  average of many noisy answers approaches the true one.
 \item \textbf{Each request is judged alone.} The guard compares a group's exact size with the
   minimum and forgets the answer. Someone patient enough to combine many permitted answers
   may learn what no single one reveals (\cref{sec:survey-fa}).
@@ -30,36 +28,38 @@
   reviewing them.
 \item \textbf{Trust depends on its inputs.} It is only as good as the attributes it is computed
   from, and Dagents takes the caller's word on whether they were verified.
-\item \textbf{A token is not a person.} The coordinator records whose token approved a release,
-  but a token can be lent, and one person may hold both the token that runs the study and one
-  that approves. It does not notice when the person approving is the one who asked.
+\item \textbf{A token is not a person.} The coordinator refuses an approval by the person who
+  asked for the release. It compares names, though. The approver's comes from a token, which
+  can be lent, and the other is whatever the person running the study declared.
 \item \textbf{People are missing elsewhere.} An unusual request cannot be passed to a human
   reviewer, and after release nobody is watching (\cref{sec:survey-reg}).
 \end{itemize}
 
-\subsection{Where the code lags the design}
+\subsection{What a record does not show}
 
-\Cref{sec:conformance} compares the two. The gaps that remain in the record are at its edges:
 \begin{itemize}
-\item When a service turns something away before it asks the planner, a reused round or a
-  conflicting policy for instance, the caller gets an error and the log gets nothing.
-\item A site asks the planner whether it may report its outcome rate, and that answer is
-  applied but not logged.
-\item A record shows what the planner decided, which is not proof that the step after it
-  succeeded. If a write fails afterwards, the entry stays and the retry adds another.
+\item A record shows what was decided, which is not proof that the step after it succeeded. If
+  a write fails afterwards, the entry stays and the retry adds another.
+\item \Cref{sec:conformance} lists what the code leaves to the operator. An operator who turns on
+  the two permissive settings weakens P7 and P9.
 \end{itemize}
 
 \subsection{Engineering}
 
 \begin{itemize}
-\item \textbf{Logs.} Tampering can be detected but not prevented, since the records are
-  neither signed nor kept in append-only storage. The digests on rounds are not signatures
-  either.
+\item \textbf{Logs.} Tampering can be detected but not prevented, since the records are not
+  kept in append-only storage. Signing needs a key, and a party that holds its own key can
+  still rewrite its own log. If the newest records are removed, the rest still verifies. Only
+  a copy of the latest digest held by someone else would show it.
+\item \textbf{Requests without a record.} A request turned away for a bad token or a
+  malformed body never reaches a decision, and the audit log does not mention it.
+\item \textbf{Flower.} We ran it on one machine with a toy model, without encrypted
+  connections or node authentication. A site has to trust the party that sends it code.
 \item \textbf{Coordinator.} A study depends on one coordinator running as a single process.
 \item \textbf{Deployment.} Deployment to a live Kubernetes cluster is untested.
 \item \textbf{Database logins.} In our hosted demonstration one database login can read every
-  hospital's schema. The separation holds there because each query switches roles first; a
-  real deployment should give every site its own login and database.
+  hospital's schema. The separation holds there because each query switches roles first. The
+  software accepts a login per site, and a real deployment should use that.
 \item \textbf{Compliance.} No software makes an organisation compliant with HIPAA or anything
   else, as those laws also cover training, premises and audits.
 \end{itemize}

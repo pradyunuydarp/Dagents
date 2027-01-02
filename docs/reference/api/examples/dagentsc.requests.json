@@ -1043,6 +1043,151 @@
       }
     },
     {
+      "id": "policy-registered",
+      "endpoint": "dagentsc governance policy",
+      "title": "Permit a request that carries the registered policy",
+      "description": "The fields are listed in another order, which makes no difference.",
+      "request": {
+        "args": [
+          "governance",
+          "policy",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "use": "request",
+          "classification": {
+            "classificationId": "retail-orders",
+            "fieldSensitivity": {
+              "model_update": "high",
+              "category": "low",
+              "items": "low",
+              "returned": "medium",
+              "loyalty_member": "medium",
+              "customer_age_band": "medium",
+              "order_value": "high"
+            },
+            "defaultSensitivity": "high",
+            "regulations": [
+              "GDPR"
+            ],
+            "minimumCohort": 20
+          },
+          "registered": {
+            "classificationId": "retail-orders",
+            "fieldSensitivity": {
+              "order_value": "high",
+              "customer_age_band": "medium",
+              "loyalty_member": "medium",
+              "returned": "medium",
+              "items": "low",
+              "category": "low",
+              "model_update": "high"
+            },
+            "defaultSensitivity": "high",
+            "regulations": [
+              "GDPR"
+            ],
+            "minimumCohort": 20
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "policy-differs",
+      "endpoint": "dagentsc governance policy",
+      "title": "Refuse a request that brings its own policy",
+      "description": "The id is registered, but the request rates order_value as low. A refusal is a normal answer, so the exit code is 0.",
+      "request": {
+        "args": [
+          "governance",
+          "policy",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "use": "request",
+          "classification": {
+            "classificationId": "retail-orders",
+            "fieldSensitivity": {
+              "order_value": "low",
+              "returned": "low"
+            },
+            "defaultSensitivity": "low",
+            "regulations": [
+              "GDPR"
+            ],
+            "minimumCohort": 0
+          },
+          "registered": {
+            "classificationId": "retail-orders",
+            "fieldSensitivity": {
+              "order_value": "high",
+              "customer_age_band": "medium",
+              "loyalty_member": "medium",
+              "returned": "medium",
+              "items": "low",
+              "category": "low",
+              "model_update": "high"
+            },
+            "defaultSensitivity": "high",
+            "regulations": [
+              "GDPR"
+            ],
+            "minimumCohort": 20
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "policy-contributed",
+      "endpoint": "dagentsc governance policy",
+      "title": "Refuse to replace a policy an extension contributes",
+      "request": {
+        "args": [
+          "governance",
+          "policy",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "use": "register",
+          "classification": {
+            "classificationId": "retail-orders",
+            "fieldSensitivity": {
+              "order_value": "low",
+              "returned": "low"
+            },
+            "defaultSensitivity": "low",
+            "regulations": [
+              "GDPR"
+            ],
+            "minimumCohort": 0
+          },
+          "contributed": {
+            "classificationId": "retail-orders",
+            "fieldSensitivity": {
+              "order_value": "high",
+              "customer_age_band": "medium",
+              "loyalty_member": "medium",
+              "returned": "medium",
+              "items": "low",
+              "category": "low",
+              "model_update": "high"
+            },
+            "defaultSensitivity": "high",
+            "regulations": [
+              "GDPR"
+            ],
+            "minimumCohort": 20
+          }
+        }
+      },
+      "status": 0
+    },
+    {
       "id": "round-plan",
       "endpoint": "dagentsc federation round plan",
       "title": "Plan an evaluation round across five invited stores",
@@ -1291,6 +1436,370 @@
         }
       },
       "status": 2
+    },
+    {
+      "id": "round-step-store-update",
+      "endpoint": "dagentsc federation round step",
+      "title": "Permit a selected store's training update",
+      "request": {
+        "args": [
+          "federation",
+          "round",
+          "step",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "roundId": "returns-train-1",
+          "round": {
+            "status": "collecting",
+            "phase": "training",
+            "discardReason": null,
+            "selectedSites": [
+              "store-north",
+              "store-south"
+            ],
+            "roundDigest": "fnv1a:767d1ad0c4595843",
+            "decided": false
+          },
+          "step": {
+            "kind": "store_update",
+            "siteId": "store-north",
+            "jobDigest": "fnv1a:767d1ad0c4595843",
+            "alreadyStored": false,
+            "modelKind": "returns_logreg",
+            "trainable": true
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "round-step-not-selected",
+      "endpoint": "dagentsc federation round step",
+      "title": "Refuse an update from a store the plan did not select",
+      "request": {
+        "args": [
+          "federation",
+          "round",
+          "step",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "roundId": "returns-train-1",
+          "round": {
+            "status": "collecting",
+            "phase": "training",
+            "discardReason": null,
+            "selectedSites": [
+              "store-north",
+              "store-south"
+            ],
+            "roundDigest": "fnv1a:767d1ad0c4595843",
+            "decided": false
+          },
+          "step": {
+            "kind": "store_update",
+            "siteId": "store-west",
+            "jobDigest": "fnv1a:767d1ad0c4595843",
+            "alreadyStored": false,
+            "modelKind": "returns_logreg",
+            "trainable": true
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "round-step-id-used",
+      "endpoint": "dagentsc federation round step",
+      "title": "Refuse a round id that was used before",
+      "request": {
+        "args": [
+          "federation",
+          "round",
+          "step",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "roundId": "returns-train-1",
+          "round": {
+            "status": "closed",
+            "phase": "training",
+            "discardReason": null,
+            "selectedSites": [
+              "store-north",
+              "store-south"
+            ],
+            "roundDigest": "fnv1a:767d1ad0c4595843",
+            "decided": true
+          },
+          "step": {
+            "kind": "dispatch",
+            "beingDispatched": false
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "job-check",
+      "endpoint": "dagentsc federation job check",
+      "title": "Permit an offered job",
+      "description": "The planner computes the round digest from the manifest itself and compares it with the job's.",
+      "request": {
+        "args": [
+          "federation",
+          "job",
+          "check",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "step": {
+            "kind": "offer",
+            "alreadyOffered": false
+          },
+          "job": {
+            "roundId": "returns-round-1",
+            "siteId": "store-north",
+            "task": "evaluate",
+            "manifestDigest": "fnv1a:767d1ad0c4595843",
+            "featureFields": [
+              "order_value",
+              "items",
+              "category"
+            ],
+            "manifest": {
+              "roundId": "returns-round-1",
+              "studyId": "returns-pilot",
+              "conditionId": "order_returns",
+              "phase": "evaluation",
+              "modelVersion": "returns-rule-1.0",
+              "modelArtifactDigest": "sha256:4f1c0e9a",
+              "trainingCodeDigest": "sha256:9b27d3e1",
+              "featureContractVersion": "retail-orders-v1",
+              "privacyProfile": "guarded-rows",
+              "aggregation": {
+                "kind": "fedavg"
+              },
+              "minimumParticipants": 2,
+              "minimumCohortPerSite": 20,
+              "requiredCapabilities": [
+                "evaluate"
+              ],
+              "stopConditions": [
+                "schema_failure",
+                "quorum_not_met"
+              ],
+              "invitedSites": [
+                "store-central",
+                "store-east",
+                "store-north",
+                "store-south",
+                "store-west"
+              ]
+            }
+          },
+          "model": {
+            "state": "given",
+            "version": "returns-rule-1.0",
+            "digest": "sha256:4f1c0e9a",
+            "kind": "returns_rule",
+            "runtime": "known_kind",
+            "parameterDigest": "sha256:4f1c0e9a",
+            "codeDigest": "sha256:9b27d3e1",
+            "trainable": false
+          },
+          "site": {
+            "siteId": "store-north",
+            "featureContractVersion": "retail-orders-v1",
+            "approvedFields": [
+              "order_value",
+              "items",
+              "category",
+              "customer_age_band"
+            ],
+            "conditionId": "order_returns",
+            "hasLabel": true,
+            "roundDigest": null
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "job-check-digest-differs",
+      "endpoint": "dagentsc federation job check",
+      "title": "Refuse a job whose manifest was changed",
+      "description": "The manifest now asks for one participant instead of two, so its digest is not the one the job names.",
+      "request": {
+        "args": [
+          "federation",
+          "job",
+          "check",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "step": {
+            "kind": "offer",
+            "alreadyOffered": false
+          },
+          "job": {
+            "roundId": "returns-round-1",
+            "siteId": "store-north",
+            "task": "evaluate",
+            "manifestDigest": "fnv1a:767d1ad0c4595843",
+            "featureFields": [
+              "order_value",
+              "items",
+              "category"
+            ],
+            "manifest": {
+              "roundId": "returns-round-1",
+              "studyId": "returns-pilot",
+              "conditionId": "order_returns",
+              "phase": "evaluation",
+              "modelVersion": "returns-rule-1.0",
+              "modelArtifactDigest": "sha256:4f1c0e9a",
+              "trainingCodeDigest": "sha256:9b27d3e1",
+              "featureContractVersion": "retail-orders-v1",
+              "privacyProfile": "guarded-rows",
+              "aggregation": {
+                "kind": "fedavg"
+              },
+              "minimumParticipants": 1,
+              "minimumCohortPerSite": 20,
+              "requiredCapabilities": [
+                "evaluate"
+              ],
+              "stopConditions": [
+                "schema_failure",
+                "quorum_not_met"
+              ],
+              "invitedSites": [
+                "store-central",
+                "store-east",
+                "store-north",
+                "store-south",
+                "store-west"
+              ]
+            }
+          },
+          "model": {
+            "state": "given",
+            "version": "returns-rule-1.0",
+            "digest": "sha256:4f1c0e9a",
+            "kind": "returns_rule",
+            "runtime": "known_kind",
+            "parameterDigest": "sha256:4f1c0e9a",
+            "codeDigest": "sha256:9b27d3e1",
+            "trainable": false
+          },
+          "site": {
+            "siteId": "store-north",
+            "featureContractVersion": "retail-orders-v1",
+            "approvedFields": [
+              "order_value",
+              "items",
+              "category",
+              "customer_age_band"
+            ],
+            "conditionId": "order_returns",
+            "hasLabel": true,
+            "roundDigest": null
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "job-check-not-accepted",
+      "endpoint": "dagentsc federation job check",
+      "title": "Refuse to run a job the site did not accept",
+      "request": {
+        "args": [
+          "federation",
+          "job",
+          "check",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "step": {
+            "kind": "run",
+            "accepted": "none"
+          },
+          "job": {
+            "roundId": "returns-round-1",
+            "siteId": "store-north",
+            "task": "evaluate",
+            "manifestDigest": "fnv1a:767d1ad0c4595843",
+            "featureFields": [
+              "order_value",
+              "items",
+              "category"
+            ],
+            "manifest": {
+              "roundId": "returns-round-1",
+              "studyId": "returns-pilot",
+              "conditionId": "order_returns",
+              "phase": "evaluation",
+              "modelVersion": "returns-rule-1.0",
+              "modelArtifactDigest": "sha256:4f1c0e9a",
+              "trainingCodeDigest": "sha256:9b27d3e1",
+              "featureContractVersion": "retail-orders-v1",
+              "privacyProfile": "guarded-rows",
+              "aggregation": {
+                "kind": "fedavg"
+              },
+              "minimumParticipants": 2,
+              "minimumCohortPerSite": 20,
+              "requiredCapabilities": [
+                "evaluate"
+              ],
+              "stopConditions": [
+                "schema_failure",
+                "quorum_not_met"
+              ],
+              "invitedSites": [
+                "store-central",
+                "store-east",
+                "store-north",
+                "store-south",
+                "store-west"
+              ]
+            }
+          },
+          "model": {
+            "state": "given",
+            "version": "returns-rule-1.0",
+            "digest": "sha256:4f1c0e9a",
+            "kind": "returns_rule",
+            "runtime": "known_kind",
+            "parameterDigest": "sha256:4f1c0e9a",
+            "codeDigest": "sha256:9b27d3e1",
+            "trainable": false
+          },
+          "site": {
+            "siteId": "store-north",
+            "featureContractVersion": "retail-orders-v1",
+            "approvedFields": [
+              "order_value",
+              "items",
+              "category",
+              "customer_age_band"
+            ],
+            "conditionId": "order_returns",
+            "hasLabel": true,
+            "roundDigest": null
+          }
+        }
+      },
+      "status": 0
     },
     {
       "id": "aggregate-readiness",
@@ -1614,7 +2123,7 @@
       "id": "lifecycle-approve",
       "endpoint": "dagentsc federation model lifecycle",
       "title": "Approve a candidate",
-      "description": "The gates decided release from the rounds' metrics, the release Guard permitted it, and the model it was compared with is still released.",
+      "description": "The gates decided release from the rounds' metrics, the release Guard permitted it, the approver is named and did not ask for the release, and the model it was compared with is still released.",
       "request": {
         "args": [
           "federation",
@@ -1632,9 +2141,43 @@
               "action": "release",
               "guardPermitted": true,
               "metricsSource": "rounds",
-              "baselineVersion": "returns-rule-1.0"
+              "baselineVersion": "returns-rule-1.0",
+              "requesterId": "returns-release-committee"
             },
-            "releasedVersion": "returns-rule-1.0"
+            "releasedVersion": "returns-rule-1.0",
+            "approver": "returns-lead"
+          }
+        }
+      },
+      "status": 0
+    },
+    {
+      "id": "lifecycle-approve-own-request",
+      "endpoint": "dagentsc federation model lifecycle",
+      "title": "Refuse an approval by the person who asked for the release",
+      "description": "The approver and the requester are compared without case and surrounding spaces. A refusal is a normal answer, so the exit code is 0.",
+      "request": {
+        "args": [
+          "federation",
+          "model",
+          "lifecycle",
+          "--input",
+          "-"
+        ],
+        "stdin": {
+          "version": "returns-logreg+returns-train-2",
+          "event": {
+            "kind": "approval_requested",
+            "status": "candidate",
+            "decision": {
+              "action": "release",
+              "guardPermitted": true,
+              "metricsSource": "rounds",
+              "baselineVersion": "returns-rule-1.0",
+              "requesterId": "returns-release-committee"
+            },
+            "releasedVersion": "returns-rule-1.0",
+            "approver": "Returns-Release-Committee"
           }
         }
       },
@@ -1662,9 +2205,11 @@
               "action": "release",
               "guardPermitted": true,
               "metricsSource": "rounds",
-              "baselineVersion": "returns-rule-1.0"
+              "baselineVersion": "returns-rule-1.0",
+              "requesterId": "returns-release-committee"
             },
-            "releasedVersion": "returns-rule-1.1"
+            "releasedVersion": "returns-rule-1.1",
+            "approver": "returns-lead"
           }
         }
       },

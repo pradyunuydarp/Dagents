@@ -25,7 +25,8 @@ pip install "dagents[lma,gma]"     # adds FastAPI, uvicorn and httpx, to serve a
 
 The other extras are `postgres` (the Postgres audit chain, job log, model
 registry, lease and source adapter), `charts` (the SVG chart renderer), `compose`
-(PyYAML, for the appliers that start a service from a Compose file), `flower`
+(PyYAML, for the appliers that start a service from a Compose file), `signing`
+(cryptography, to sign audit records), `flower`
 (flwr 1.47, to run rounds over Flower) and `all`, which installs every extra
 except `flower`.
 While every release is a pre-release, `pip install dagents` installs the
@@ -144,13 +145,17 @@ These are the two parts an application would otherwise build itself:
   adding a sensitivity level or a strategy does not compile until every
   combination is handled. If the planner cannot be reached or does not answer
   within its time limit, the Guard denies the request and records the denial.
-  Each audit record names the planner that decided. The coordinator's log also
-  holds the planner's decisions about rounds, release gates and model versions.
+  Each audit record names the planner that decided, and an agent with a signing
+  key signs it. An agent refuses a request that brings a classification other
+  than the registered one. The log also holds the planner's other decisions and
+  refusals: a site's answer to each job, and the coordinator's rounds, release
+  gates and model versions.
 - **Federated rounds.** Round manifests with a digest, site eligibility, quorum,
   aggregation readiness and release gates. Dagents decides who may take part and
   whether a result may be released. The training protocol itself belongs to a
   dedicated federated learning runtime behind an adapter. Aggregation produces a
-  candidate model, never a release.
+  candidate model, never a release. A named person other than the one who asked
+  for the release approves it.
 
 Applications use both through `dagents/common/extensions`, by registering feature
 contracts, data classifications, condition packs, model kinds, site sources,

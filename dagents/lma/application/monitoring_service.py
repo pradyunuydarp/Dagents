@@ -44,8 +44,7 @@ class MonitoringService:
     """Coordinate a local monitoring run and publish its telemetry.
 
     ``site_mode`` turns on the site lock-down described in the module
-    docstring. It is off by default, which keeps the behaviour an LMA had
-    before sites existed.
+    docstring. It is off by default, for an LMA that serves no site.
     """
 
     def __init__(

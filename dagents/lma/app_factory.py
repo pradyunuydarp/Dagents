@@ -83,7 +83,7 @@ def create_app(settings: Settings | None = None, deps: LmaDeps | None = None) ->
 
     Params:
     - `settings`: the LMA's settings. ``None`` uses the defaults: an LMA with
-      no site and no tokens, as before sites existed.
+      no site and no tokens.
     - `deps`: objects the application owns, such as its own site source, audit
       sink, job log or agent network (see :class:`LmaDeps`).
 

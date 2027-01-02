@@ -130,8 +130,9 @@ services:
       # The three LMAs (one per hospital) and the GMA run inside this one
       # service. The API builds them on the first request that needs them and
       # calls their HTTP routes without a socket, with tokens it makes then and
-      # never logs. So the agents need no service, address or secret of their
-      # own on Render.
+      # never logs. So the agents need no service or address of their own on
+      # Render. HEALTHCARE_DEMO_AGENT_SECRET gives them their noise secrets and
+      # signing keys.
       - key: HEALTHCARE_DEMO_AGENTS
         value: in-process
 

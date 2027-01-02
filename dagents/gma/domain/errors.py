@@ -111,7 +111,6 @@ class RecoveryFailed(DagentsError):
 
 
 __all__ = [
-    "InvalidReleaseRequest",
     "InvalidSiteAddress",
     "RecoveryFailed",
     "SiteAddressDiffers",

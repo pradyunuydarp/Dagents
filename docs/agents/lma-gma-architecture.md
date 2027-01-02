@@ -34,7 +34,7 @@ an execution and coordination layer.
 |---|---|---|
 | Started with | No `LMA_SITE_ID` | `LMA_SITE_ID` and `LMA_CONDITION_ID`, or a `SiteConfig` in `LmaDeps` |
 | Records | Sent in each request, or read from a registered source | Read from the site's own source (`SiteRecordSource`), as the site's database role |
-| Guard | Plans against the classification in each request | Plans against the condition pack's classification, and refuses a request whose inline classification differs |
+| Guard | Plans against a registered classification, and refuses a request whose classification is not registered or differs. `LMA_ALLOW_INLINE_CLASSIFICATIONS=1` turns this off for experiments | The same, with the condition pack's classification. It cannot be turned off |
 | Routes | Profiling, model runs, sources, bundles and runs, the Guard, the audit log | All of those, plus the site routes (`/site`, `/site/summary`, `/site/profile`, `/site/source:refresh`, `/site/model`, `/site/model:evaluate`, `/governance/restrictions:probe`, `/governance/audit:summary`) and the federated job routes (`/federation/registration`, `/federation/jobs:offer`, `/federation/jobs:execute`, `/federation/jobs:run`, `/federation/jobs`) |
 | Lock-down | None | A request may not embed a source in `dataset` or register a source that names a database, a role, a credential or SQL |
 
@@ -43,8 +43,8 @@ several LMAs, one per site: `create_app(settings, deps)` builds each one with
 its own services and shares nothing between them.
 
 The GMA works the same way. A GMA with nothing configured runs the in-process
-simulator engine, keeps everything in memory and answers every caller, as it
-did before sites existed. `GMA_ENGINE=http` and `GMA_SITE_ENDPOINTS` make it
+simulator engine, keeps everything in memory, answers every caller and lets
+nobody approve a release. `GMA_ENGINE=http` and `GMA_SITE_ENDPOINTS` make it
 dispatch rounds to the LMAs over HTTP.
 
 A site can also join while the GMA runs. `GMA_JOINABLE_SITE_ENDPOINTS` lists,
@@ -61,12 +61,12 @@ joined address. The rules are in [`dagents/gma/README.md`](../../dagents/gma/REA
 | LMA | GMA |
 |---|---|
 | Read and profile the source's records; keep a running profile, rebuilt when the source's version changes | Enrol each configured LMA from its own registration (`POST /federation/sites:refresh`) |
-| Apply the Guard at `before_read`, `before_train` and `before_send`, and keep the site's audit chain | Plan each round, check quorum, and keep round records and the coordinator's audit chain, which holds every planner decision about a round or a model version |
-| Report counts, and a label rate only when the site's planner permits it | Report what every site says about itself (`GET /federation/sites/summaries`), never a record |
+| Apply the Guard at `before_read`, `before_train` and `before_send`, and keep the site's audit chain | Plan each round, check quorum, and keep round records and the coordinator's audit chain, which holds every planner decision about a round or a model version, refusals included |
+| Report counts, and a label rate only when the site's Guard permits it and has recorded the decision | Report what every site says about itself (`GET /federation/sites/summaries`), never a record |
 | Check each offered job before reading any data, run accepted jobs on the Guard's payload, and log each job | Offer each selected site its job, ask it to run, and record the status of every call |
 | Send a training job's clipped update to the GMA, never into a result | Hold training updates in a write-only store until the round is aggregated or discarded, then delete them |
 | | Combine updates with the model kind's `combine` and the planner's weights into a candidate |
-| | Run the `before_release` Guard and the release gates, and approve a release only when the planner's lifecycle rule allows it |
+| | Run the `before_release` Guard and the release gates, and approve a release only when the planner's lifecycle rule allows it: the approver is named and did not ask for the release |
 
 ## One training round, call by call
 
@@ -77,36 +77,47 @@ sequenceDiagram
   participant LMA as LMA, one per site
   participant P as dagentsc
   Op->>GMA: POST /api/v1/federation/rounds with the manifest
-  GMA->>P: federation round plan
+  GMA->>P: federation round step, then round plan
   GMA->>LMA: POST /api/v1/federation/jobs:run with the job and the model
-  LMA->>P: round digest, then the before_train Guard
-  LMA->>P: before_read Guard, local training, before_send Guard
+  LMA->>P: federation job check, then the before_train Guard
+  LMA->>P: job check again, before_read Guard, local training, before_send Guard
   LMA->>GMA: PUT /api/v1/federation/rounds/ROUND/updates/SITE
+  GMA->>P: federation round step, store_update
   GMA-->>LMA: the update digest
   LMA-->>GMA: JobRun: the JobAcceptance and the SiteResult with the norm and digest only
   GMA->>P: federation aggregate readiness with the selected sites
   GMA-->>Op: RoundRecord with results, acceptances, dispatch rows and the readiness
   Op->>GMA: POST /api/v1/federation/rounds/ROUND:aggregate
+  GMA->>P: federation round step, and aggregate readiness again
   GMA->>P: federation model lifecycle, event aggregated
   GMA-->>Op: CandidateModel; the round's updates are deleted
 ```
 
-Before it reads any data, the LMA checks that the job is for its site, round
-and condition; that the task matches the round's phase; that the job carries
-the manifest's model with a matching digest; that a model kind of its
-extensions runs the model and the code digest is the kind's; that a training
-job's kind can be trained; the round digest, computed with its own planner;
-and then the contract version, the approved fields and the `before_train`
-Guard. A refusal is an answer with its reason. A planner failure refuses the
-job.
+Before it reads any data, the LMA computes the digests of the job's model and
+code, and its own planner decides (`dagentsc federation job check`) that:
 
-The GMA's controller enforces the round rules: a round id is used once
+- the job is for this site, its round and its condition;
+- the task matches the round's phase;
+- the job carries the manifest's model, and its digest and code digest match;
+- a model kind of the site's extensions runs the model, and can train it for a
+  training job;
+- the job's digest is the manifest's round digest;
+- the contract version and the fields are ones the site approved.
+
+Then the `before_train` Guard runs. The planner makes the same check again
+before the job runs. A refusal is an answer with its reason, and the site's
+audit chain and job log record it. A planner failure refuses the job.
+
+The planner decides each step of a round (`dagentsc federation round step`), and
+the GMA's controller applies the answer and records each refusal in the
+coordinator's audit chain. The rules: a round id is used once
 (`409`), only sites the plan selected may report (`403`), an `aggregated` or
 `closed` round takes no more results (`409`), and readiness counts only the
 selected sites. With the HTTP engine every result comes from an LMA, so a
 result posted to the results route answers `409`. A round is aggregated once
 and takes one release decision (`409` for a second). A `GET` of readiness
-stores nothing. The update upload runs on a small thread pool of the GMA's own,
+stores nothing. An update reaches the store only through `UpdateIntake`, over
+HTTP and over Flower. The update upload runs on a small thread pool of the GMA's own,
 so an upload never waits for the server threads that the dispatches hold.
 
 ## Calls between agents
@@ -156,7 +167,7 @@ route except `/health`. Each token has one scope:
 | LMA | `site` | The site's own staff and applications |
 | LMA | `coordinator` | The GMA, for the registration and job routes |
 | GMA | `admin` | The study operator |
-| GMA | `approver`, with a name | A person who approves releases (`GMA_APPROVER_TOKENS`). The GMA records the name with the approval, and the `admin` token can then not approve |
+| GMA | `approver`, with a name | A person who approves releases (`GMA_APPROVER_TOKENS`). The GMA records the name with the approval. An approval with the `admin` token is refused (`409`), because that token names nobody |
 | GMA | `site`, bound to one site | That site's LMA, for its own update upload, the released model, and the reports of an agent registered with its own site in `scope.site` |
 
 A missing or unknown token answers `401`, a token of the wrong scope `403`.
@@ -192,23 +203,39 @@ which needs `GMA_ENGINE=http`). The
 resumes at each point of a study. Recovery assumes one GMA process: stop the
 old one before you start the new one.
 
+## The audit chains
+
+Each agent keeps one audit chain, in which each record holds the hash of the
+record before it. The Guard's decisions are in it, and every refusal the planner
+decides, recorded before the caller gets the error.
+
+- **Signatures.** With `LMA_AUDIT_SIGNING_KEY` or `GMA_AUDIT_SIGNING_KEY`, the
+  agent signs each record with Ed25519. Someone who can write to the database
+  but does not hold the key cannot change a signed record.
+- **Noise.** The Guard's noise comes from a secret key
+  (`LMA_NOISE_SECRET`, `GMA_NOISE_SECRET`), and the record names the key. The
+  holder of the key can compute the noise again; a caller cannot.
+
+The rules for checking a chain are in the API reference, under
+[Read the audit log](../reference/api/agents.md#lma-get-api-v1-governance-audit).
+
 ## Repository shape
 
 ```text
 dagents/
 ├── common/
 │   ├── domain/            federation.py, site.py, errors.py: the shared contracts
-│   ├── application/       governance, the round controller, the worker, the ports
+│   ├── application/       governance, the decision log, noise and signatures, the round controller, the worker, the ports
 │   ├── extensions/        the extension registry: contracts, classifications, packs, model kinds, site sources
 │   └── infrastructure/    agent_client.py, agent_auth.py, postgres_lease.py, dagents_runner.py, sources
 ├── gma/
-│   ├── adapters/          http_federation_engine.py
-│   ├── application/       model_registry.py, release_service.py, site_directory.py
+│   ├── adapters/          http_federation_engine.py, flower_federation_engine.py, stored_update_engine.py
+│   ├── application/       model_registry.py, release_service.py, update_intake.py, site_directory.py
 │   ├── domain/
 │   ├── infrastructure/    update_store.py, postgres_models.py, postgres_rounds.py
 │   └── app_factory.py, routes.py, config.py, di.py, main.py
 └── lma/
-    ├── adapters/          gma_link.py, http_update_channel.py
+    ├── adapters/          gma_link.py, http_update_channel.py, flower_client.py
     ├── application/       site_service.py, federation_jobs.py, monitoring_service.py
     ├── domain/            site_config.py
     ├── infrastructure/    job_log.py
@@ -241,5 +268,12 @@ every endpoint is in the [API reference](../reference/api/agents.md).
   as Flower messages, and the coordinator sees each site's clipped update there
   too. It runs inside a Flower `ServerApp`; the GMA service has no setting for
   it.
+- An audit chain cannot show by itself that its newest records were removed, or
+  that all of it was replaced with an unsigned chain. Keep the public key and
+  the record count somewhere else.
+- The Guard's noise is not calibrated differential privacy, and there is no
+  privacy budget: many requests can average it away.
+- The approver's name comes from a token, but the requester's is what the
+  holder of the `admin` token sends.
 - The agents have no body-size or rate limits of their own. Run them on a
   private network, behind the application that calls them.

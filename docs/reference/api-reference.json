@@ -3432,7 +3432,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: the GMA has condition packs, and the request's classification is not the one registered under its id.",
+       "description": "`conflict`: the request's classification is not the one registered under its id. A GMA started with `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` accepts it.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/AgentErrorDetail"
@@ -3495,7 +3495,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: the GMA has condition packs, and the request's classification is not the one registered under its id.",
+       "description": "`conflict`: the request's classification is not the one registered under its id. A GMA started with `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` accepts it.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/AgentErrorDetail"
@@ -5018,7 +5018,7 @@
      "method": "POST",
      "path": "/federation/rounds/{round_id}/results",
      "summary": "Record one site's returned result against its round.",
-     "description": "The result replaces any earlier result from the same site, and the round's\nstatus becomes `collecting`. A site the plan did not select is refused with\n403, and a round that was aggregated or closed with 409. The planner is not\ncalled.",
+     "description": "The result replaces any earlier result from the same site, and the round's\nstatus becomes `collecting`. A site the plan did not select is refused with\n403, and a round that was aggregated or closed with 409. The planner\ndecides that, and the audit chain records a refusal.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -5939,7 +5939,7 @@
      "method": "GET",
      "path": "/governance/audit",
      "summary": "List the coordinator's recent decisions and whether the digest chain still verifies.",
-     "description": "The chain holds the Guard's decisions and the planner's decisions about\nrounds, release gates, model versions and round recovery.",
+     "description": "The chain holds the Guard's decisions, the planner's decisions about\nrounds, release gates, model versions and round recovery, and the\nrefusals of both.",
      "status_code": 200,
      "deprecated": false,
      "handler": {
@@ -6193,7 +6193,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: the GMA has condition packs, and the request's classification is not the one registered under its id.",
+       "description": "`conflict`: the request's classification is not the one registered under its id. A GMA started with `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` accepts it.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/AgentErrorDetail"
@@ -6251,7 +6251,7 @@
       },
       {
        "status": "409",
-       "description": "`conflict`: the GMA has condition packs, and the request's classification is not the one registered under its id.",
+       "description": "`conflict`: the request's classification is not the one registered under its id. A GMA started with `GMA_ALLOW_INLINE_CLASSIFICATIONS=1` accepts it.",
        "content_type": "application/json",
        "schema": {
         "$ref": "#/components/schemas/AgentErrorDetail"
@@ -7636,7 +7636,7 @@
       "requester_id": {
        "type": "string",
        "title": "Requester Id",
-       "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name."
+       "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name. For a posted result or a stored update, the site."
       },
       "decision": {
        "type": "string",
@@ -9527,7 +9527,7 @@
         }
        ],
        "title": "Metrics Source",
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision."
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision."
       },
       "requester_id": {
        "anyOf": [
@@ -10440,7 +10440,7 @@
         "request"
        ],
        "title": "Metrics Source",
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites. `request` when they read aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval."
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites. `request` when they read aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval."
       },
       "baseline_version": {
        "anyOf": [
@@ -10803,7 +10803,7 @@
       },
       "classification": {
        "$ref": "#/components/schemas/DataClassification",
-       "description": "The classification to plan against, sent in full. It is not looked up by its id."
+       "description": "The classification to plan against, sent in full. It must equal the one registered under its id, or the agent answers 409, unless its settings allow an inline classification."
       },
       "requested_fields": {
        "items": {
@@ -19339,7 +19339,7 @@
       "requester_id": {
        "type": "string",
        "title": "Requester Id",
-       "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name."
+       "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name. For a posted result or a stored update, the site."
       },
       "decision": {
        "type": "string",
@@ -21100,7 +21100,7 @@
         }
        ],
        "title": "Metrics Source",
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision."
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision."
       },
       "requester_id": {
        "anyOf": [
@@ -22045,7 +22045,7 @@
       },
       "classification": {
        "$ref": "#/components/schemas/DataClassification",
-       "description": "The classification to plan against, sent in full. It is not looked up by its id."
+       "description": "The classification to plan against, sent in full. It must equal the one registered under its id, or the agent answers 409, unless its settings allow an inline classification."
       },
       "requested_fields": {
        "items": {
@@ -31715,7 +31715,7 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
       },
       "requester_id": {
@@ -31932,7 +31932,7 @@
       "type": "string"
      },
      "requester_id": {
-      "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name.",
+      "description": "The requester's id from the request. For a coordination decision, `coordinator`; for an approval, the name the approver's token was granted under, or `unnamed approver` when the token has no name. For a posted result or a stored update, the site.",
       "title": "Requester Id",
       "type": "string"
      },
@@ -35876,7 +35876,7 @@
       },
       "classification": {
        "$ref": "#/$defs/DataClassification",
-       "description": "The classification to plan against, sent in full. It is not looked up by its id."
+       "description": "The classification to plan against, sent in full. It must equal the one registered under its id, or the agent answers 409, unless its settings allow an inline classification."
       },
       "requested_fields": {
        "description": "The fields asked for. The plan has one restriction per field, and the Guard drops every other field from the payload.",
@@ -39039,7 +39039,7 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
       },
       "requester_id": {
@@ -39607,7 +39607,7 @@
        }
       ],
       "default": null,
-      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
+      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
       "title": "Metrics Source"
      },
      "requester_id": {
@@ -40080,7 +40080,7 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
       },
       "requester_id": {
@@ -40312,7 +40312,7 @@
         }
        ],
        "default": null,
-       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
+       "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites, `request` when they read results a caller posted. Only `rounds` can lead to an approval. Null for an older decision.",
        "title": "Metrics Source"
       },
       "requester_id": {
@@ -42416,7 +42416,7 @@
       "title": "Candidate Status"
      },
      "metrics_source": {
-      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's HTTP engine collected from the sites. `request` when they read aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval.",
+      "description": "`rounds` when the gates read the stored aggregates of rounds whose results the GMA's own engine collected from the sites. `request` when they read aggregates of rounds whose results callers posted (a GMA on the simulator). Only `rounds` can lead to an approval.",
       "enum": [
        "rounds",
        "request"
@@ -43554,7 +43554,7 @@
      },
      "classification": {
       "$ref": "#/$defs/DataClassification",
-      "description": "The classification to plan against, sent in full. It is not looked up by its id."
+      "description": "The classification to plan against, sent in full. It must equal the one registered under its id, or the agent answers 409, unless its settings allow an inline classification."
      },
      "requested_fields": {
       "description": "The fields asked for. The plan has one restriction per field, and the Guard drops every other field from the payload.",

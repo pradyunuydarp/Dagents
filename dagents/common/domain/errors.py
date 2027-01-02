@@ -46,11 +46,13 @@ class DagentsError(Exception):
     """Base class for the errors an agent answers with a JSON ``code``.
 
     ``code`` is the value of the ``code`` key in the agent's error body, and
-    ``http_status`` is the status it answers with.
+    ``http_status`` is the status it answers with. ``recorded`` is true for an
+    error whose refusal is already in the audit chain when it is raised.
     """
 
     code: ClassVar[str] = "error"
     http_status: ClassVar[int] = 500
+    recorded: ClassVar[bool] = False
 
 
 class StoreUnavailableError(DagentsError, RuntimeError):
